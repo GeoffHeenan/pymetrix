@@ -50,7 +50,7 @@ if TYPE_CHECKING:
     from .fan_charts import FanChart
     from .stats import TestResult
 
-__all__ = ["Backtest", "Forecast", "ForecastRound", "ForecastStore", "backtest", "diebold_mariano", "fan_figure"]
+__all__ = ["Backtest", "Forecast", "ForecastRound", "ForecastStore", "backtest", "diebold_mariano", "fan_figure", "forecast_confidence_set"]
 
 _SUFFIXES = ("_se", "_lower", "_upper", "_median")
 
@@ -1406,6 +1406,57 @@ def _check_common_outturns(members: Mapping[str, Backtest], variable: str | None
                                      "against (outturn=, a dataset or series)")
 
 
+def _outturn_note(bt: Backtest) -> str:
+    """What a backtest's errors were measured against, for its accuracy table: the release convention it records (the
+    first release, a common outturn given), else the data it was scored on, as asked for."""
+    convention = _outturn_convention(bt)
+    if convention is not None:
+        return f"Outturn: {convention}."
+    request = getattr(bt.provenance, "vintage_request", None)
+    outcomes = request.get("outcomes") if isinstance(request, Mapping) else None
+    if isinstance(outcomes, Mapping) and outcomes.get("policy", "unknown") != "unknown":
+        from .views import _vintage_text
+
+        return f"Outturn: the data the backtest was scored on ({_vintage_text(outcomes)}); no first- or latest-release convention recorded."
+    return "Outturn: the data the backtest was scored on; no first- or latest-release convention recorded."
+
+
+def _refit_rule_notes(prov: Any) -> list[str]:
+    """A backtest's sample rule in words, for its estimation samples: the window, the start and row condition carried
+    to every origin and where they came from (the dataset's active sample, or the fit's own span overriding it)."""
+    spec = getattr(prov, "spec", None)
+    spec = spec if isinstance(spec, Mapping) else {}
+    rule = spec.get("fit specification")
+    window = str(spec.get("window") or "")
+    out = []
+    if window.startswith("rolling"):
+        periods = window.partition(",")[2].strip()
+        out.append(f"Window: rolling, the last {periods} to each origin; it overrides the fit's start, so the first period moves.")
+    elif window:
+        start = rule.get("start") if isinstance(rule, Mapping) else None
+        out.append("Window: expanding: every refit " + (f"starts at {start}" if start else "keeps the fit's start") + " and ends at its origin.")
+    if not isinstance(rule, Mapping):
+        if spec.get("estimation samples"):
+            out.append("Sample rule: each origin's fit chose its own sample (a function was given to the backtest).")
+        return out
+    source = str(spec.get("sample source") or "")
+    if source == "active sample of the dataset":
+        origin = "inherited from the dataset's active sample"
+    elif source == "explicit":
+        origin = "given with the fit, overriding any active sample of the dataset"
+    else:
+        origin = "carried from the fit"
+    if rule.get("sample") is not None:
+        out.append(f"Sample rule: the fit's combined sample {rule['sample']}, {origin}, at every origin.")
+    elif rule.get("where"):
+        out.append(f"Row condition: {rule['where']}, {origin}, kept at every origin.")
+    else:
+        out.append("Row condition: none" + (" (the fit's own span overrides any active sample of the dataset)." if source == "explicit" else "."))
+    if rule.get("weights"):
+        out.append(f"Weights: {rule['weights']}, kept at every origin.")
+    return out
+
+
 def _pair(first: Backtest, second: Backtest) -> dict[str, Backtest]:
     """Two backtests by name (their labels, told apart when they are the same), for ``_with_common_outturn``."""
     a, b = first.label or "the first backtest", second.label or "the second backtest"
@@ -1463,12 +1514,31 @@ class Backtest:
                              "MAE": g.apply(lambda x: float(np.mean(np.abs(x)))), "mean error": g.mean()})
 
     def accuracy(self, variables: Sequence[str] | None = None) -> Table:
-        """``scores`` as a table."""
+        """``scores`` as a table. Its notes say which outturns the errors were measured against (the release convention
+        the backtest records, such as the first release or a common outturn given) and that the counts are this
+        backtest's own forecasts scored (``n``), not a sample shared with other backtests."""
         frame = self.scores(variables)
         rows = [[int(r["n"]), r["RMSE"], r["MAE"], r["mean error"]] for _, r in frame.iterrows()]
         index = [f"{v}, h={h}" for v, h in frame.index]
-        return Table(["n", "RMSE", "MAE", "mean error"], rows, index=index, title=f"Backtest accuracy{': ' + self.label if self.label else ''}",
-                     notes=tuple(self._status_notes(())))
+        notes = [_outturn_note(self),
+                 "n: the forecasts scored, this backtest's own with an outcome, by variable and horizon (per model). Other "
+                 "backtests have their own counts; comparing them uses only the targets all of them forecast."]
+        if len(self.samples):
+            notes.append("The rows each origin's refit was estimated on are under Estimation samples.")
+        return Table(["n", "RMSE", "MAE", "mean error"], rows, index=index,
+                     title=f"Backtest accuracy{': ' + self.label if self.label else ''}", notes=tuple(self._status_notes(notes)))
+
+    def estimation_samples(self) -> Table:
+        """``samples`` as a table: for each origin's refit, the first and last period it was estimated on and the
+        number of rows it used (not the forecasts scored, which ``accuracy`` counts). Its notes give the sample rule
+        carried to every origin (the row condition inherited from the dataset's active sample, or the fit's own span
+        overriding it) and the window (expanding, or rolling over a number of periods)."""
+        frame = self.samples
+        rows = [[str(r["first"]), str(r["last"]), None if pd.isna(r["nobs"]) else int(r["nobs"])] for _, r in frame.iterrows()]
+        notes = ["Rows used in the fit: the observations each origin's refit was estimated on, after its sample rule and "
+                 "missing values; not the number of forecasts scored, which Accuracy gives.", *_refit_rule_notes(self.provenance)]
+        return Table(["first period", "last period", "rows used in the fit"], rows, index=[str(o) for o in frame.index],
+                     title=f"Estimation samples{': ' + self.label if self.label else ''}", notes=tuple(notes), index_name="origin")
 
     def losses(self, variable: str, horizon: int, loss: str = "squared", tau: float = 0.5, a: float = 1.0) -> pd.Series:
         """The loss of each forecast of ``variable`` at ``horizon``, by target period: the ``"squared"`` or
@@ -1922,8 +1992,10 @@ def backtest(fitted: Any, data: Dataset, origins: tuple[Any, Any], horizon: int 
     if refits["spec"]:
         spec["model"] = refits["spec"]
     spec["re-estimates"] = _reestimates("origins", fits)
-    if fit_spec is not None:  # what every origin's refit carried forward, and the rows each one used
+    if fit_spec is not None:  # what every origin's refit carried forward, where it came from, and the rows each one used
         spec["fit specification"] = fit_spec.to_dict()
+        if fit_spec.source:
+            spec["sample source"] = fit_spec.source
     samples = _effective_samples(fits)
     if samples:
         spec["estimation samples"] = samples
@@ -2048,6 +2120,50 @@ def _dm_result(d: np.ndarray, horizon: int, loss: str, small_sample: bool = True
                                **calendar_note(positions), **differential_notes(d)})
 
 
+def _named(backtests: Mapping[str, Backtest] | Sequence[Backtest]) -> dict[str, Backtest]:
+    """Backtests by name: a mapping's keys, else their labels (numbered when missing or repeated)."""
+    if isinstance(backtests, Mapping):
+        return {str(k): v for k, v in backtests.items()}
+    members: dict[str, Backtest] = {}
+    for i, bt in enumerate(backtests):
+        name = bt.label or f"forecast {i + 1}"
+        members[name if name not in members else f"{name} ({i + 1})"] = bt
+    return members
+
+
+@api("pymetrix:forecast_confidence_set")
+def forecast_confidence_set(backtests: Mapping[str, Backtest] | Sequence[Backtest], variable: str, horizon: int = 1, loss: str = "squared",
+                            tau: float = 0.5, a: float = 1.0, alpha: float = 0.1, draws: int = 1000, block: int | None = None,
+                            seed: int = 0, outturn: Any = None) -> Table:
+    """The model confidence set of several backtests' forecasts of ``variable`` at ``horizon``: each backtest's
+    ``losses`` (``loss``, ``tau``, ``a`` as there) on the targets all of them forecast go to
+    ``pymetrix.model_confidence_set`` (``alpha``, ``draws``, ``block`` and ``seed`` as there). Needs the arch package.
+
+    The backtests must score each common target against the same outturn: backtests scored against different releases
+    (one against the first release, another against the latest data) are refused, naming the first period that
+    differs and both values, unless ``outturn`` (a dataset, a series by period, or a mapping of variable to series)
+    gives the common outturn, on which every backtest's losses are recomputed (``Backtest.with_outturn``). The
+    table's notes say which outturn the losses use and how many common targets they cover."""
+    from .stats.evaluation import model_confidence_set
+
+    members = _named(backtests)
+    if len(members) < 2:
+        raise SpecificationError("give at least two backtests to compare")
+    scored = _with_common_outturn(members, outturn, variable, horizon)
+    losses = {n: bt.losses(variable, horizon, loss, tau, a) for n, bt in scored.items()}
+    table = model_confidence_set(losses, alpha, horizon, draws=draws, block=block, seed=seed)
+    common = pd.concat([s.rename(n) for n, s in losses.items()], axis=1, join="inner").dropna().sort_index()
+    if outturn is not None:
+        convention = _outturn_text(outturn)
+    else:
+        recorded = {_outturn_convention(bt) for bt in scored.values()} - {None}
+        convention = (next(iter(recorded)) + ", recorded by every backtest" if len(recorded) == 1 else
+                      "each backtest's own outturns, which agree on every common target")
+    span = f", {common.index[0]} to {common.index[-1]}" if len(common) else ""
+    note = f"Outturn: {convention}. Losses on the {len(common)} targets all {len(scored)} backtests forecast at horizon {horizon}{span}."
+    return replace(table, notes=(note, *table.notes))
+
+
 # ---------------------------------------------------------------------------------------------
 # forecast combination
 
@@ -2083,13 +2199,7 @@ def combine_forecasts(backtests: Mapping[str, Backtest] | Sequence[Backtest], me
 
     if method not in _COMBINATIONS:
         raise SpecificationError(f"method must be one of {', '.join(_COMBINATIONS)}")
-    if isinstance(backtests, Mapping):
-        members = {str(k): v for k, v in backtests.items()}
-    else:
-        members = {}
-        for i, bt in enumerate(backtests):
-            name = bt.label or f"forecast {i + 1}"
-            members[name if name not in members else f"{name} ({i + 1})"] = bt
+    members = _named(backtests)
     if len(members) < 2:
         raise SpecificationError("give at least two backtests to combine")
     members = _with_common_outturn(members, outturn)

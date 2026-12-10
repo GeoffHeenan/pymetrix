@@ -407,6 +407,7 @@ Forecasting & forecast evaluation,early_warning,function,pymetrix,yes
 Forecasting & forecast evaluation,event_windows,function,pymetrix,yes
 Forecasting & forecast evaluation,fan_chart,function,pymetrix,yes
 Forecasting & forecast evaluation,forecast_accuracy,function,pymetrix,yes
+Forecasting & forecast evaluation,forecast_confidence_set,function,pymetrix,yes
 Forecasting & forecast evaluation,ForecastStore,class,pymetrix,
 Forecasting & forecast evaluation,growth_at_risk,function,pymetrix,yes
 Forecasting & forecast evaluation,model_confidence_set,function,pymetrix,yes

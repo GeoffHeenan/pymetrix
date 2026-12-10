@@ -865,7 +865,19 @@ combo.weights_table(); combo.density_accuracy()      # a combination is a backte
 spa(ols_bt.losses("gdp", 1), {"var": var_bt.losses("gdp", 1)})      # does any model beat the benchmark?
 ols_bt.spa({"var": var_bt}, "gdp", 1)      # the same from the backtests (Forecast → Superior predictive ability…)
 model_confidence_set({n: b.losses("gdp", 1, "crps") for n, b in backtests.items()})
+forecast_confidence_set({"ar": ar_bt, "arx": arx_bt}, "gdp", 4, outturn=first)   # from the backtests (Forecast → Compare many forecasts…)
+bt.estimation_samples()                    # each origin's refit: first and last period, rows used
 ```
+
+Backtests compared, pooled or ranked must score each target against the same outturn. If one was scored against
+the first release and another against the latest data, `compare`, `encompasses`, `spa`, `combine_forecasts` and
+`forecast_confidence_set` refuse them, naming the first period that differs and both values; `outturn=` (in the
+dialogs, **Outturn dataset**) gives the outturn to rescore them all against, and the result records it. The
+confidence set's notes say which outturn its losses use and how many common targets they cover. A backtest's
+**Accuracy** table says in its notes which outturn its errors were measured against, and its count is the forecasts
+that backtest scored, its own and not a sample shared with others. **Estimation samples** (`bt.estimation_samples()`,
+from `bt.samples`) gives the rows each origin's refit was estimated on, a different count, with the row condition
+kept from the fit (inherited from the dataset's active sample, or overridden by the fit's own span) and the window.
 
 Combination weights (equal, inverse MSE, or regression weights summing to one) are
 estimated in real time: at each origin only from outcomes known by then. With

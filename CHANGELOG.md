@@ -61,6 +61,25 @@
   full (20 steps) the last edit could no longer be undone ("objects have changed since the last step"); a project
   saved a moment before was marked unsaved. Undo, Redo and the unsaved mark are now put back too. The failure is still
   reported and stays in History (it is not saved with the project); undoing the last step takes it out with the step.
+- **Compare many forecasts refuses backtests scored against different outturns.** Given one backtest scored against
+  the first release and another against the latest data, the model confidence set ranked them on losses computed
+  against different actuals, which Compare backtests already refused. It now refuses them the same way, naming the
+  first period that differs and both values, unless an **Outturn dataset** is chosen: every backtest's losses are
+  then computed on it, so the ranking can change. The dialog records a call to the new
+  `forecast_confidence_set(backtests, variable, horizon, ..., outturn=)`, which the generated Python shows, and the
+  table's notes say which outturn the losses use and on how many common targets.
+- **A backtest's Accuracy table says what its errors were measured against.** Its notes give the outturn the backtest
+  records (the first or latest release, or a common outturn given), or say that none is recorded, and say that its
+  count, n, is that backtest's own: the forecasts it scored, not a sample shared with other backtests. The notes go with the table into Excel and other reports without the provenance appendix.
+
+### Added
+
+- **Estimation samples for backtests.** A backtest's window has an Estimation samples tab, which a report can include:
+  for each origin, the first and last period of its refit and the rows it used, a different count from the forecasts
+  scored. Its notes give the row condition every refit kept (inherited from the dataset's active sample, or none
+  because the fit's own span overrode it) and the window (expanding from the fit's start, or rolling over the last N
+  periods). `Backtest.estimation_samples()` gives the table from `Backtest.samples`, and the provenance appendix's
+  sample for a backtest now names the row condition (", rows where eligible == 1").
 
 ### Plugins
 
