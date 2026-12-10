@@ -18,6 +18,8 @@ pymetrix-labbook verify study.pymx              # check the lab book and replay;
 pymetrix-labbook verify --strict study.pymx     # also exit 2 if the numerical replay was not complete
 pymetrix-labbook verify --source us_macrodata.csv study.pymx   # compare a delivered source file with the one imported
 pymetrix-labbook show study.pymx                # list its entries
+pymetrix-labbook sessions study.pymx            # each session: account label, declared author, environment
+pymetrix-labbook handover study.pymx --author "Ana" --note "taking over the endpoint check"
 pymetrix-labbook verify-submission deposit/     # check a publication deposit (see "Verify submission")
 ```
 
@@ -188,6 +190,16 @@ numbers do not replay is also listed in the workfile's `Verification.publication
 5. **The inputs:** which input the replay used for each dataset read from outside the project, and, separately,
    whether a delivered source file is the one imported.
 
+Beside the checks, as context that never fails a verification, the report gives the **environment** status and the
+**scope** (see "Environments, authors and handovers"):
+
+```text
+Chain, save coverage and project replay verified
+3 results replayed
+Environment: Environment differs: numpy 2.5.5 → 2.6.0rc1 (session 3f2a9c1e07b4, entry 8); pymetrix and the recorder unchanged (context, not a failure)
+Scope: This workfile only · 2 fits recorded in this workfile
+```
+
 ### The headline
 
 The second line of the report says how far the checks went:
@@ -271,6 +283,95 @@ with acting(session, Actor("agent", "my-research-agent", "python")):
 
 For a fitted model, also its outcome, sample and estimated coefficients with their standard errors. Entries hold
 no data values, so a lab book can go to a reviewer without the data.
+
+## Environments, authors and handovers
+
+Each time a project is opened or saved, the lab book records the session's environment in that entry:
+
+```json
+"session": "3f2a9c1e07b4",
+"environment": {"python": "3.12.14", "implementation": "CPython", "platform": "Linux-6.8.0-x86_64-with-glibc2.41",
+                "machine": "x86_64",
+                "packages": {"numpy": "2.5.5", "pandas": "3.1.2", "scipy": "1.17.0", "statsmodels": "0.15.0",
+                             "pymetrix": "0.1.0a26", "pymetrix-labbook": "0.1.0a2"},
+                "lock": {"sha256": "9c1e…", "distributions": 55},
+                "distributions": ["certifi==2026.10.5", "…", "numpy==2.5.5", "…"]}
+```
+
+`packages` holds the numerical stack, pymetrix, the recorder and the installed pymetrix plugins. `lock.sha256` is a
+lock digest: the SHA-256 of every installed distribution as `name==version`, sorted. The list itself is kept the
+first time its digest appears in the lab book, so a later difference can be named
+(`PYMETRIX_LABBOOK_DISTRIBUTIONS=0` keeps the digest only). No host name or file path is recorded. `session` links the
+`opened` and `saved` entries of one session with the account label and interface each entry has (`by`).
+
+`verify` reports one of three environment statuses beside the replay:
+
+| Status | What it means |
+|---|---|
+| Same recorded environment | Every recorded session, and the environment replaying it, had the same versions. |
+| Environment differs | It names what changed and where: "numpy 2.5.5 → 2.6.0rc1 (session …, entry 8); pymetrix and the recorder unchanged", between two authors' sessions or in this replay. |
+| Original environment unspecified | The lab book was written before environments were recorded. |
+
+A difference is context, never an error or a warning: compare the results to see whether it mattered.
+`result.environment`, `result.environment_changes` and `result.sessions` hold the same in Python.
+
+**An environment outside PyMetrix.** A preparation script run elsewhere can be declared, with its lock file:
+
+```python
+from pymetrix_labbook import declare_environment
+
+declare_environment(session, "preparation", lock="prep/requirements.txt", python="3.12.14", note="prepare.py")
+```
+
+The entry keeps the lock file's name and SHA-256 and its `name==version` lines; `verify` lists it under its session
+as declared.
+
+**Who did the work.** Each entry's `by` is the account label pymetrix reports (the login name), shown as "local
+account qa-shared", or an AI agent's MCP client. To say who you are on a shared account, declare it:
+
+```python
+from pymetrix_labbook import declare_author, open_project
+
+session = open_project("study.pymx", author="Ana")   # or: PYMETRIX_LABBOOK_AUTHOR=Ana
+declare_author(session, "Ana")                        # or after opening: an "author" entry
+```
+
+The `opened` entry keeps the account label it was opened under and records the declared author; the entries after it
+are by "declared author Ana (self-reported)". A declared name, like every label here, is not proof of identity.
+
+**A handover.** Opening a project records an `opened` entry in memory only: it is kept when the project is saved, so
+a project opened and closed without saving leaves no trace. To record that you took over the work, acknowledge it
+(`acknowledge_handover(session, note=...)`, then save, or `pymetrix-labbook handover study.pymx --note ...`, which
+saves in place): a `handover` entry naming the save it acknowledges (its entry, hash, session and who saved it).
+Nothing is recorded unless you ask.
+
+**Scope.** A verification covers one workfile: the report says "This workfile only" and counts the fits recorded in
+it ("2 fits recorded in this workfile"). If coauthors work on copies, name them with
+`declare_branches(session, ["study-r2.pymx", "study-k7.pymx"])`, and `verify` lists which are present beside the
+project and which are missing; it does not compare them.
+
+## Comparing two runs
+
+`compare_runs(a, b, tolerance=1e-8)` compares two projects (replayed by opening them), sessions or `Run` records,
+keeping the criteria apart: the internal fingerprints, the exact sample membership, the coefficients and their
+uncertainty, the bytes of the files read, which stages ran, and the environment.
+
+```python
+from pymetrix_labbook import Run, compare_runs
+from pymetrix_labbook.compare import run_of
+
+compare_runs(run_of(original, "exact"), run_of(rounded, "precision")).summary
+# 'same sample, numerically equivalent results, different input bytes'
+compare_runs(original, later_start).summary
+# 'different sample (1960Q2 dropped), different results, same input bytes'
+compare_runs(original, Run("numpy-only", stages={"preparation": "blocked: Pandas missing"})).summary
+# 'Preparation blocked: Pandas missing; estimation from raw did not run'
+compare_runs(run_of(original, "author"), run_of("study.pymx", "editor")).summary
+# 'same sample, identical results, same input bytes; editor replayed from the archived design'
+```
+
+`run_of(..., stages={"preparation": error})` words an exception as the stage's reason (`blocked_reason`:
+`ModuleNotFoundError` for pandas is "Pandas missing").
 
 ## Limits
 

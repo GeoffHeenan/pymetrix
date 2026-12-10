@@ -12,11 +12,18 @@ What is recorded:
 - ``step`` and ``failed``: each step asked for, and each recalculation (``during``); steps replayed while opening a
   project are not recorded again, since they were recorded when first run;
 - ``cancelled``, ``undone``, ``removed``: work that leaves no trace in the history;
-- ``opened`` and ``saved``: the project file, with the history's length and fingerprint;
+- ``opened`` and ``saved``: the project file, with the history's length and fingerprint, the session's identifier
+  (``session``) and its environment (``environment``: Python, platform, the numerical stack, pymetrix and its
+  plugins, and a lock digest of every installed distribution; see ``pymetrix_labbook.environment``); an ``opened``
+  entry is kept only when the project is saved;
+- ``author``, ``handover``, ``environment`` and ``branches``: a declared author, an acknowledged handover, an
+  environment run outside PyMetrix (the data's preparation) and sibling workfiles, written by
+  ``pymetrix_labbook.environment``;
 - ``brief``, ``brief_skipped`` and ``note``: written by ``pymetrix_labbook.brief`` (the project brief, its
   amendments, and notes), and ``plan`` by ``pymetrix_labbook.plan``, not by session events.
 
-Each entry says who acted (``by``): the person at the machine, or an AI agent working through pymetrix's MCP server.
+Each entry says who acted (``by``): the person at the machine (their account label), or an AI agent working through
+pymetrix's MCP server. A name the author declared rather than the account label is marked ``"declared": true``.
 """
 
 from __future__ import annotations
@@ -161,6 +168,7 @@ def fingerprint(obj: Any, scheme: int = SCHEME) -> str | None:
 
 
 MAX_ESTIMATES = 30  # coefficients kept for a fit, for counting specifications and drawing their curve
+MAX_RUNS = 50  # runs of consecutive periods kept for a fit's sample (its exact membership)
 
 
 def _fit_summary(obj: Any) -> dict[str, Any]:
@@ -173,9 +181,13 @@ def _fit_summary(obj: Any) -> dict[str, Any]:
     if not isinstance(outcome, str) or names is None or values is None:
         return {}
     out: dict[str, Any] = {"outcome": outcome}
-    sample = getattr(getattr(obj, "provenance", None), "sample", None)
+    provenance = getattr(obj, "provenance", None)
+    sample = getattr(provenance, "sample", None)
     if isinstance(sample, tuple) and len(sample) == 2:
         out["sample"] = f"{sample[0]}-{sample[1]}"
+    rows = getattr(provenance, "rows", None)
+    if isinstance(rows, list) and 0 < len(rows) <= MAX_RUNS and all(isinstance(r, (list, tuple)) and len(r) == 2 for r in rows):
+        out["rows"] = [[str(a), str(b)] for a, b in rows]  # the runs of periods used: the exact sample, compactly
     try:
         se = list(getattr(params, "se", None) if getattr(params, "se", None) is not None else [None] * len(values))
         out["estimates"] = {str(n): [float(f"{float(v):.8g}"), None if e is None else float(f"{float(e):.8g}")]
@@ -234,12 +246,14 @@ def saved_history_fingerprint(history: Any) -> str:
     return _history_fingerprint([r for r in history if r.ok or r.skipped or r.pruned or r.deferred])
 
 
-def lab_book(session: Any, new: tuple[Any, ...] = ()) -> Chain:
+def lab_book(session: Any, new: tuple[Any, ...] = (), opening: bool = False) -> Chain:
     """The lab book of a session: read from its project, or started now (a ``start`` entry). ``new``: the records of
-    the event that starts it, which are not work done before it."""
+    the event that starts it, which are not work done before it; ``opening``: it starts at a project's opening."""
     from pymetrix import __version__ as pymetrix_version
 
     from ._version import __version__
+
+    from .environment import adopt_author, session_id
 
     book = _BOOKS.get(session)
     if book is not None:
@@ -250,16 +264,31 @@ def lab_book(session: Any, new: tuple[Any, ...] = ()) -> Chain:
     else:
         before = [r for r in session.history if not any(r is n for n in new)]
         book = Chain()
-        book.append("start", {"labbook": __version__, "pymetrix": pymetrix_version, "existing_steps": len(before),
-                              "history_fingerprint": _history_fingerprint(before)})
+        data = {"labbook": __version__, "pymetrix": pymetrix_version, "existing_steps": len(before),
+                "history_fingerprint": _history_fingerprint(before), "session": session_id(session)}
+        if not opening:
+            author = adopt_author(session)  # PYMETRIX_LABBOOK_AUTHOR, for a new project
+            if author:
+                data["author"] = author
+        book.append("start", data)
     _BOOKS[session] = book
     return book
 
 
-def _by(event: Any) -> dict[str, str] | None:
-    """Who acted, from the event (pymetrix 0.1.0a10 on, extension API 1.5); None from an older pymetrix."""
+def _by(event: Any) -> dict[str, Any] | None:
+    """Who acted, from the event (pymetrix 0.1.0a10 on, extension API 1.5); None from an older pymetrix. A person
+    named otherwise than by the account label is marked declared (``environment.declared_by``)."""
+    from .environment import declared_author, declared_by
+
     actor = getattr(event, "actor", None)
-    return actor.as_dict() if actor is not None else None
+    if actor is None:
+        return None
+    by = actor.as_dict()
+    author = declared_author(event.session)
+    if author and event.kind != "opened" and by.get("kind") == "person" and by.get("name") != author \
+            and getattr(event.session, "actor", None) is not None and event.session.actor.name == author:
+        by["name"] = author  # the event that started the lab book, before the session took on its declared author
+    return declared_by(event.session, by)
 
 
 def observe(event: Any) -> None:
@@ -267,7 +296,7 @@ def observe(event: Any) -> None:
     session = event.session
     if event.kind in ("step", "failed") and event.during == "opening":
         return
-    book = lab_book(session, tuple(event.records) if event.kind in ("step", "failed") else ())
+    book = lab_book(session, tuple(event.records) if event.kind in ("step", "failed") else (), event.kind == "opened")
     when, by = event.time, _by(event)
     if event.kind in ("step", "failed"):
         from .plan import plan_label
@@ -283,9 +312,20 @@ def observe(event: Any) -> None:
     elif event.kind in ("undone", "removed"):
         book.append(event.kind, {"codes": [r.code for r in event.records], **dict(event.detail)}, event.during, when, by)
     elif event.kind == "opened":
-        book.append("opened", {"path": event.path, "steps": len(session.history),
-                               "history_fingerprint": _history_fingerprint(session.history)}, event.during, when, by)
+        from .environment import adopt_author, environment_for, session_id
+
+        data = {"path": event.path, "steps": len(session.history),
+                "history_fingerprint": _history_fingerprint(session.history), "session": session_id(session),
+                "environment": environment_for(book)}
+        author = adopt_author(session)  # open_project(path, author=...) or PYMETRIX_LABBOOK_AUTHOR
+        if author:
+            data["author"] = author
+        book.append("opened", data, event.during, when, by)
     elif event.kind == "saving":
+        from .environment import environment_for, session_id
+
         book.append("saved", {"path": event.path, "as_copy": bool(event.detail.get("as_copy")), "steps": len(session.history),
-                              "history_fingerprint": saved_history_fingerprint(session.history)}, event.during, when, by)
+                              "history_fingerprint": saved_history_fingerprint(session.history),
+                              "session": session_id(session), "environment": environment_for(book)},
+                    event.during, when, by)
         session.attachments[KEY] = {FILE: book.to_bytes()}

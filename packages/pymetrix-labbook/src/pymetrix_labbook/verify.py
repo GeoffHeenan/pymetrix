@@ -21,6 +21,15 @@
    exploratory steps since, and changes to the plan.
 8. **What was tried** (``tried.outcome_counts``): how many specifications of each outcome were fitted.
 
+Beside these, and never counted as a failure:
+
+- **The environment** (``Verification.environment``): "Same recorded environment", "Environment differs" (naming
+  what changed, "numpy 2.5.5 → 2.6.0rc1", between the recorded sessions or in this replay) or "Original environment
+  unspecified" (lab books from before environments were recorded); each session's account label, declared author,
+  interface and environment (``Verification.sessions``).
+- **The scope** (``Verification.scope``): "This workfile only", with the fits recorded in this workfile, and the sibling
+  workfiles the author declared (``environment.declare_branches``), present beside it or missing.
+
 What the replay cannot check is listed object by object rather than passed over: typed code not run because it is not
 trusted, steps whose plugin is missing, results not computed because their source is unavailable, exports (which are
 never run on opening), objects with no fingerprint (charts, tables, workbooks, diagnostics) and fits the lab book
@@ -47,6 +56,8 @@ from .recorder import (COEFFICIENTS, DATA_VALUES, FILE, KEY, OUTPUTS, SAMPLE, UN
                        saved_history_fingerprint)
 
 __all__ = ["Artifact", "Verification", "actors", "brief_report", "describe_actor", "verify"]
+
+SCOPE = "This workfile only"  # what a verification of one workfile covers
 
 # the headlines (Verification.headline)
 NOT_RUN = "Chain and save coverage verified · project replay not run"
@@ -119,6 +130,38 @@ class Verification:
     boundary: str = ""  # the first recorded input, when its preparation happened outside the workfile
     # publication file -> "matches", "matches rerun", "differs", "missing" or "numbers differ" (``verify_submission``)
     publication: dict[str, str] = field(default_factory=dict)
+    # the environment: "Same recorded environment", "Environment differs" or "Original environment unspecified";
+    # context only, never an error
+    environment: str = ""
+    environment_changes: list[str] = field(default_factory=list)  # "numpy 2.5.5 → 2.6.0rc1 (session …, entry 8)"
+    sessions: list[str] = field(default_factory=list)  # each session: who, declared author, interface, environment
+    scope: str = SCOPE
+    fits: int = 0  # the fits recorded in this workfile's lab book (kept or not)
+    branches: dict[str, str] = field(default_factory=dict)  # declared sibling workfile -> "present" or "missing"
+
+    @property
+    def environment_line(self) -> str:
+        """The environment status in a line, with what changed: "Environment differs: numpy 2.5.5 → 2.6.0rc1
+        (session …, entry 8); pymetrix and the recorder unchanged"."""
+        if not self.environment:
+            return ""
+        from .environment import unchanged_note
+
+        if not self.environment_changes:
+            return self.environment
+        return (f"{self.environment}: {'; '.join(self.environment_changes)}"
+                f"{unchanged_note([c.split(' (')[0] for c in self.environment_changes])} (context, not a failure)")
+
+    @property
+    def scope_line(self) -> str:
+        """"This workfile only · 2 fits recorded in this workfile", with the declared branches present or missing."""
+        line = f"{self.scope} · {self.fits} fit{'' if self.fits == 1 else 's'} recorded in this workfile"
+        if self.branches:
+            present = [n for n, s in self.branches.items() if s == "present"]
+            missing = [n for n, s in self.branches.items() if s != "present"]
+            line += (f" · declared branches: present {', '.join(present) or 'none'}; missing {', '.join(missing) or 'none'}"
+                     " (not compared)")
+        return line
 
     @property
     def ok(self) -> bool:
@@ -180,13 +223,16 @@ class Verification:
             if self.unchecked:
                 line += f" · {len(self.unchecked)} object(s) not checked"
             lines.append(line)
+        if self.environment:
+            lines.append(f"Environment: {self.environment_line}")
+        lines.append(f"Scope: {self.scope_line}")
         if self.boundary:
             lines.append(self.boundary)
         lines += self.inputs
         who = [f"{actor}: {n} step(s)" for actor, n in self.actors.items()]
         for title, items in (("Errors", self.errors), ("Warnings", self.warnings), ("Not checked", self.notes),
                              ("Replay manifest", [str(a) for a in self.manifest]), ("Who acted", who),
-                             ("Checked", self.checked)):
+                             ("Sessions", self.sessions), ("Checked", self.checked)):
             if items:
                 lines += ["", f"{title}:"] + [f"  - {x}" for x in items]
         return "\n".join(lines)
@@ -228,13 +274,19 @@ def _current_writes(chain: Chain) -> dict[str, dict[str, Any]]:
 
 
 def describe_actor(by: dict[str, Any] | None) -> str:
-    """One actor as a line reads it: "person geoff (app)", "agent claude-ai 0.1.0 (mcp)"; for a Python call that
-    declared no actor, "Python script · local account geoff · actor role unspecified" (the login, as Python reports
-    it: self-reported, like every actor); "not recorded" for entries written before the lab book recorded who acted."""
+    """One actor as a line reads it: "PyMetrix app · local account geoff", "agent claude-ai 0.1.0 (mcp)"; for a
+    Python call that declared no actor, "Python script · local account geoff · actor role unspecified" (the account
+    label, as Python reports it); a name the author declared, "declared author Ana (self-reported) · Python script";
+    "not recorded" for entries written before the lab book recorded who acted."""
     if not by:
         return "not recorded"
+    if by.get("kind") == "person" and by.get("declared"):
+        how = {"python": "Python script", "app": "PyMetrix app"}.get(by.get("via", ""), by.get("via", "?"))
+        return f"declared author {by.get('name') or 'unknown'} (self-reported) · {how}"
     if by.get("kind") == "person" and by.get("via") == "python":
         return f"Python script · local account {by.get('name') or 'unknown'} · actor role unspecified"
+    if by.get("kind") == "person" and by.get("via") == "app":
+        return f"PyMetrix app · local account {by.get('name') or 'unknown'}"
     name = f" {by['name']}" if by.get("name") else ""
     return f"{by.get('kind', '?')}{name} ({by.get('via', '?')})"
 
@@ -543,6 +595,8 @@ def _verify(path: str | Path, replay: bool = True, trust: bool | None = None,
         elif not result.warnings:
             result.checked.append(f"coverage: every one of the {len(log) - first} save(s) since the lab book began had it active")
 
+    _context(result, chain, path, replay)
+
     # 3. and 4. the steps, and the replay
     last = chain.entries[-1] if chain.entries else {}
     if last.get("event") != "saved":
@@ -610,6 +664,22 @@ def _verify(path: str | Path, replay: bool = True, trust: bool | None = None,
         _boundary(result, chain, session)
     _blocked_note(result)
     return result, session
+
+
+def _context(result: Verification, chain: Chain, path: Path, replay: bool) -> None:
+    """The environment, the sessions and the scope: context, never an error."""
+    from .environment import current_environment, environment_report
+    from .tried import fits
+
+    status, changes, lines = environment_report(chain, current_environment() if replay else None)
+    if lines:
+        lines.append("an opened entry is kept only when the project is saved: opening without saving leaves no trace")
+    result.environment, result.environment_changes, result.sessions = status, changes, lines
+    result.fits = sum(1 for f in fits(chain) if not f["failed"])
+    declared = [e for e in chain.entries if e.get("event") == "branches"]
+    if declared:
+        for name in declared[-1].get("data", {}).get("files", []):
+            result.branches[str(name)] = "present" if (path.parent / str(name)).is_file() else "missing"
 
 
 def _blocked_note(result: Verification) -> None:
