@@ -22,6 +22,15 @@ Contents::
     course/<n>/...    course material attached to the session: notes, notebooks and the files they use
     attachments/<key>/<name>  plugins' own files (``session.attachments``), kept as they are even without the plugin
 
+Saving never silently replaces another session's save. A session remembers the revision of its project file (the
+SHA-256 of its bytes) as it opened or last saved it; saving to that file again checks, under the file's save lock (a
+``.<name>.lock`` file beside it, held only while checking and replacing), that the file on disk is still that revision.
+If another session or process saved it meanwhile, the save is refused with ``ProjectChangedOnDisk``, the file is left as
+it is, and the session keeps its unsaved changes: save them to another file, or open the file again for its latest
+version (``overwrite=True`` replaces it regardless). A file that no longer exists is simply written; so is a new
+project, a save to another file (Save As), and a copy (``as_copy=True``, an autosave), which never replaces the
+session's own file.
+
 The manifest's ``save_log`` lists every save of the project: when, by which pymetrix (its version and, from a
 checkout of its source, the commit and whether the code differed from it: ``pymetrix.build``), and which observers that keep
 a record of the work (a lab book plugin, see ``pymetrix.commands.events``) were active, so work done without them
@@ -86,7 +95,7 @@ from pathlib import Path
 from typing import Any
 
 from .._archive import open_archive
-from ..errors import SpecificationError
+from ..errors import ProjectChangedOnDisk, SpecificationError
 from .._version import __version__
 from .registry import COMMAND_IDS, COMMANDS, MigrationError, upgrade
 from .session import (HELD_NOTE, USES_NOTE, CommandRecord, Session, _deferred, _mentioned, _wait_note, _waits_for, load_target,
@@ -94,7 +103,8 @@ from .session import (HELD_NOTE, USES_NOTE, CommandRecord, Session, _deferred, _
 
 EXPENSIVE = 2.0  # seconds: slower steps have their results saved with the project, and are deferred on opening in Manual mode
 
-__all__ = ["SUFFIX", "ProjectCode", "ProjectTrustWarning", "load_project", "outside_reads", "project_code", "save_project"]
+__all__ = ["SUFFIX", "ProjectChangedOnDisk", "ProjectCode", "ProjectTrustWarning", "load_project", "outside_reads", "project_code",
+           "save_project"]
 
 
 class ProjectTrustWarning(UserWarning):
@@ -200,12 +210,49 @@ def _starting_points(session: Session) -> tuple[dict[str, Any], dict[str, Any]]:
     return datasets, {"not_saved": unsaved, "placed": sorted(n for n in datasets if n not in session.loaded)}
 
 
-def save_project(session: Session, path: str | Path, as_copy: bool = False) -> Path:
+def _same_file(a: str | Path, b: str | Path) -> bool:
+    import os
+
+    try:
+        return os.path.samefile(a, b)
+    except OSError:  # one of them does not exist (yet)
+        return os.path.normcase(str(Path(a).resolve())) == os.path.normcase(str(Path(b).resolve()))
+
+
+def _changed_on_disk(session: Session, path: Path) -> None:
+    """Refuse (``ProjectChangedOnDisk``) when ``path``, the session's own project file, is no longer the revision the
+    session opened or last saved. A file that is not there (deleted) is not refused."""
+    from .._atomic import file_digest
+
+    expected = getattr(session, "_revision", None)
+    try:
+        found = file_digest(path)
+    except FileNotFoundError:
+        return
+    if found != expected:
+        raise ProjectChangedOnDisk(
+            f"{path.name} changed on disk since this session opened or last saved it (another session or program saved "
+            "it), so it was not replaced: the work saved there is kept, and so are your unsaved changes. Save them to "
+            f"another file, or open {path.name} again for its latest version; save_project(session, path, "
+            "overwrite=True) replaces it regardless.", path)
+
+
+def save_project(session: Session, path: str | Path, as_copy: bool = False, overwrite: bool = False) -> Path:
     """Save the session as a project. ``as_copy=True`` writes a copy (an autosave) and leaves the session's own path
-    and unsaved-changes flag as they were."""
+    and unsaved-changes flag as they were.
+
+    Saving to the session's own project file is refused (``ProjectChangedOnDisk``, the file left as it is and the
+    session unchanged) when the file changed on disk since the session opened or last saved it: another session or
+    process saved it. Save to another file instead, or open the file again; ``overwrite=True`` replaces it regardless,
+    losing what was saved there since. A new session, a save to another file and a file that no longer exists are
+    written without the check."""
     path = Path(path)
     if path.suffix != SUFFIX:
         path = path.with_suffix(SUFFIX)
+    guarded = (not as_copy and not overwrite and session.path is not None
+               and getattr(session, "_revision", None) is not None and _same_file(session.path, path))
+    if guarded:  # before observers record a save (a lab book's "saved" entry) that is not going to happen
+        _changed_on_disk(session, path)
     session._emit("saving", path=str(path), detail={"as_copy": as_copy})  # observers may update their attachments now
     attachments = _attachments(session)
     from .events import recorders
@@ -263,36 +310,23 @@ def save_project(session: Session, path: str | Path, as_copy: bool = False) -> P
 
         manifest["cache"] = {"package_version": __version__, "build": _build(), "steps": {str(i): f"results/{i}.pkl" for i in cache},
                              "fingerprint": code_fingerprint([hashlib.sha256(b).hexdigest() for _, b in sorted(cache.items())])}
-    from .._atomic import replacing
+    from .._atomic import LockTimeout, file_digest, replacing
 
-    with replacing(path) as written:  # the whole archive first: a failed save leaves the previous copy as it was
-        with zipfile.ZipFile(written, "w", compression=zipfile.ZIP_DEFLATED) as z:
-            z.writestr("manifest.json", json.dumps(manifest, indent=2))
-            z.writestr("commands.json", json.dumps(commands, indent=2))
-            z.writestr("session.py", session.script())
-            for name, blob in root_files.items():
-                z.writestr(f"data/{name}.parquet", blob)
-            for file, blob in loads.values():
-                if blob is not None:  # not already written as a dataset's own file
-                    z.writestr(file, blob)
-            for i, blob in cache.items():
-                z.writestr(f"results/{i}.pkl", blob)
-            for p, blob in opened.items():
-                z.writestr(manifest["opened"][p], blob)
-            for p, text in sources.items():
-                z.writestr(manifest["sources"][p]["file"], text.encode("utf-8"))
-            for sha, text in texts.items():
-                z.writestr(manifest["source_texts"][sha], text.encode("utf-8"))
-            for i, folder in enumerate(session.courses):
-                for file in _course_files(Path(folder)):
-                    z.write(file, f"course/{i}/{file.relative_to(folder).as_posix()}")
-            for key, files in attachments.items():
-                for name, blob in files.items():
-                    z.writestr(f"attachments/{key}/{name}", blob)
+    def check(target: Path) -> None:  # under the file's save lock, just before replacing it
+        if guarded:
+            _changed_on_disk(session, target)
+
+    try:
+        with replacing(path, None if as_copy else check) as written:  # the whole archive first: a failed save leaves the previous copy as it was
+            _write_archive(written, session, manifest, commands, root_files, loads, cache, opened, sources, texts, attachments)
+            revision = file_digest(written)
+    except LockTimeout as exc:
+        raise ProjectChangedOnDisk(f"{exc}: it was not replaced, and your unsaved changes are kept", path) from None
     if not as_copy:
         session.path = path
         session.dirty = False
         session.save_log = save_log
+        session._revision = revision
     _trust_own_code(session, records, path)
     _trust_own_destinations(records, path)
     _trust_own_references(session, commands, manifest, path)
@@ -301,6 +335,35 @@ def save_project(session: Session, path: str | Path, as_copy: bool = False) -> P
 
         remember(manifest["cache"]["fingerprint"], f"{path.name} (saved results)")
     return path
+
+
+def _write_archive(written: Path, session: Session, manifest: dict[str, Any], commands: list[Any], root_files: dict[str, bytes],
+                   loads: dict[str, Any], cache: dict[int, bytes], opened: dict[str, bytes], sources: dict[str, str],
+                   texts: dict[str, str], attachments: dict[str, dict[str, bytes]]) -> None:
+    """The project archive, written to ``written``."""
+    with zipfile.ZipFile(written, "w", compression=zipfile.ZIP_DEFLATED) as z:
+        z.writestr("manifest.json", json.dumps(manifest, indent=2))
+        z.writestr("commands.json", json.dumps(commands, indent=2))
+        z.writestr("session.py", session.script())
+        for name, blob in root_files.items():
+            z.writestr(f"data/{name}.parquet", blob)
+        for file, blob in loads.values():
+            if blob is not None:  # not already written as a dataset's own file
+                z.writestr(file, blob)
+        for i, blob in cache.items():
+            z.writestr(f"results/{i}.pkl", blob)
+        for p, blob in opened.items():
+            z.writestr(manifest["opened"][p], blob)
+        for p, text in sources.items():
+            z.writestr(manifest["sources"][p]["file"], text.encode("utf-8"))
+        for sha, text in texts.items():
+            z.writestr(manifest["source_texts"][sha], text.encode("utf-8"))
+        for i, folder in enumerate(session.courses):
+            for file in _course_files(Path(folder)):
+                z.write(file, f"course/{i}/{file.relative_to(folder).as_posix()}")
+        for key, files in attachments.items():
+            for name, blob in files.items():
+                z.writestr(f"attachments/{key}/{name}", blob)
 
 
 def _references(roots: dict[str, Any]) -> dict[str, dict[str, Any]]:
@@ -542,7 +605,12 @@ def load_project(path: str | Path, trust: bool | None = None, changed_data: str 
 
     from ..io.parquet import read_parquet
 
+    from .._atomic import file_digest
+
     path = Path(path)
+    # the revision opened, read before the archive: a save in between makes a later save of this session refused (safe),
+    # never accepted over work it did not see
+    revision = file_digest(path) if path.is_file() else None
     with open_archive(path) as z:
         manifest = json.loads(z.read("manifest.json"))
         if manifest.get("format_version", 1) > FORMAT_VERSION:
@@ -582,8 +650,10 @@ def load_project(path: str | Path, trust: bool | None = None, changed_data: str 
 
     # linked files that changed: refused, or read as now; not trusted: nothing outside the project is read
     with quiet_show(), reading_changed_files(changed_data == "read"), confined_to_project(not outside):
-        return _replay(path, manifest, commands, datasets, course_dirs, run_code, cache, opened, attachments, sources, source_texts,
-                       loads)
+        session = _replay(path, manifest, commands, datasets, course_dirs, run_code, cache, opened, attachments, sources,
+                          source_texts, loads)
+    session._revision = revision  # saving it again checks the file is still this revision (ProjectChangedOnDisk)
+    return session
 
 
 def _read_loads(z: zipfile.ZipFile, manifest: dict[str, Any], path: Path, datasets: dict[str, Any]) -> dict[str, Any]:

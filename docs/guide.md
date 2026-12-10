@@ -5432,7 +5432,9 @@ While a session has unsaved changes, the app writes a copy of it every 2 minutes
 an ordinary project file; the session itself is not saved, renamed or marked as saved. If pymetrix stops without
 closing (a crash, a power cut), the next start offers the copy back: it opens with its original file name, marked
 unsaved, until you save it. Saving, closing normally or opening another project deletes the copy. **File →
-Autosave for recovery** turns it off and on.
+Autosave for recovery** turns it off and on. A copy is never written over the project itself, and it remembers which
+revision of the project the session had: recovered work saves over the project only if nobody has saved it since;
+otherwise Save says the workfile changed on disk and offers to save a copy (see [Projects](#projects)).
 
 ## Report a problem (alpha reviewers)
 
@@ -5829,6 +5831,18 @@ from (embedded, with metadata), the command history, and the Python script.
 **File → Open project** restores the data and replays the commands, rebuilding
 every result exactly. In code: `save_project(session, "work.pymx")` and
 `load_project("work.pymx")` from `pymetrix.commands`.
+
+Saving never silently replaces someone else's save. A session remembers which revision of its file it opened or last
+saved (the SHA-256 of the file's bytes). File → Save project checks, under a short lock on the file (a
+`.work.pymx.lock` file beside it while the check and the replacement run, on Windows, macOS and Linux alike), that the
+file is still that revision. If another window, process or person saved it meanwhile, the save is refused and the
+file is left as it was: "This workfile changed on disk. Save your changes to a copy or reopen the latest version."
+**Save a copy…** saves your changes to another file, which the window then works on; **Reopen the latest version…**
+opens the file as it is now, after the usual question about unsaved changes. In code, `save_project` raises
+`ProjectChangedOnDisk` (from `pymetrix.errors`) and keeps the session's unsaved changes; save to another path, open
+the file again, or pass `overwrite=True` to replace it regardless, losing what was saved there since. Nothing is
+merged. A new project, Save as to another file, a file deleted since it was opened, and autosave copies save without
+the check.
 
 A model imported from a file (Model → Import Dynare file…, Import IRIS file…, or `read_mod` and `read_iris` in
 code) is kept the same way: the project holds a copy of the `.mod` or `.model` file, and of every file it

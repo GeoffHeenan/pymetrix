@@ -4735,7 +4735,7 @@ def main_window(session: Session) -> Any:
         answer = Qt.QMessageBox.question(window, "Unsaved work", "Save the current project first?",
                                          Qt.QMessageBox.StandardButton.Save | Qt.QMessageBox.StandardButton.Discard | Qt.QMessageBox.StandardButton.Cancel)
         if answer == Qt.QMessageBox.StandardButton.Save:
-            return save(as_new=False)
+            return save(as_new=False, offer_reopen=False)  # about to leave this session: reopening it is not an answer
         return answer == Qt.QMessageBox.StandardButton.Discard
 
     def close_start_page() -> None:
@@ -4944,15 +4944,20 @@ def main_window(session: Session) -> Any:
 
     window.trust_project, window.can_trust = trust_project, can_trust
 
-    def save(as_new: bool) -> bool:
+    def save(as_new: bool, offer_reopen: bool = True, suggested: Path | None = None) -> bool:
+        from ..errors import ProjectChangedOnDisk
+
         s = current()
         path = s.path
         if as_new or path is None:
-            path, _ = Qt.QFileDialog.getSaveFileName(window, "Save project", str(path or "project.pymx"), "PyMetrix projects (*.pymx)")
+            path, _ = Qt.QFileDialog.getSaveFileName(window, "Save project", str(suggested or path or "project.pymx"),
+                                                     "PyMetrix projects (*.pymx)")
             if not path:
                 return False
         try:
             save_project(s, path)
+        except ProjectChangedOnDisk:  # another session saved the file since: never replace its work
+            return changed_on_disk(Path(path), offer_reopen)
         except Exception as exc:
             Qt.QMessageBox.critical(window, *titled("Could not save the project", str(exc)))
             return False
@@ -4960,6 +4965,32 @@ def main_window(session: Session) -> Any:
         update_title()
         forget_autosave()  # saved: the copy for recovery is no longer needed
         return True
+
+    def changed_on_disk(path: Path, offer_reopen: bool = True) -> bool:
+        """Save refused because the workfile changed on disk since this session opened or saved it (another session or
+        program saved it): offer Save a copy… (Save as, keeping this session's changes) and Reopen the latest version…
+        (through the usual unsaved-changes question). True when the changes were saved to a copy."""
+        box = Qt.QMessageBox(window)
+        box.setIcon(Qt.QMessageBox.Icon.Warning)
+        box.setWindowTitle("Workfile changed on disk")
+        box.setText("This workfile changed on disk. Save your changes to a copy or reopen the latest version.")
+        box.setInformativeText(f"{path.name} was saved by another session or program after it was opened or saved here. "
+                               "It was not replaced, so the work saved there is kept; your unsaved changes are kept here.")
+        copy = box.addButton("Save a copy…", Qt.QMessageBox.ButtonRole.AcceptRole)
+        reopen = box.addButton("Reopen the latest version…", Qt.QMessageBox.ButtonRole.DestructiveRole) if offer_reopen else None
+        box.addButton(Qt.QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(copy)
+        box.exec()
+        clicked = box.clickedButton()
+        if clicked is copy:
+            return save(as_new=True, offer_reopen=False, suggested=path.with_name(f"{path.stem} copy{path.suffix}"))
+        if reopen is not None and clicked is reopen:
+            stale = current()
+            open_project(str(path))  # asks first about the unsaved changes (save them, discard them, or cancel)
+            if current() is not stale:
+                return False
+        window.statusBar().showMessage(f"Not saved: {path.name} changed on disk since it was opened here", 10000)
+        return False
 
     def chosen_object() -> str | None:
         """The object of the active window, or else the one selected in the Objects pane."""
@@ -5786,6 +5817,8 @@ def main_window(session: Session) -> Any:
                     Qt.QMessageBox.critical(window, *titled("Could not recover", str(exc)))
                     continue
                 restored.path = Path(rec.original) if rec.original else None
+                # the project's revision the lost session had, not the copy's: saving checks no one has saved it since
+                restored._revision = rec.revision if rec.original else None
                 restored.dirty = True  # recovered changes are unsaved until saved
                 switch(restored)
                 recovery.discard(rec.key)

@@ -88,6 +88,13 @@ subprocess.run([sys.executable, "consumption.py"], check=True)   # the script, i
 - **Opening a project never writes files.** A step that exports (Export report, Save figure, Save round) is kept in
   History as not run, with the file it writes in its note: right-click it and choose Run export… to write it
   (`session.run_held(step)` in code). For a project you did not save, the app asks where to write first.
+- **Two windows on one file: the later save is refused.** If another window, another computer or a colleague saved
+  the project after you opened it, File → Save project does not replace their work: it says "This workfile changed on
+  disk. Save your changes to a copy or reopen the latest version." **Save a copy…** saves your changes to another file
+  (the project file is left as it is); **Reopen the latest version…** opens the file as it is now, asking first
+  whether to save or discard your unsaved changes. In code, `save_project` raises `ProjectChangedOnDisk`; save to
+  another file, or open the file again. `save_project(session, path, overwrite=True)` replaces it regardless, losing
+  what was saved there since. PyMetrix does not merge the two versions.
 - **A project needs the plugins its steps used.** Opening one whose steps came from a plugin that is not installed
   says which to install.
 - **To send one result, not the work,** use File → Save result… (`.pymxr`): its tables and figures as they were,

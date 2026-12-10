@@ -5,6 +5,11 @@ The desktop app writes a copy of a session with unsaved changes every few minute
 closed or replaced. Each running app also keeps a heartbeat file fresh; a copy whose heartbeat has gone stale was
 left by an app that stopped without closing (a crash, or the machine turned off), and the next app offers it back.
 
+A copy is written to the recovery folder, never over the project itself, so it does not change the project's revision.
+Its metadata keeps the revision of the project the session had opened or last saved (``Recovery.revision``): work
+recovered from it is saved to the project only if no other session has saved the project since; otherwise saving is
+refused (``ProjectChangedOnDisk``) as for any session that has fallen behind the file.
+
     write(session, key)       # the app's autosave: a copy, the session itself unchanged
     orphans()                 # copies left by apps that are no longer running, newest first
     discard(key)
@@ -35,13 +40,16 @@ def recovery_dir() -> Path:
 
 @dataclass(frozen=True)
 class Recovery:
-    """A copy an app left behind: where it is, the project it came from (None: never saved), and when."""
+    """A copy an app left behind: where it is, the project it came from (None: never saved), and when; ``revision``:
+    the SHA-256 of that project as the session had opened or last saved it (None: not known, as for copies written
+    before pymetrix kept it)."""
 
     key: str
     path: Path
     original: str | None
     title: str
     saved: datetime
+    revision: str | None = None
 
     def describe(self) -> str:
         where = Path(self.original).name if self.original else "an unsaved session"
@@ -70,7 +78,8 @@ def write(session: Session, key: str, title: str = "") -> Path:
     save_project(session, temporary, as_copy=True)
     os.replace(temporary, project)  # never half a file under the real name
     meta.write_text(json.dumps({"original": str(session.path) if session.path else None, "title": title,
-                                "saved": datetime.now().isoformat(timespec="seconds")}), encoding="utf-8")
+                                "saved": datetime.now().isoformat(timespec="seconds"),
+                                "revision": getattr(session, "_revision", None) if session.path else None}), encoding="utf-8")
     heartbeat(key)
     return project
 
@@ -104,5 +113,5 @@ def orphans(exclude: str | None = None, now: float | None = None) -> list[Recove
         except (OSError, ValueError):
             pass
         saved = datetime.fromisoformat(info["saved"]) if info.get("saved") else datetime.fromtimestamp(project.stat().st_mtime)
-        out.append(Recovery(key, project, info.get("original"), info.get("title", ""), saved))
+        out.append(Recovery(key, project, info.get("original"), info.get("title", ""), saved, info.get("revision")))
     return sorted(out, key=lambda r: r.saved, reverse=True)
