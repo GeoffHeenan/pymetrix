@@ -10,13 +10,15 @@ inputs and results, while each error is still the built-in kind code expects (``
       CommandError (ValueError)         a dialog step whose fields do not validate
       MigrationError (ValueError)       a saved step that cannot be brought up to the current version
       PlannedError (NotImplementedError)  a feature that is planned but not built yet
+      ProjectChangedOnDisk              saving would replace a project file another session saved since
 
 Errors from other libraries (pandas, NumPy, SciPy, statsmodels) are not wrapped: they pass through as they are.
 """
 
 from __future__ import annotations
 
-__all__ = ["DataError", "NotFoundError", "PlannedError", "PluginUnavailable", "PyMetrixError", "SpecificationError"]
+__all__ = ["DataError", "NotFoundError", "PlannedError", "PluginUnavailable", "ProjectChangedOnDisk", "PyMetrixError",
+           "SpecificationError"]
 
 
 class PyMetrixError(Exception):
@@ -44,6 +46,18 @@ class SpecificationError(PyMetrixError, ValueError):
 
 class PlannedError(PyMetrixError, NotImplementedError):
     """A feature that is planned but not built yet."""
+
+
+class ProjectChangedOnDisk(PyMetrixError):
+    """Saving would replace a project file that changed on disk since this session opened or last saved it (another
+    session or process saved it, or it was copied over): the save is refused and the file is left as it is, so neither
+    session's work is lost. The session keeps its unsaved changes. Save them to another file
+    (``save_project(session, other_path)``), or open the file again to work on its latest version; to replace it
+    regardless, ``save_project(session, path, overwrite=True)``. ``path`` is the file."""
+
+    def __init__(self, message: str, path: object = None) -> None:
+        super().__init__(message)
+        self.path = path
 
 
 class NotSupportedError(PyMetrixError, AttributeError):
