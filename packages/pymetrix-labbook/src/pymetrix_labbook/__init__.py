@@ -4,7 +4,8 @@ the project and checked by ``verify``. See pymetrix's docs/design/research-audit
 Installed, it records every session (scripts, notebooks, the app, the MCP server) with no further set-up: each step
 run, failed, cancelled, undone or removed, and each project opened or saved. ``verify(path)``, or
 ``pymetrix-labbook verify project.pymx`` at a command line, checks the chain, the save log, the steps and a replay.
-``brief``, ``note`` and ``objective`` record the project's scope and objectives before the work, the reasoning behind
+``export_submission``, ``declare_output`` and ``verify_submission`` tie a publication deposit's tables and figures to
+the workfile and check them (``pymetrix-labbook verify-submission``). ``brief``, ``note`` and ``objective`` record the project's scope and objectives before the work, the reasoning behind
 choices, and what each step addresses.
 """
 
@@ -29,6 +30,7 @@ from .plan import current_plan, lock_plan  # noqa: E402
 from .tried import specification_curve, tried  # noqa: E402
 from .recorder import fingerprint, lab_book, observe  # noqa: E402
 from .verify import Verification, verify  # noqa: E402
+from .submission import Inventory, SubmissionVerification, declare_output, export_submission, verify_submission  # noqa: E402
 
 _registered = False
 
@@ -54,6 +56,6 @@ def register() -> None:
     _registered = True
 
 
-__all__ = ["PLUGIN", "Chain", "ChainProblem", "Verification", "brief", "commit_brief", "current_brief", "current_plan",
-           "fingerprint", "lab_book", "lock_plan", "note", "objective", "observe", "register", "reveal_brief", "skip_brief",
-           "specification_curve", "tried", "verify"]
+__all__ = ["PLUGIN", "Chain", "ChainProblem", "Inventory", "SubmissionVerification", "Verification", "brief", "commit_brief", "current_brief", "current_plan",
+           "declare_output", "export_submission", "fingerprint", "lab_book", "lock_plan", "note", "objective", "observe", "register", "reveal_brief", "skip_brief",
+           "specification_curve", "tried", "verify", "verify_submission"]

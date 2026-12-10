@@ -90,5 +90,6 @@ def test_the_mcp_server_offers_the_tools(project):
             return tools, result
 
     tools, result = asyncio.run(go())
-    assert {t.name for t in tools.tools} == {"summary", "entries", "brief", "deviations", "specifications", "verify_report"}
+    assert {t.name for t in tools.tools} == {"summary", "entries", "brief", "deviations", "specifications", "verify_report",
+                                         "verify_submission"}
     assert "Consumption and income" in "\n".join(c.text for c in result.content if c.type == "text")

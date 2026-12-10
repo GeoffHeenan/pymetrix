@@ -117,6 +117,8 @@ class Verification:
     sources: dict[str, str] = field(default_factory=dict)  # dataset -> "matches", "differs", "unavailable" or "not checked"
     blocked: list[str] = field(default_factory=list)  # results not replayed because a source was unavailable
     boundary: str = ""  # the first recorded input, when its preparation happened outside the workfile
+    # publication file -> "matches", "matches rerun", "differs", "missing" or "numbers differ" (``verify_submission``)
+    publication: dict[str, str] = field(default_factory=dict)
 
     @property
     def ok(self) -> bool:
@@ -149,7 +151,8 @@ class Verification:
     @property
     def strict_problems(self) -> list[str]:
         """Why the verification is not complete, for editorial automation (``--strict``): errors, a replay not run or
-        not complete, and a supplied or approved source that differs or is unavailable. Objects with no fingerprint
+        not complete, a supplied or approved source that differs or is unavailable, and (``verify_submission``) a
+        publication file that is missing, differs, or whose numbers do not replay. Objects with no fingerprint
         (charts, workbooks) and alternatives no longer in the project are listed in the manifest, not counted here."""
         out = []
         if self.errors:
@@ -160,6 +163,8 @@ class Verification:
             missing = self.blocked or [a.name for a in self.manifest if a.reason.startswith("not run")]
             out.append(f"project replay {self.replay}" + (f": not replayed {', '.join(missing)}" if missing else ""))
         out += [f"source of {name} {status}" for name, status in self.sources.items() if status in ("differs", "unavailable")]
+        out += [f"publication file {name} {status}" for name, status in self.publication.items()
+                if status not in ("matches", "matches rerun")]
         return out
 
     @property
@@ -475,6 +480,12 @@ def verify(path: str | Path, replay: bool = True, trust: bool | None = None,
     itself, so the files its data were imported from are compared with the raw SHA-256 recorded at import.
     ``sources``: files to compare with those recorded at import, by dataset name ({"data": "us_macrodata.csv"}) or as
     a list matched by file name; each is reported as matching, differing or unavailable."""
+    return _verify(path, replay, trust, sources)[0]
+
+
+def _verify(path: str | Path, replay: bool = True, trust: bool | None = None,
+            sources: Mapping[str, str | Path] | Iterable[str | Path] | None = None) -> tuple[Verification, Any]:
+    """``verify``, with the replayed session (None when the project was not opened), for ``verify_submission``."""
     path = Path(path)
     result = Verification(str(path))
     with open_project(path) as z:
@@ -483,7 +494,7 @@ def verify(path: str | Path, replay: bool = True, trust: bool | None = None,
         blob = z.read(f"attachments/{KEY}/{FILE}") if FILE in names else None
     if blob is None:
         result.errors.append("the project has no lab book: it was never saved with pymetrix-labbook installed")
-        return result
+        return result, None
     chain = Chain.from_bytes(blob)
     result.entries, result.head = len(chain.entries), chain.head
     result.actors = actors(chain)
@@ -539,7 +550,7 @@ def verify(path: str | Path, replay: bool = True, trust: bool | None = None,
                              "was replaced")
     if not replay:
         result.notes.append("the replay was not run (replay=False): steps and results not checked")
-        return result
+        return result, None
     from pymetrix.commands import load_project
     from pymetrix.errors import DataError
 
@@ -564,7 +575,7 @@ def verify(path: str | Path, replay: bool = True, trust: bool | None = None,
             result.replay = "refused"
             result.errors.append(f"the replay was refused: {exc}")
         _blocked_note(result)
-        return result
+        return result, None
     expected = last.get("data", {}).get("history_fingerprint")
     if expected and saved_history_fingerprint(session.history) != expected:
         result.errors.append("the project's steps are not those the lab book recorded at its last save: the project was "
@@ -598,7 +609,7 @@ def verify(path: str | Path, replay: bool = True, trust: bool | None = None,
         result.replay = "complete"
         _boundary(result, chain, session)
     _blocked_note(result)
-    return result
+    return result, session
 
 
 def _blocked_note(result: Verification) -> None:
