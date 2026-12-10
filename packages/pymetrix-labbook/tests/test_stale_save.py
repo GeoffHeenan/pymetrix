@@ -6,7 +6,7 @@ import pytest
 from pymetrix_labbook import note, register, verify
 from pymetrix_labbook.audit import read_lab_book
 
-from pymetrix import Dataset
+from pymetrix import Dataset, errors
 from pymetrix.commands import (
     FitEquation,
     GenerateSeries,
@@ -14,7 +14,12 @@ from pymetrix.commands import (
     load_project,
     save_project,
 )
-from pymetrix.errors import ProjectChangedOnDisk
+
+# pymetrix refuses a stale save from the release after 0.1.0a26; against an older pymetrix (the plugin-floors job tests
+# the plugin with the oldest one its floor allows) there is nothing to test
+if not hasattr(errors, "ProjectChangedOnDisk"):
+    pytest.skip("needs a pymetrix that refuses saving over a project changed on disk", allow_module_level=True)
+ProjectChangedOnDisk = errors.ProjectChangedOnDisk
 
 register()  # as the entry point does when pymetrix loads its observers
 
