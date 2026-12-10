@@ -114,7 +114,7 @@ def test_the_bundle_ignores_the_senders_files(exported, tmp_path):
             "print(json.dumps(ns['signed'].paths['gdp'].tolist()))")
     env = {**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)}
     env.pop("PYMETRIX_SKIP_INPUT_CHECK", None)
-    run = subprocess.run([sys.executable, "-c", code, str(script)], cwd=elsewhere, env=env, capture_output=True,
+    run = subprocess.run([sys.executable, "-c", code, str(script)], cwd=elsewhere, env=env, capture_output=True, check=False,
                          text=True, timeout=300)
     assert run.returncode == 0, run.stderr
     np.testing.assert_allclose(json.loads(run.stdout.strip().splitlines()[-1]), wanted, atol=1e-12)
