@@ -124,6 +124,16 @@
 
 ### Added
 
+- **Lab Book: Verify workfile and Verify submission… in the app.** The Lab book panel has two new buttons: **Verify
+  workfile** runs `verify` on the project as last saved (saying so when the session has unsaved changes), and
+  **Verify submission…** asks for a deposit's folder and runs `verify_submission` on it; each shows the report the
+  command line prints, with Copy.
+- **Lab Book: `declare-environment` and `declare-branches` at the command line.** `pymetrix-labbook
+  declare-environment study.pymx --lock prep/requirements.txt --python 3.12.14 --package numpy==2.5.5 --note ...`
+  (`--stage`, default `preparation`) and `pymetrix-labbook declare-branches study.pymx study-r2.pymx study-k7.pymx`
+  record the declarations of `declare_environment` and `declare_branches` and save the project in place, as
+  `handover` does (with `--author`, `--note` and `--trust`); a save over a project saved meanwhile is refused, with
+  exit code 1.
 - **Estimation samples for backtests.** A backtest's window has an Estimation samples tab, which a report can include:
   for each origin, the first and last period of its refit and the rows it used, a different count from the forecasts
   scored. Its notes give the row condition every refit kept (inherited from the dataset's active sample, or none

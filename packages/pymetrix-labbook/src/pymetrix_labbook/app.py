@@ -6,7 +6,9 @@ The panel docks on the right (View → Lab book). It shows:
 - the brief, or a prompt to write one before the work (or to say why there is none);
 - **Brief…**, **Skip…** and **Note…**, which write ``brief``, ``brief_skipped`` and ``note`` entries;
 - the brief's objectives and hypotheses, with ticks: steps run while one is ticked are linked to it;
-- the brief's checks (``verify.brief_report``) and the latest entries.
+- the brief's checks (``verify.brief_report``) and the latest entries;
+- **Verify workfile**, which runs ``verify`` on the project as last saved, and **Verify submission…**, which runs
+  ``verify_submission`` on a publication deposit's folder; each shows the report, as the command line prints it.
 
 Qt is imported only when the panel is built, so the lab book works without the app. The forms' text is parsed by
 plain functions (``parse_pairs``, ``parse_lines``), tested without a window.
@@ -32,7 +34,8 @@ from .recorder import lab_book
 from .tried import fits, outcome_counts, specification_curve, tried
 from .verify import brief_report, describe_actor
 
-__all__ = ["BRIEF_FIELDS", "create_panel", "curve_dialog", "format_pairs", "parse_lines", "parse_pairs", "plan_dialog"]
+__all__ = ["BRIEF_FIELDS", "create_panel", "curve_dialog", "format_pairs", "parse_lines", "parse_pairs", "plan_dialog",
+           "report_dialog"]
 
 # the brief dialog's fields: (keyword, label, kind) with kind "line", "text", "pairs" (id: text a line) or "lines"
 BRIEF_FIELDS = (
@@ -129,7 +132,12 @@ def create_panel(app: Any) -> Any:
     more = QtWidgets.QHBoxLayout()
     curve_button = QtWidgets.QPushButton("Specification curve…")
     curve_button.setToolTip("Every specification fitted for an outcome, with the selected result highlighted")
-    more.addWidget(curve_button)
+    verify_button = QtWidgets.QPushButton("Verify workfile")
+    verify_button.setToolTip("Check the saved project's lab book: its chain, save log and steps, and a replay of its results")
+    submission_button = QtWidgets.QPushButton("Verify submission…")
+    submission_button.setToolTip("Check a publication deposit (its SUBMISSION.json) against the workfile it names")
+    for b in (curve_button, verify_button, submission_button):
+        more.addWidget(b)
     more.addStretch(1)
     layout.addLayout(more)
     ticks_label = QtWidgets.QLabel("Objectives the next steps address (tick them):")
@@ -346,6 +354,58 @@ def create_panel(app: Any) -> Any:
         dialog.exec()
 
     curve_button.clicked.connect(curve)
+
+    def show_report(title: str, text: str) -> Any:
+        dialog = report_dialog(panel, title, text)
+        dialog.open()  # not modal to the app: the report can stay open beside the work
+        panel.last_report = dialog
+        return dialog
+
+    def checking(what: Any) -> Any:
+        QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.CursorShape.WaitCursor)
+        try:
+            return what()
+        finally:
+            QtWidgets.QApplication.restoreOverrideCursor()
+
+    def verify_workfile() -> Any:
+        """``verify`` on the session's project file, as last saved (its unsaved changes are not in it)."""
+        from .verify import verify
+
+        session = app.session
+        if session.path is None:
+            QtWidgets.QMessageBox.information(panel, "Verify workfile", "Save the project first: Verify checks the lab "
+                                                                        "book of the saved workfile.")
+            return None
+        try:
+            result = checking(lambda: verify(session.path))
+        except (ValueError, OSError) as exc:
+            QtWidgets.QMessageBox.warning(panel, "Verify workfile", f"{session.path} cannot be verified: {exc}")
+            return None
+        unsaved = ("This checks the workfile as last saved; the session's unsaved changes are not in it.\n\n"
+                   if session.dirty else "")
+        app.status(f"Verify workfile: {result.headline}")
+        return show_report("Verify workfile", unsaved + str(result))
+
+    def verify_deposit(folder: str | None = None) -> Any:
+        """``verify_submission`` on a deposit's folder (asked for when not given), against the workfile it names."""
+        from .submission import verify_submission
+
+        if folder is None:
+            folder = QtWidgets.QFileDialog.getExistingDirectory(panel, "The deposit's folder (with SUBMISSION.json)")
+            if not folder:
+                return None
+        try:
+            result = checking(lambda: verify_submission(folder))
+        except (ValueError, OSError) as exc:
+            QtWidgets.QMessageBox.warning(panel, "Verify submission", f"{folder} cannot be verified: {exc}")
+            return None
+        app.status(f"Verify submission: {result.headline}")
+        return show_report("Verify submission", str(result))
+
+    verify_button.clicked.connect(verify_workfile)
+    submission_button.clicked.connect(lambda: verify_deposit())
+    panel.verify_workfile, panel.verify_submission = verify_workfile, verify_deposit  # for tests
     plan_button.clicked.connect(write_plan)
     skip_button.clicked.connect(skip)
     note_button.clicked.connect(add_note)
@@ -354,6 +414,29 @@ def create_panel(app: Any) -> Any:
     panel.refresh = refresh  # for tests and the app
     refresh()
     return panel
+
+
+def report_dialog(parent: Any, title: str, text: str) -> Any:
+    """A verification's report, read-only and in a fixed-width font, with Copy and Close."""
+    from PySide6 import QtGui, QtWidgets
+
+    dialog = QtWidgets.QDialog(parent)
+    dialog.setWindowTitle(title)
+    dialog.setObjectName("labbook-report")
+    layout = QtWidgets.QVBoxLayout(dialog)
+    view = QtWidgets.QPlainTextEdit(text)
+    view.setReadOnly(True)
+    view.setFont(QtGui.QFontDatabase.systemFont(QtGui.QFontDatabase.SystemFont.FixedFont))
+    view.setLineWrapMode(QtWidgets.QPlainTextEdit.LineWrapMode.NoWrap)
+    layout.addWidget(view)
+    box = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.StandardButton.Close)
+    copy = box.addButton("Copy", QtWidgets.QDialogButtonBox.ButtonRole.ActionRole)
+    copy.clicked.connect(lambda: QtWidgets.QApplication.clipboard().setText(text))
+    box.rejected.connect(dialog.reject)
+    layout.addWidget(box)
+    dialog.resize(760, 520)
+    dialog.text = text
+    return dialog
 
 
 def brief_dialog(parent: Any, current: dict[str, Any] | None, amending: bool | None = None) -> Any:

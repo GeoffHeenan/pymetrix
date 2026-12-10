@@ -20,6 +20,8 @@ pymetrix-labbook verify --source us_macrodata.csv study.pymx   # compare a deliv
 pymetrix-labbook show study.pymx                # list its entries
 pymetrix-labbook sessions study.pymx            # each session: account label, declared author, environment
 pymetrix-labbook handover study.pymx --author "Ana" --note "taking over the endpoint check"
+pymetrix-labbook declare-environment study.pymx --lock prep/requirements.txt --python 3.12.14 --note prepare.py
+pymetrix-labbook declare-branches study.pymx study-r2.pymx study-k7.pymx
 pymetrix-labbook verify-submission deposit/     # check a publication deposit (see "Verify submission")
 ```
 
@@ -55,7 +57,9 @@ note(session, "Kept the full sample: no breaks found", about="O1")
   "Keep it private" box, and **Reveal…**.
 - **In the app:** the Lab book panel (View → Lab book) shows the brief, or a prompt to write one; **Brief…**,
   **Skip…** and **Note…** write the entries; ticking an objective links the steps run while it is ticked; the
-  brief's checks and the latest entries update as you work.
+  brief's checks and the latest entries update as you work. **Verify workfile** runs `verify` on the project as last
+  saved, and **Verify submission…** runs `verify_submission` on a deposit's folder; each shows the report the command
+  line prints, with Copy.
 - **What `verify` adds:** a brief written after the work began, objectives with no analysis, analyses linked to no
   objective (exploratory, labelled as such), and hypotheses added only after results on them existed.
 
@@ -324,7 +328,9 @@ declare_environment(session, "preparation", lock="prep/requirements.txt", python
 ```
 
 The entry keeps the lock file's name and SHA-256 and its `name==version` lines; `verify` lists it under its session
-as declared.
+as declared. At a command line, `pymetrix-labbook declare-environment study.pymx --lock prep/requirements.txt
+--python 3.12.14 --package numpy==2.5.5 --note prepare.py` (`--stage`, default `preparation`) records it and saves
+the project in place.
 
 **Who did the work.** Each entry's `by` is the account label pymetrix reports (the login name), shown as "local
 account qa-shared", or an AI agent's MCP client. To say who you are on a shared account, declare it:
@@ -347,7 +353,8 @@ Nothing is recorded unless you ask.
 
 **Scope.** A verification covers one workfile: the report says "This workfile only" and counts the fits recorded in
 it ("2 fits recorded in this workfile"). If coauthors work on copies, name them with
-`declare_branches(session, ["study-r2.pymx", "study-k7.pymx"])`, and `verify` lists which are present beside the
+`declare_branches(session, ["study-r2.pymx", "study-k7.pymx"])` (or `pymetrix-labbook declare-branches study.pymx
+study-r2.pymx study-k7.pymx`, which saves in place), and `verify` lists which are present beside the
 project and which are missing; it does not compare them.
 
 ## Comparing two runs

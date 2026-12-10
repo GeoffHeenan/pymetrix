@@ -223,3 +223,31 @@ def test_a_right_click_on_an_entry_notes_it_or_copies_it(panel, monkeypatch):
     next(a for a in panel.entry_menu(item).actions() if a.text().startswith("Add a note")).trigger()
     last = lab_book(panel.session).entries[-1]
     assert last["event"] == "note" and last["data"] == {"text": "the fit uses the full sample", "step": seq}
+
+
+def test_verify_workfile_and_verify_submission_show_their_reports(panel, tmp_path, monkeypatch):
+    """Issue #88: the panel's Verify workfile runs verify on the saved project, and Verify submission… runs
+    verify_submission on a deposit's folder; each shows the report the command line prints."""
+    from pymetrix_labbook import export_submission, verify, verify_submission
+
+    from pymetrix.commands import save_project
+
+    monkeypatch.setenv("PYMETRIX_HOME", str(tmp_path / "home"))
+    buttons = {b.text(): b for b in panel.findChildren(QtWidgets.QPushButton)}
+    assert {"Verify workfile", "Verify submission…"} <= set(buttons)
+    shown = []
+    monkeypatch.setattr(QtWidgets.QMessageBox, "information", lambda *a, **k: shown.append(a[2]))
+    assert panel.verify_workfile() is None and "Save the project first" in shown[0]  # nothing saved yet
+    panel.session.run(FitEquation("c ~ y", name="mpc"))
+    path = save_project(panel.session, tmp_path / "study.pymx")
+    report = panel.verify_workfile()
+    assert report.text == str(verify(path)) and "Workfile" not in report.text.splitlines()[0]
+    assert report.windowTitle() == "Verify workfile" and panel.messages[-1].startswith("Verify workfile: ")
+    panel.session.run(FitEquation("c ~ y + y[-1]", name="dynamic"))  # unsaved: said, not checked
+    assert panel.verify_workfile().text.startswith("This checks the workfile as last saved")
+    export_submission(path)
+    deposit = panel.verify_submission(str(tmp_path))
+    assert deposit.text == str(verify_submission(tmp_path)) and "Workfile verified." in deposit.text
+    assert deposit.windowTitle() == "Verify submission" and panel.last_report is deposit
+    monkeypatch.setattr(QtWidgets.QFileDialog, "getExistingDirectory", lambda *a, **k: "")
+    assert panel.verify_submission() is None  # the folder dialog cancelled

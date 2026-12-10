@@ -268,6 +268,35 @@ def test_a_preparation_environment_run_outside_pymetrix_can_be_declared(folder):
                              in line for line in result.sessions)
 
 
+def test_declarations_from_the_command_line_are_saved_in_place(folder, capsys):
+    """Issue #88: declare-environment and declare-branches, as handover does, open the project, record the
+    declaration and save it in place; a malformed package and a project saved meanwhile are refused."""
+    path = _study(folder)
+    lock = folder / "prep-requirements.txt"
+    lock.write_text("numpy==2.5.5\npandas==3.1.2\n")
+    assert main(["declare-environment", str(path), "--lock", str(lock), "--python", "3.12.14", "--package", "NumPy==2.5.5",
+                 "--note", "prepare.py", "--author", "Author B"]) == 0
+    said = capsys.readouterr().out
+    assert said.startswith("Preparation environment declared, lock file prep-requirements.txt (2 pinned), 1 package(s) at entry")
+    assert said.rstrip().endswith(f"saved {path}")
+    declared = next(e for e in _entries(path) if e["event"] == "environment")
+    assert declared["data"]["python"] == "3.12.14" and declared["data"]["packages"] == {"numpy": "2.5.5"}
+    assert declared["data"]["note"] == "prepare.py" and declared["data"]["lock"]["distributions"] == 2
+    assert main(["declare-branches", str(path), "study-k7.pymx", "study-r2.pymx", "--note", "two co-authors"]) == 0
+    assert "Branches declared: study-k7.pymx, study-r2.pymx at entry" in capsys.readouterr().out
+    branches = next(e for e in _entries(path) if e["event"] == "branches")
+    assert branches["data"]["files"] == ["study-k7.pymx", "study-r2.pymx"] and branches["data"]["note"] == "two co-authors"
+    result = verify(path)
+    assert result.ok and result.branches == {"study-k7.pymx": "missing", "study-r2.pymx": "missing"}
+    assert any("preparation environment (declared" in line for line in result.sessions)
+    before = path.read_bytes()
+    assert main(["declare-environment", str(path), "--package", "numpy"]) == 1
+    assert "give NAME==VERSION" in capsys.readouterr().err and path.read_bytes() == before
+    with pytest.raises(SystemExit):  # a file is required
+        main(["declare-branches", str(path), "--note", "none"])
+    capsys.readouterr()
+
+
 def test_compare_runs_keeps_the_criteria_apart(folder):
     import pandas as pd
 
