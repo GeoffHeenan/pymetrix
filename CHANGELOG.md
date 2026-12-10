@@ -39,6 +39,12 @@
   `<name>-2.parquet`... when one name was loaded with different data (the same data is written once). This holds
   for Parquet, CSV, Excel and data-service loads. The sender's files are no longer read, and a changed copy stops
   the script before its first step. `Session.script()` likewise checks each load at its own file and digest.
+- **A refresh that fails takes back nothing you could undo or redo, and leaves a saved project saved.** When File >
+  Refresh data read the new file but a step after it failed (a generated series whose input the file no longer has),
+  the data, results and versions were put back, but the step undone last could no longer be redone, and with Undo
+  full (20 steps) the last edit could no longer be undone ("objects have changed since the last step"); a project
+  saved a moment before was marked unsaved. Undo, Redo and the unsaved mark are now put back too. The failure is still
+  reported and stays in History (it is not saved with the project); undoing the last step takes it out with the step.
 
 ### Plugins
 

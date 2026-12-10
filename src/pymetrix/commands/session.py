@@ -1343,8 +1343,12 @@ class Session:
         start = len(self.history)
         # the reload and the steps that change the dataset in place are one refresh: what depends on the dataset is
         # recalculated once the revised dataset is whole again (its generated series back), not in between; if a step
-        # fails, the workspace keeps the dataset as it was before the refresh, and the failure stays in the history
-        state, undo = self._undo_state(), len(self._undo)
+        # fails, the workspace keeps the dataset as it was before the refresh, and the failure stays in the history.
+        # A failed refresh is taken back whole, as the person sees it too: Undo and Redo as they were (the steps it
+        # ran would have pushed the oldest Undo step out of a full list, and cleared Redo), and unsaved only if it was
+        state, dirty = self._undo_state(), self.dirty
+        undo, redo = list(self._undo), [dict(entry) for entry in self._redo]
+        redoable = self.redo_blocked() is None
         self._refreshing = True
         try:
             for step, later in plans:
@@ -1355,7 +1359,10 @@ class Session:
             failed = [r for r in self.history[start:] if not r.ok]
             self._restore_state(state)
             self.history += failed
-            del self._undo[undo:]
+            self._undo[:], self._redo[:] = undo, redo
+            if redoable and self._redo:  # nothing changed, failed records added: the redo follows them (_keeping_redo)
+                self._redo[-1]["history"] = list(self.history)
+            self.dirty = dirty  # the failed records are not saved with the project: nothing to save
             self.push()
             raise
         finally:
