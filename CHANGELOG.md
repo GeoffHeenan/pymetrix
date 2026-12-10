@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+### Fixed
+
+- **A session that has fallen behind its project file can no longer overwrite another session's save.** Two windows,
+  processes or people who opened the same `.pymx` could each save, and the later save silently replaced the earlier
+  one whole: the first author's steps, series, fits and Lab Book entries disappeared, and the Lab Book of the surviving
+  file still verified, because the lost save was simply outside its chain. A session now remembers the revision of its
+  file as it opened or last saved it (the SHA-256 of the file's bytes), and saving to that file checks, under a short
+  per-file lock (`.<name>.lock` beside it, created exclusively, the same on Windows, macOS and Linux, and taken over
+  if a crashed process left it), that the file is still that revision. If it changed, the save is refused and the file
+  is left byte for byte as it was; the session keeps its unsaved work. In code, `save_project` raises
+  `ProjectChangedOnDisk` (`pymetrix.errors`, a `PyMetrixError`): save to another path, open the file again, or pass
+  `overwrite=True` to replace it regardless. In the app, File → Save project says "This workfile changed on disk.
+  Save your changes to a copy or reopen the latest version." with **Save a copy…** and **Reopen the latest
+  version…** (which asks first about the unsaved changes). A new project, Save as to another file, a file deleted
+  since it was opened, sessions without a known revision, and autosave and feedback copies (`as_copy=True`) save as
+  before; an autosave copy now records the project's revision, so recovered work is refused in the same way if the
+  project was saved after the crash. Saving checks before the Lab Book records the save, so a refused save leaves no
+  "saved" entry behind. Opening reads the file once more, to take its digest. Nothing is merged.
+
 ### Changed
 
 - **A project's model files open on every system.** A project keeps a copy of each model file its steps read (a

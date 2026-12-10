@@ -537,6 +537,9 @@ class Session:
         self._step_loads: dict[str, Any] = {}  # opening a project: the data load steps read, by SHA-256 (project.py)
         self.made: set[str] = set()  # names whose current objects commands produced
         self.path: Any = None  # project file, once saved or opened
+        # the SHA-256 of that file as this session opened or last saved it (None: not known, as for a new session): saving
+        # over a file that has changed since is refused (commands.project, ProjectChangedOnDisk)
+        self._revision: str | None = None
         self.demo: str | None = None  # the demo it was opened from (pymetrix.demo), for the title and Reload demo
         self.dirty = False
         self.courses: list[str] = []  # course-material folders saved with the project (see pymetrix.help)
