@@ -112,6 +112,15 @@ def test_the_inventory_ties_each_file_to_the_workfile_its_results_and_numbers(de
     assert figure["results"] == ["classic", "hac", "dynamic"] and figure["entries"] == sorted(seqs.values())
     assert (index["kind"], index["label"]) == ("points", "Figure 1 point index")
     assert all(len(o["sha256"]) == 64 and o["made_by"] == "external" for o in data["outputs"])
+    # the archive scope: each item cites the workfile's digest and head, and each fit entry by its hash and term
+    from pymetrix_labbook.audit import read_lab_book
+
+    hashes = {e["seq"]: e["hash"] for e in read_lab_book(clean / "study.pymx").entries}
+    assert all(o["workfile"] == {"sha256": data["workfile"]["sha256"], "labbook_head": data["workfile"]["labbook_head"]}
+               for o in data["outputs"])
+    assert figure["citations"] == [{"result": n, "entry": seqs[n], "entry_hash": hashes[seqs[n]], "terms": ["y"]}
+                                   for n in ("classic", "hac", "dynamic")]
+    assert all(v["entry_hash"] == hashes[v["entry"]] for o in data["outputs"] for v in o["values"])
 
 
 def test_the_clean_deposit_passes_and_nothing_is_written_into_it(deposits, capsys):
@@ -180,6 +189,27 @@ def test_numbers_that_do_not_replay_missing_files_and_no_inventory(deposits, tmp
     assert result.headline == "Workfile verified. No submission inventory: the publication files are not checked."
     assert main(["verify-submission", str(bare)]) == 1
     assert (result.files, result.numbers) == ("no inventory", "not checked") and not result.ok
+
+
+def test_a_citation_from_a_coauthor_fork_is_told_apart_by_its_hashes(deposits, tmp_path):
+    clean, _, seqs = deposits
+    fork = tmp_path / "fork"
+    shutil.copytree(clean, fork)
+    data = json.loads((fork / INVENTORY).read_text())
+    table = data["outputs"][0]
+    table["workfile"]["sha256"] = "a" * 64  # the item came from a coauthor's fork of the workfile
+    table["values"][0]["entry_hash"] = "b" * 64  # its entry has the same number and name, not the same hash
+    (fork / INVENTORY).write_text(json.dumps(data))
+    result = verify_submission(fork)
+    assert result.headline == "Workfile verified. Table 1 cites another workfile."
+    assert result.workfile.publication["results/main-table.csv"] == "cites another workfile" and not result.ok
+    text = str(result)
+    assert f"classic coef y (entry {seqs['classic']}): cites entry hash bbbbbbbbbbbbbbbb" in text
+    data["outputs"][0]["workfile"]["sha256"] = data["workfile"]["sha256"]  # the hash alone tells the fork apart
+    (fork / INVENTORY).write_text(json.dumps(data))
+    assert verify_submission(fork).headline == "Workfile verified. Table 1 cites another workfile."
+    clean_text = str(verify_submission(clean))
+    assert f"classic y · entry {seqs['classic']} · hash " in clean_text and "cites workfile " in clean_text
 
 
 def test_a_workfile_that_is_not_the_one_inventoried(deposits, tmp_path):

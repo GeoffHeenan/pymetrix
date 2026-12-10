@@ -115,6 +115,10 @@ deposit folder, ties each of them to the workfile:
 - the workfile, by its SHA-256 and its Lab Book head;
 - each publication file: its path (relative to the deposit folder), kind (`table`, `figure`, `points`, `report`,
   `file`), label ("Table 1", "Figure 1"), SHA-256, and the results and lab-book entries it comes from;
+- each file's archive scope: the workfile digest and Lab Book head it cites, and a citation for each fit entry it
+  uses, with the result's name, the entry's number **and hash**, and the terms (coefficients) used. Two coauthor
+  forks can each have an entry 8 named `headline`; the hashes tell them apart, and an item citing another workfile,
+  or an entry hash this workfile does not have, is reported: "Table 1 cites another workfile.";
 - the numbers behind each file, each tied to a result: a coefficient (`coef`) or its standard error (`se`) by term,
   or N (`nobs`), with the cell it sits in when read from a CSV. A figure's numbers are its points, read from its
   point index, so they are checked whatever fonts drew the PNG.

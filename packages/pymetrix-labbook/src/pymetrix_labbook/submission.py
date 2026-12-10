@@ -7,10 +7,14 @@ head, and lists each publication file with:
 
 - its path (relative to the inventory's folder), kind (``table``, ``figure``, ``points``, ``report`` or ``file``),
   label ("Table 1", "Figure 1") and SHA-256;
+- its archive scope: the workfile it cites (``"workfile": {"sha256", "labbook_head"}``), and ``citations``, one for
+  each fit entry it uses, with the result's name, the entry's number **and hash**, and the terms used. Two coauthor
+  forks can each have an entry 8 named ``headline``; the entry hash and the workfile digest tell them apart;
 - the results it comes from and their lab-book entries;
-- the numbers behind it, each tied to a result: ``{"result": "fit", "entry": 12, "quantity": "coef", "term": "y",
-  "value": 0.749}``, with where it sits in a CSV (``"at": {"file", "row", "column"}``) when it was read from one.
-  Quantities: ``coef`` (a coefficient), ``se`` (its standard error) and ``nobs`` (N).
+- the numbers behind it, each tied to a result: ``{"result": "fit", "entry": 12, "entry_hash": "3f2a…",
+  "quantity": "coef", "term": "y", "value": 0.749}``, with where it sits in a CSV (``"at": {"file", "row",
+  "column"}``) when it was read from one. Quantities: ``coef`` (a coefficient), ``se`` (its standard error) and
+  ``nobs`` (N).
 
 Writing it:
 
@@ -156,6 +160,22 @@ def _close(a: float, b: float, quantity: str, tolerance: Mapping[str, Any]) -> b
 def _writes_by_entry(chain: Any) -> dict[int, dict[str, Any]]:
     return {e["seq"]: e.get("data", {}).get("writes", {}) for e in chain.entries
             if e.get("event") in ("step", "failed") and isinstance(e.get("seq"), int)}
+
+
+def _entry_hashes(chain: Any) -> dict[int, str]:
+    return {e["seq"]: str(e.get("hash", "")) for e in chain.entries if isinstance(e.get("seq"), int) and e.get("hash")}
+
+
+def _citations(values: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """What an output cites, one line for each fit entry: the result, its entry number and hash, and the terms used."""
+    out: dict[tuple[Any, Any], dict[str, Any]] = {}
+    for v in values:
+        key = (v.get("result"), v.get("entry"))
+        cite = out.setdefault(key, {"result": v.get("result"), "entry": v.get("entry"),
+                                    "entry_hash": v.get("entry_hash"), "terms": []})
+        if v.get("term") and v["term"] not in cite["terms"]:
+            cite["terms"].append(v["term"])
+    return list(out.values())
 
 
 def _results_of(values: Iterable[Mapping[str, Any]]) -> tuple[list[str], list[int]]:
@@ -339,7 +359,8 @@ class Inventory:
             raise ValueError(f"{kind!r} is not a kind of output: {', '.join(KINDS)}")
         old = next((o for o in self.outputs if o.get("path") == rel), {})
         label = label or old.get("label") or self._label(kind, rel)
-        current = _current_writes(self._chain())
+        chain = self._chain()
+        current = _current_writes(chain)
         reading = {"term": term, "columns": columns, "result_column": result_column, "entry_column": entry_column,
                    "term_column": term_column, "current": current}
         index = _relative(self.folder, points) if points is not None else ""
@@ -358,10 +379,17 @@ class Inventory:
             numbers = csv_values(self.folder, rel, **reading)
         else:
             numbers = []
+        hashes = _entry_hashes(chain)
+        for item in numbers:  # each number cites the exact lab-book entry, by its hash: names and numbers can repeat
+            if isinstance(item.get("entry"), int) and item["entry"] in hashes:
+                item["entry_hash"] = hashes[item["entry"]]
         names, entries = _results_of(numbers)
+        workfile = self.data.get("workfile", {})
         output: dict[str, Any] = {"path": rel, "kind": kind, "label": label, "sha256": _sha256(file),
                                   "bytes": file.stat().st_size, "made_by": made_by,
-                                  "results": list(dict.fromkeys([*results, *names])), "entries": entries}
+                                  "workfile": {"sha256": workfile.get("sha256"), "labbook_head": workfile.get("labbook_head")},
+                                  "results": list(dict.fromkeys([*results, *names])), "entries": entries,
+                                  "citations": _citations(numbers)}
         if step:
             output["step"] = dict(step)
         if index:
@@ -472,12 +500,18 @@ class OutputCheck:
     results: list[str] = field(default_factory=list)
     entries: list[int] = field(default_factory=list)
     points: str = ""
+    cites: str = "not recorded"  # the workfile the output cites: "this workfile", "another workfile" or "not recorded"
+    citations: list[str] = field(default_factory=list)  # "rr_late_hac8 unemp[-1] · entry 43 · hash 3f2a…"
+    workfile_cited: str = ""  # "workfile <sha256[:16]> · head <hash[:16]>"
+    miscited: list[str] = field(default_factory=list)  # numbers whose cited entry hash is not this workfile's
 
     @property
     def status(self) -> str:
         """For ``Verification.publication``: the file's status, or "numbers differ" when only its numbers do."""
         if self.file not in _RERUN_OK:
             return self.file
+        if self.cites == "another workfile":
+            return "cites another workfile"
         return "numbers differ" if self.numbers == "differ" else self.file
 
     def __str__(self) -> str:
@@ -499,14 +533,21 @@ class OutputCheck:
             parts.append("no numbers recorded")
         else:
             sources = [f"{n} {what}" for n, what in ((self.replayed, "replayed"), (self.recorded, "from the lab book record")) if n]
-            checked = self.values - len(self.unchecked)
+            checked = self.values - len(self.unchecked) - len(self.miscited)
             line = f"numbers{where} {self.numbers}: {checked - len(self.differing)} of {self.values} within tolerance"
             parts.append(line + (f" ({', '.join(sources)})" if sources else ""))
             if self.differing:
                 parts.append("differ: " + "; ".join(self.differing[:5]) + (" …" if len(self.differing) > 5 else ""))
             if self.unchecked:
                 parts.append("not checked: " + "; ".join(self.unchecked[:5]) + (" …" if len(self.unchecked) > 5 else ""))
-        if self.results:
+        if self.cites == "another workfile":
+            parts.append(f"cites another workfile ({self.workfile_cited})" if not self.miscited else
+                         "cites entries not in this workfile: " + "; ".join(self.miscited[:5])
+                         + (" …" if len(self.miscited) > 5 else ""))
+        if self.citations:
+            shown = "; ".join(self.citations[:6]) + (f"; … {len(self.citations) - 6} more" if len(self.citations) > 6 else "")
+            parts.append(f"cites {self.workfile_cited}: {shown}" if self.workfile_cited else f"cites {shown}")
+        elif self.results:
             entries = f", entries {', '.join(map(str, self.entries))}" if self.entries else ""
             parts.append(f"from {', '.join(self.results[:8])}{' …' if len(self.results) > 8 else ''}{entries}")
         return " · ".join(parts)
@@ -614,6 +655,7 @@ class SubmissionVerification:
         outside = [o.label for o in self.outputs if o.file == "outside the deposit"]
         differ = [o.label for o in self.outputs if o.file == "differs"]
         numbers = [o.label for o in self.outputs if o.numbers == "differ" and o.file in _RERUN_OK]
+        foreign = [o.label for o in self.outputs if o.cites == "another workfile"]
         where = self._submission()
         if missing:
             sentences.append(f"{_names(missing)} {'is' if len(missing) == 1 else 'are'} missing from {where}.")
@@ -621,6 +663,8 @@ class SubmissionVerification:
             sentences.append(f"{_names(outside)} {'names' if len(outside) == 1 else 'name'} a file outside the deposit.")
         if differ:
             sentences.append(f"{_names(differ)} {'does' if len(differ) == 1 else 'do'} not match {where}.")
+        if foreign:
+            sentences.append(f"{_names(foreign)} {'cites' if len(foreign) == 1 else 'cite'} another workfile.")
         if numbers:
             sentences.append(f"The numbers in {_names(numbers)} do not replay from the workfile.")
         if len(sentences) == 1:
@@ -661,6 +705,7 @@ def _check_numbers(check: OutputCheck, values: list[Any], folder: Path, session:
 
     current = _current_writes(chain) if chain is not None else {}
     by_entry = _writes_by_entry(chain) if chain is not None else {}
+    hashes = _entry_hashes(chain) if chain is not None else {}
     pending = set(session.pending()) if session is not None else set()
     check.values = len(values)
     for v in values:
@@ -672,6 +717,12 @@ def _check_numbers(check: OutputCheck, values: list[Any], folder: Path, session:
         stated = v.get("value")
         if q not in QUANTITIES or not isinstance(stated, (int, float)) or isinstance(stated, bool):
             check.unchecked.append(f"{what}: not a recorded number")
+            continue
+        cited = v.get("entry_hash")
+        if cited is not None and isinstance(entry, int) and hashes.get(entry) != cited:
+            check.miscited.append(f"{what}: cites entry hash {str(cited)[:16]}, but the workfile's entry {entry} is "
+                                  + (hashes[entry][:16] if entry in hashes else "not there"))
+            check.cites = "another workfile"
             continue
         info = current.get(name) if isinstance(name, str) else None
         is_current = info is not None and (entry is None or entry == info.get("seq"))
@@ -712,7 +763,7 @@ def _check_numbers(check: OutputCheck, values: list[Any], folder: Path, session:
         check.numbers = "none recorded"
     elif check.differing:
         check.numbers = "differ"
-    elif check.unchecked:
+    elif check.unchecked or check.miscited:
         check.numbers = "incomplete"
     else:
         check.numbers = "match"
@@ -825,6 +876,17 @@ def verify_submission(target: str | Path, project: str | Path | None = None, *, 
                             results=[str(r) for r in output.get("results", []) or []],
                             entries=[e for e in output.get("entries", []) or [] if isinstance(e, int)],
                             points=str(output.get("points") or ""))
+        cited = output.get("workfile") if isinstance(output.get("workfile"), Mapping) else {}
+        if cited.get("sha256"):
+            check.workfile_cited = f"workfile {str(cited['sha256'])[:16]} · head {str(cited.get('labbook_head'))[:16]}"
+            actual = (recorded_workfile.get("sha256"), recorded_workfile.get("labbook_head"))
+            same = (cited.get("sha256"), cited.get("labbook_head")) == actual
+            check.cites = "this workfile" if same else "another workfile"
+        for cite in output.get("citations", []) or []:
+            if isinstance(cite, Mapping):
+                terms = ", ".join(map(str, cite.get("terms") or []))
+                check.citations.append(f"{cite.get('result')}{' ' + terms if terms else ''} · entry {cite.get('entry')}"
+                                       + (f" · hash {str(cite.get('entry_hash'))[:16]}" if cite.get("entry_hash") else ""))
         path = _inside(folder, rel)
         if path is None:
             check.file = "outside the deposit"
@@ -840,6 +902,9 @@ def verify_submission(target: str | Path, project: str | Path | None = None, *, 
         values = output.get("values") or []
         _check_numbers(check, list(values) if isinstance(values, list) else [], folder, session, chain, tolerance, cells)
         result.outputs.append(check)
+        if check.cites == "another workfile":
+            why = f"{len(check.miscited)} entry hash(es) not in this workfile" if check.miscited else check.workfile_cited
+            result.errors.append(f"{check.label} ({rel}) cites another workfile ({why})")
         if result.workfile is not None:
             result.workfile.publication[rel] = check.status
         if check.file == "missing":

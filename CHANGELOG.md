@@ -134,7 +134,9 @@
   index sat beside the workfile with nothing to check them, so a figure left over from an earlier submission passed
   whenever the workfile did. A submission inventory (`SUBMISSION.json`) now ties each file to the workfile's SHA-256
   and Lab Book head, the results and lab-book entries it comes from, its own SHA-256, and the numbers behind it (a
-  table's cells; a figure's points, from its point index, with their source fits). `pymetrix-labbook submission`
+  table's cells; a figure's points, from its point index, with their source fits). Each item is scoped to its archive:
+  it cites the workfile digest and chain head, and each fit entry by its hash and the term used, so two forks' entry 8
+  named `headline` are told apart ("Table 1 cites another workfile."). `pymetrix-labbook submission`
   (`export_submission`) writes it and runs the workfile's held exports into the deposit, inventoried automatically;
   `pymetrix-labbook declare` (`declare_output`) adds a file made by another renderer, reading a CSV's numbers from
   its columns. `pymetrix-labbook verify-submission` (`verify_submission`; the audit tools' `verify_submission`)
