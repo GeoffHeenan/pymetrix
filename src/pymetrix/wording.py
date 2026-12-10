@@ -949,7 +949,7 @@ COMMAND_LABELS: dict[str, dict[str, str]] = {
     "WeeklyToMonthly": {"data": "Weekly or daily data", "series": "Series", "how": "Combine a month's values by",
                         "partial": "Month to date", "suffix": "Month-to-date name ending", "release_lags": "Publication lags (days)"},
     "ReadVintages": {"series": "FRED series", "vintages": "Vintage dates", "start": "First period", "end": "Last period",
-                     "refresh": "Ask ALFRED again"},
+                     "refresh": "Read ALFRED afresh"},
     "AnalyseRevisions": {"vintages": "Vintages", "releases": "Releases compared", "final": "Final value", "first": "First period",
                          "last": "Last period"},
     "ReleaseCalendarFromTable": {"path": "Calendar file", "releases": "Series of each release"},

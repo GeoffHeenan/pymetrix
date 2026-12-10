@@ -376,7 +376,7 @@ class ReadVintages(_Runs, Command):
     ALFRED needs a FRED API key (free from FRED): set FRED_API_KEY, or type it in File → Browse series… (kept for the
     session only, never saved; the step's code does not hold it). Give dates under Vintages for the data as they
     stood on those days only, instead of every vintage. ALFRED's answer is kept on disk (~/.pymetrix/cache/alfred,
-    never the key): a day for every vintage, for good for vintages all in the past; Ask ALFRED again (under Advanced)
+    never the key): a day for every vintage, for good for vintages all in the past; Read ALFRED afresh (under Advanced)
     reads it afresh. Next ▸ Revision analysis describes the revisions; the table
     makes a nowcast backtest real-time (vintages=, in code) and its first releases the outturns it is scored against
     (outturn="first").
@@ -393,7 +393,7 @@ class ReadVintages(_Runs, Command):
     start: Annotated[str, Widget("period", help="the first period kept, e.g. 2000Q1; empty = from the start")] = ""
     end: Annotated[str, Widget("period", help="the last period kept; empty = to the latest")] = ""
     name: str = "vintages"
-    refresh: Annotated[bool, Widget("checkbox", advanced=True, label="Ask ALFRED again",
+    refresh: Annotated[bool, Widget("checkbox", advanced=True, label="Read ALFRED afresh",
                                     help="read ALFRED rather than the copy of its answer kept on disk (kept a day for every "
                                          "vintage, for good for vintages all in the past)")] = False
 
