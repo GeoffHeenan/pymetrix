@@ -118,6 +118,28 @@ def test_a_chosen_outturn_scores_every_backtest_on_it(releases, outturn, best, t
         assert any(policy in c and f"{n} targets" in c for c in cells)
 
 
+def test_superior_predictive_ability_dialog_takes_an_outturn(releases):
+    """Issue #88: the Superior predictive ability dialog had no Outturn field, though Backtest.spa takes outturn=."""
+    pytest.importorskip("arch")
+    from pymetrix.commands import SuperiorPredictiveAbility
+
+    session = _session(releases)
+    refused = SuperiorPredictiveAbility("ar_first", "arx_latest", "gdp", 4, draws=200)
+    with pytest.raises(Exception, match=str(REVISED)):
+        session.run(refused)
+    assert SuperiorPredictiveAbility("ar_first", "arx_latest", "gdp", 4, outturn="nope").validate(session) == ["outturn: no object named 'nope'"]
+    step = SuperiorPredictiveAbility("ar_first", "arx_latest", "gdp", 4, draws=200, outturn="first_release")
+    assert step.validate(session) == []
+    session.run(step)
+    result = session["spa_test"]
+    assert result.details["outturn"] == "given (outturn=): a dataset, first release"
+    code = step.to_code()
+    assert code.endswith("outturn=first_release)")
+    namespace = dict(session.namespace)
+    exec(code, namespace)
+    assert namespace["spa_test"].p_value == result.p_value
+
+
 def test_backtests_on_the_same_outturn_need_no_choice(releases):
     pytest.importorskip("arch")
     same = {"ar": releases["ar_first"], "arx": releases["arx_latest"].with_outturn(releases["first_release"])}

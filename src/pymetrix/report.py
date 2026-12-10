@@ -675,6 +675,6 @@ def _vintages_by_origin(p: Any) -> tuple[str, set[str]]:
     for name, span in by.items():
         if isinstance(span, (list, tuple)) and len(span) == 3:
             first, last, count = span
-            parts.append(f"{name}: {count} vintages, {first} to {last}" if first != last else f"{name}: {first}")
-    text = ("; ".join(parts) + "; the vintage differs by forecast origin (the Nowcasts table gives each)") if parts else ""
+            parts.append(f"{name}: {count} data vintages, {first} to {last}" if first != last else f"{name}: {first}")
+    text = ("; ".join(parts) + "; the data vintage differs by forecast origin (the Nowcasts table gives each)") if parts else ""
     return text, {str(n) for n in by}

@@ -286,7 +286,7 @@ def test_a_reports_appendix_says_a_real_time_backtests_vintages_and_its_scoring(
     rep.add(plain)
     appendix = rep._appendix().to_frame()
     vintages = appendix["data vintages (release dates)"].tolist()
-    assert vintages[0].startswith("y: 2 vintages, 2023-01-01 to 2023-08-15; the vintage differs by forecast origin")
+    assert vintages[0].startswith("y: 2 data vintages, 2023-01-01 to 2023-08-15; the data vintage differs by forecast origin")
     assert "differs by forecast origin" not in vintages[1]  # pseudo-real time: one dataset, as before
     scored = appendix["scored against"].tolist()
     assert scored[0] == first.provenance.spec["outturn"] and scored[1] == plain.provenance.spec["outturn"]
@@ -316,7 +316,7 @@ def test_a_real_time_backtest_does_not_claim_its_datasets_latest_vintage(data):
     rep = Report("Briefing")
     rep.add(bt)
     said = rep._appendix().to_frame()["data vintages (release dates)"].tolist()[0]
-    assert "2025-06-30" not in said and said.startswith("c: 2025-05-31; y: 2 vintages, 2023-01-01 to 2023-08-15")
+    assert "2025-06-30" not in said and said.startswith("c: 2025-05-31; y: 2 data vintages, 2023-01-01 to 2023-08-15")
 
 
 def _zero(low, high):

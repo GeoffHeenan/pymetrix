@@ -20,6 +20,14 @@
   before; an autosave copy now records the project's revision, so recovered work is refused in the same way if the
   project was saved after the crash. Saving checks before the Lab Book records the save, so a refused save leaves no
   "saved" entry behind. Opening reads the file once more, to take its digest. Nothing is merged.
+- **The Superior predictive ability dialog has an Outturn field.** `Backtest.spa` took `outturn=` but its dialog
+  did not, so backtests scored against different releases could not be tested from the app: the test was refused,
+  naming the conflicting period, with no way to choose the common outturn. Forecast → Superior predictive ability now
+  has the Outturn dataset field (advanced) that Compare backtests, Combine forecasts and Compare many forecasts have,
+  recorded in the generated code as `outturn=`, and the result's details say which outturn the losses use.
+- **A report's appendix says "data vintages" throughout.** A real-time backtest's row read "y: 12 vintages, ... ; the
+  vintage differs by forecast origin" under the column "data vintages (release dates)", and a real-time study's data
+  type said "from the vintages published"; both now say data vintages, as the column and the Reports help topic do.
 
 ### Changed
 

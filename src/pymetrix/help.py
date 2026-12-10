@@ -1193,7 +1193,7 @@ add_topic("reports", "Reports", """
     numbers as numbers, so they can be reused. Word and HTML follow the report's order,
     with numbered tables and figures.
 
-    An appendix lists where every number came from: the data's vintages (when each
+    An appendix lists where every number came from: the data vintages (when each
     series was released), the sample, the method and the version of pymetrix. A reader
     can then tell whether two reports used the same data, and reproduce either.
     """, (), ("forecast-workflow",))
