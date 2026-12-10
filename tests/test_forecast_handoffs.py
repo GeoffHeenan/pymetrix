@@ -1,0 +1,227 @@
+"""The desktop's forecast handoffs, driven through the real dialogs: a fit's Next > Forecast… forecasts from the data the
+model was estimated on (and says so, and says when other data are chosen); Make forecast round… starts on the data the
+forecast used, so the round's last observed period is the forecast's; a saved round's Next > Compare with a saved
+round… picks both rounds from the store by name; and a workfile opened from a clean folder shows what its comparison
+waits for, restores both rounds into one folder chosen once, and then recalculates and exports.
+
+The fixture is synthetic: two releases of quarterly GDP and costs, the prior one ending a quarter earlier, its costs
+revised. Both have every series a ``gdp ~ cost`` equation reads, so nothing but the handoff tells them apart."""
+
+from __future__ import annotations
+
+import os
+import shutil
+import warnings
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from pymetrix import Dataset
+from pymetrix.commands import (AdjustRound, CompareRounds, ExportReport, FitEquation, MakeRound, SaveRound, Session,
+                               load_project, save_project)
+from pymetrix.commands.builtin import Forecast
+from pymetrix.ui.next_steps import prefilled
+
+QtWidgets = pytest.importorskip("PySide6.QtWidgets")
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+BASELINE, SIGNED = "Approved baseline", "Committee sign-off"
+
+
+def _releases() -> tuple[Dataset, Dataset]:
+    """(prior, current): GDP to 2024Q3 and to 2024Q4; costs to 2025Q4 in both, the prior's at an older level."""
+    idx = pd.period_range("2010Q1", "2025Q4", freq="Q")
+    rng = np.random.default_rng(2612)
+    cost = np.cumsum(rng.normal(0.4, 1.0, len(idx)))
+    gdp = 1.2 + 0.7 * cost + rng.normal(0, 0.3, len(idx))
+    current = pd.DataFrame({"gdp": gdp, "cost": cost}, index=idx)
+    current.loc[idx > pd.Period("2024Q4", "Q"), "gdp"] = np.nan
+    prior = current.copy()
+    prior["cost"] = prior["cost"] - 4.0  # a revised level of costs
+    prior.loc[idx > pd.Period("2024Q3", "Q"), "gdp"] = np.nan
+    return Dataset.from_frame(prior), Dataset.from_frame(current)
+
+
+def _session() -> Session:
+    """Two compatible releases (data, then release) and a fit on the second, the newer."""
+    s = Session()
+    s.objects["data"], s.objects["release"] = _releases()
+    s.run(FitEquation("gdp ~ cost", data="release", start="2015Q1", end="2024Q4", name="release_fit"))
+    return s
+
+
+def _expected(data: Dataset) -> np.ndarray:
+    """The 2025 forecasts of an OLS of gdp on cost over 2015Q1-2024Q4 of the current release, from ``data``'s costs."""
+    _, current = _releases()
+    sample = current.frame.loc["2015Q1":"2024Q4"]
+    X = np.column_stack([np.ones(len(sample)), sample["cost"]])
+    beta = np.linalg.lstsq(X, sample["gdp"].to_numpy(), rcond=None)[0]
+    future = data.frame.loc["2025Q1":"2025Q4", "cost"].to_numpy()
+    return beta[0] + beta[1] * future
+
+
+@pytest.fixture
+def app():
+    return QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+
+
+@pytest.fixture
+def window(app, monkeypatch):
+    from PySide6.QtCore import QSettings
+
+    from pymetrix.ui.qt import main_window
+
+    settings = QSettings(QSettings.defaultFormat(), QSettings.Scope.UserScope, "pymetrix", "desktop")
+    settings.remove("workspace")
+    monkeypatch.setattr(QtWidgets.QMessageBox, "critical", staticmethod(lambda *a, **k: pytest.fail(str(a[1:]))))
+    s = _session()
+    win = main_window(s)
+    yield win, s
+    win.state["session"].dirty = False
+    win.close()
+    settings.remove("workspace")
+
+
+def _answering(monkeypatch, fill):
+    """The dialogs the window opens, as they are, with ``fill(dialog)`` setting fields; then OK. The dialogs opened are
+    listed."""
+    from pymetrix.ui import qt
+
+    real, opened = qt.command_dialog, []
+
+    def answer(cls, session, parent=None, initial=None):
+        dialog = real(cls, session, parent, initial=initial)
+        opened.append(dialog)
+        try:
+            fill(dialog)
+        except BaseException as exc:  # a check in fill: kept, to fail the test where it is looked at (a Qt slot ate it)
+            dialog.fill_error = exc
+            dialog.exec = lambda: False
+            return dialog
+        dialog.exec = lambda: (dialog.findChild(QtWidgets.QDialogButtonBox).accepted.emit(), dialog.result() == 1)[1]
+        return dialog
+
+    monkeypatch.setattr(qt, "command_dialog", answer)
+    return opened
+
+
+def _filled(opened):
+    """The dialog opened, filled in without a failed check."""
+    assert opened, "no dialog opened"
+    error = getattr(opened[-1], "fill_error", None)
+    if error is not None:
+        raise error
+    return opened[-1]
+
+
+def _next(win, name, label):
+    win.show_object(name)
+    menu = win.mdi.subWindowList()[-1].widget().next_menu
+    actions = {a.text(): a for a in menu.actions()}
+    return actions.get(label)
+
+
+# -- P1: Forecast… from a fit forecasts from the data it was estimated on ------------------------------------------
+
+def test_next_forecast_uses_the_data_the_model_was_estimated_on(window, monkeypatch):
+    """The fit is on release, the second of two datasets with the same series: Next > Forecast… with only the dates
+    gives release's forecast, not data's, and says where the model was estimated beside it."""
+    win, s = window
+
+    def dates(dialog):
+        dialog.editors["start"].set("2025Q1")
+        dialog.editors["end"].set("2025Q4")
+        dialog.editors["name"].set("baseline_forecast")
+
+    opened = _answering(monkeypatch, dates)
+    _next(win, "release_fit", "Forecast…").trigger()
+    dialog = _filled(opened)
+    assert dialog.editors["data"].get() == "release"
+    assert dialog.field_notes["fit"].text() == "Estimated on: release" and dialog.field_notes["fit"].isVisibleTo(dialog)
+    assert not dialog.field_notes["data"].text()
+    forecast = win.state["session"]["baseline_forecast"]
+    np.testing.assert_allclose(forecast.frame.loc["2025Q1":"2025Q4", "forecast"].to_numpy(), _expected(s["release"]), rtol=1e-10)
+    record = win.state["session"].producer("baseline_forecast")
+    assert record.command.data == "release" and "release_fit.forecast(release," in record.code
+    from pymetrix.metadata import result_cautions
+
+    assert result_cautions(forecast) == ()
+
+
+def test_choosing_other_data_says_so_before_and_in_the_result(window, monkeypatch):
+    win, s = window
+
+    def other(dialog):
+        dialog.editors["start"].set("2025Q1")
+        dialog.editors["end"].set("2025Q4")
+        dialog.editors["data"].set("data")  # deliberately the prior release
+        dialog.editors["name"].set("first_try")
+        note = dialog.field_notes["data"]
+        assert note.text() == "Forecast uses data; model estimated on release" and note.isVisibleTo(dialog)
+        assert note.property("kind") == "warning" and not dialog.ok_gate.held()  # said, not refused
+
+    opened = _answering(monkeypatch, other)
+    _next(win, "release_fit", "Forecast…").trigger()
+    assert "data" in _filled(opened).touched
+    session = win.state["session"]
+    forecast = session["first_try"]
+    np.testing.assert_allclose(forecast.frame.loc["2025Q1":"2025Q4", "forecast"].to_numpy(), _expected(s["data"]), rtol=1e-10)
+    assert not np.allclose(_expected(s["data"]), _expected(s["release"]))  # the two paths do differ
+    from pymetrix.metadata import result_cautions
+    from pymetrix.ui.qt import window_cautions
+    from pymetrix.views import view_sections
+
+    assert result_cautions(forecast) == ("Forecast uses data; model estimated on release",)
+    assert window_cautions(forecast) == ["Caution: Forecast uses data; model estimated on release"]
+    first_table = next(v for _, v in view_sections(forecast) if type(v).__name__ == "Table")
+    assert "Forecast uses data; model estimated on release" in first_table.notes
+    assert any(c.endswith("Forecast uses data; model estimated on release") for c in session.producer("first_try").cautions)
+
+
+def test_with_the_estimation_data_unknown_and_several_datasets_a_choice_is_required(app):
+    """A fit placed in the session directly (no step records its data), with two datasets holding its series: Data
+    starts empty and OK waits for a choice; choosing one runs."""
+    from pymetrix.ui.qt import command_dialog
+
+    s = Session()
+    s.objects["data"], s.objects["release"] = _releases()
+    made = _session()
+    s.objects["fit"] = made["release_fit"]
+    dialog = command_dialog(Forecast, s, initial=prefilled(Forecast, fit="fit"))
+    dialog.editors["start"].set("2025Q1")
+    dialog.editors["end"].set("2025Q4")
+    assert dialog.editors["data"].get() == ""
+    assert dialog.ok_gate.held() and "Choose the data to forecast from" in dialog.ok_gate.reason()
+    assert "data, release have its series" in dialog.field_notes["data"].text()
+    dialog.findChild(QtWidgets.QDialogButtonBox).accepted.emit()
+    assert "forecast" not in s.objects  # not run
+    dialog.editors["data"].set("release")
+    assert not dialog.ok_gate.held()
+    dialog.findChild(QtWidgets.QDialogButtonBox).accepted.emit()
+    np.testing.assert_allclose(s["forecast"].frame["forecast"].to_numpy(), _expected(s["release"]), rtol=1e-10)
+    # one dataset with its series: that one, without asking
+    lone = Session()
+    lone.objects["release"] = s["release"]
+    lone.objects["fit"] = s["fit"]
+    assert Forecast.follows(lone, {"fit": "fit"}) == {"data": "release"}
+
+
+def test_a_reopened_forecast_step_keeps_its_data_and_an_empty_data_is_named_when_recorded():
+    s = _session()
+    s.run(Forecast("release_fit", "2025Q1", "2025Q4", data="", name="fc"))  # empty: the estimation data
+    record = s.producer("fc")
+    assert record.command.data == "release" and "release_fit.forecast(release," in record.code
+    bare = Session()  # a fit no step made: nothing says where it was estimated
+    bare.objects["fit"] = s["release_fit"]
+    bare.objects["release"] = s["release"]
+    with pytest.raises(Exception, match="choose the data to forecast from"):
+        bare.run(Forecast("fit", "2025Q1", "2025Q4", data="", name="fc"))
+    from pymetrix.ui.qt import command_dialog
+
+    QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    reopened = command_dialog(Forecast, s, initial=Forecast("release_fit", "2025Q1", "2025Q4", data="data", name="fc"))
+    assert reopened.editors["data"].get() == "data"  # a saved step reopened: as it was, and said
+    assert reopened.field_notes["data"].text() == "Forecast uses data; model estimated on release"
+    reopened.reject()

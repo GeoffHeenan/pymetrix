@@ -1114,6 +1114,8 @@ def command_dialog(command_cls: type[Command], session: Session, parent: Any = N
     with_group = {[s.name for s in specs if s.advanced and s.group == o.group][-1]: o for o in specs
                   if o.kind == "options" and not o.advanced and o.group and any(s.advanced and s.group == o.group for s in specs)}
     sub_labels: dict[str, Any] = {}
+    noted = set(getattr(command_cls, "note_fields", ()) or ())  # fields with a line under them (form_notes)
+    note_rows: dict[str, tuple[Any, int, Any]] = {}
     for spec in [*(s for s in specs if not s.advanced), *(s for s in specs if s.advanced)]:  # advanced ones last
         form = main if spec.advanced else by_group.get(spec.group, main)
         if spec.advanced and advanced is None:
@@ -1144,6 +1146,13 @@ def command_dialog(command_cls: type[Command], session: Session, parent: Any = N
             picker_rows[spec.name] = (form, form.rowCount() - 1)
             if spec.advanced:  # in the Advanced section: shown with it, when its field is and there is nothing to pick
                 advanced.add(form.rowCount() - 1, lambda n=spec.name: shown.get(n) and picker_empty.get(n, False))
+        if spec.name in noted and not spec.advanced:  # a line under the field the command fills in (form_notes)
+            note = Qt.QLabel()
+            note.setWordWrap(True)
+            note.setStyleSheet(theme.muted_css())
+            form.addRow("", note)
+            note_rows[spec.name] = (form, form.rowCount() - 1, note)
+            form.setRowVisible(form.rowCount() - 1, False)
         if spec.name in with_group:  # the chosen solver's (method's...) own settings, with the group's other settings
             sub, part = with_group[spec.name], editors[with_group[spec.name].name]
             sub_labels[sub.name] = Qt.QLabel(sub.label)
@@ -1316,6 +1325,19 @@ def command_dialog(command_cls: type[Command], session: Session, parent: Any = N
     if initial is not None:
         for name, editor in editors.items():
             editor.set(getattr(initial, name))
+    # fields that follow others (``follows``: a forecast's Data, the dataset its model was estimated on) until changed
+    # by hand; the fields filled in by the Next menu, and every field of a saved step reopened, count as changed. Each
+    # field hears of its change before the refresh that follows it does
+    given = getattr(initial, "_prefilled", None)  # a step from a result's Next menu: the fields it filled in
+    touched: set[str] = set(given or ()) if (initial is None or given is not None) else set(editors)
+    following = [True]  # while the dialog sets its fields itself (until the suggestions below are in)
+
+    def changed_by_hand(name: str) -> None:
+        if not following[0]:
+            touched.add(name)
+
+    for name, editor in editors.items():
+        editor.connect(lambda n=name: changed_by_hand(n))
     for editor in editors.values():
         editor.connect(refresh)
         editor.on_scope = refresh
@@ -1341,7 +1363,6 @@ def command_dialog(command_cls: type[Command], session: Session, parent: Any = N
                 if newest:
                     editors[spec.name].set(newest)
         refresh()
-    given = getattr(initial, "_prefilled", None)  # a step from a result's Next menu: the fields it filled in
     preferred = getattr(command_cls, "preferred", None)  # what a new step should start on, by what the session holds
     if callable(preferred) and (initial is None or given is not None):  # never a saved step reopened
         import contextlib
@@ -1352,6 +1373,7 @@ def command_dialog(command_cls: type[Command], session: Session, parent: Any = N
                     editors[field].set(value)
         refresh()
 
+    following[0] = False  # from here, a field changed is changed by hand
     from ..plugins import plugin_of_command
 
     origin = plugin_of_command(command_cls)
@@ -1379,6 +1401,7 @@ def command_dialog(command_cls: type[Command], session: Session, parent: Any = N
     dialog.ok_gate, dialog.needed_note, dialog.pickers = gate, needed, pickers
     check_span()
     check_required()
+    _follow_and_note(dialog, command_cls, session, editors, values, touched, following, note_rows, shown, gate, after_refresh)
     _live_expression(dialog, editors, root, Qt, session, command_cls, gate.proxy("expression"))  # Matrix > Expression: checked as typed
     from .formula_check import live_formulas
 
@@ -1451,6 +1474,57 @@ def command_dialog(command_cls: type[Command], session: Session, parent: Any = N
     buttons.rejected.connect(dialog.reject)
     return dialog
 
+
+
+def _follow_and_note(dialog: Any, command_cls: Any, session: Any, editors: dict[str, Any], values: Any, touched: set[str],
+                     following: list[bool], note_rows: dict[str, tuple[Any, int, Any]], shown: dict[str, bool], gate: Any,
+                     after_refresh: list[Any]) -> None:
+    """A dialog whose fields follow others (the command's ``follows(session, values)``: Forecast's Data follows the
+    model chosen, to the dataset it was estimated on) and says things under some fields (``form_notes(session,
+    values)`` -> {field: (text, kind)}, for the fields in ``note_fields``: "Estimated on: release"). A field follows
+    until it is changed by hand (``touched``). A note of kind "warning" is in the warning colour; "hold" also holds
+    OK, with the note as the reason, until the field is set."""
+    follows, notes = getattr(command_cls, "follows", None), getattr(command_cls, "form_notes", None)
+    if not callable(follows) and not callable(notes):
+        return
+
+    def follow() -> None:
+        if following[0] or not callable(follows):
+            return
+        try:
+            wanted = follows(session, values()) or {}
+        except Exception:  # noqa: BLE001 - a suggestion: never a reason the dialog fails
+            return
+        following[0] = True
+        try:
+            for name, value in wanted.items():
+                if name in editors and name not in touched and editors[name].get() != value:
+                    editors[name].set(value)
+        finally:
+            following[0] = False
+
+    def say() -> None:
+        try:
+            found = (notes(session, values()) or {}) if callable(notes) else {}
+        except Exception:  # noqa: BLE001 - nothing to say
+            found = {}
+        held = None
+        for name, (form, row, label) in note_rows.items():
+            text, kind = found.get(name, ("", "note"))
+            label.setText(text)
+            label.setStyleSheet(theme.css("warning") if kind == "warning" else theme.css("error") if kind == "hold"
+                                else theme.muted_css())
+            label.setProperty("kind", kind)
+            form.setRowVisible(row, bool(text) and shown.get(name, True))
+            if kind == "hold" and text and shown.get(name, True):
+                held = held or text
+        gate.set("note", held)
+
+    after_refresh.extend([follow, say])
+    follow()
+    say()
+    dialog.field_notes = {name: label for name, (_, _, label) in note_rows.items()}  # for tests
+    dialog.touched = touched
 
 
 def _live_expression(dialog: Any, editors: dict[str, Any], root: Any, Qt: Any, session: Any, command_cls: Any, ok: Any) -> None:
@@ -2654,10 +2728,10 @@ def ask_trust(parent: Any, name: str, info: Any) -> bool | None:
 
 def window_cautions(obj: Any) -> list[str]:
     """The cautions a result's window shows above every view (``metadata.result_cautions``): an optimiser that did not
-    converge, for a forecast or other data made from a fit said as the fit's status, weak instruments, and a nowcast's
-    news whose breakdown is unavailable."""
+    converge, for a forecast or other data made from a fit said as the fit's status, weak instruments, a nowcast's
+    news whose breakdown is unavailable, and a forecast made from other data than its model was estimated on."""
     from ..data import Dataset
-    from ..metadata import NEWS_UNAVAILABLE, NOT_CONVERGED, result_cautions
+    from ..metadata import DATA_CAUTION, NEWS_UNAVAILABLE, NOT_CONVERGED, result_cautions
 
     try:
         found = result_cautions(obj)
@@ -2669,7 +2743,7 @@ def window_cautions(obj: Any) -> list[str]:
             what = "forecast" if type(obj).__name__ == "Forecast" else "result"
             out.append(f"Caution: the fit this {what} was made from did not converge (its optimizer stopped first). "
                        "Treat these numbers as provisional." if isinstance(obj, Dataset) else f"Caution: {caution}")
-        elif caution.startswith(("Weak instruments: ", NEWS_UNAVAILABLE)):  # a nowcast's news: By series is blank too
+        elif caution.startswith(("Weak instruments: ", NEWS_UNAVAILABLE, DATA_CAUTION)):  # a nowcast's news: By series is blank too
             out.append(f"Caution: {caution}")
     return out
 
