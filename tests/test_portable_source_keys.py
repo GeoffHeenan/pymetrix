@@ -33,6 +33,7 @@ initval; x = 0; end;
 NAME = "Modèle – cafè.mod"
 IRF = [1, .7, .49, .343]
 
+needs_macro = pytest.mark.skipif(not ImportDynare, reason="reads Dynare files: the pymetrix-macro plugin's")
 posix_only = pytest.mark.skipif(sys.platform == "win32", reason="a path with backslashes is a plain file name only on POSIX")
 
 
@@ -89,6 +90,7 @@ def _check_replayed(path, recorded):
     assert "outside the project" not in (record.note or "")
     np.testing.assert_allclose(s["policy"].solve().irf(3).values[:, 0, 0], IRF, atol=1e-10, rtol=0)
     assert record.code == f"policy = read_mod({recorded!r})"  # the logical path, as written
+    assert repr(recorded) + ":" in s.script()  # and so the script's input files name it
     assert _sha(path) == before
     return s
 
@@ -98,6 +100,8 @@ def made_on_posix(tmp_path):
     """A project made where the model file has a POSIX path, saved, and the original folder removed."""
     if sys.platform == "win32":
         pytest.skip("makes the project on POSIX")
+    if not ImportDynare:
+        pytest.skip("reads a Dynare file: the pymetrix-macro plugin's")
     folder = tmp_path / "Émetteur – sources originales"
     folder.mkdir()
     source = folder / NAME
@@ -118,6 +122,7 @@ def test_a_project_saved_on_posix_opens_where_paths_are_spelt_with_backslashes(m
     _check_replayed(path, recorded)
 
 
+@needs_macro
 @posix_only
 def test_a_project_saved_on_windows_opens_on_posix(tmp_path, monkeypatch):
     """A Windows path (D:\\a\\...) is a plain file name on POSIX: the project is made with it, as on Windows, then
@@ -235,6 +240,7 @@ def _resaved(s, path, entry, keys):
     return again
 
 
+@needs_macro
 def test_nested_includes_saved_on_posix_open_where_paths_are_spelt_with_backslashes(tmp_path, monkeypatch):
     if sys.platform == "win32":
         pytest.skip("makes the project on POSIX")
@@ -258,6 +264,7 @@ def test_nested_includes_saved_on_posix_open_where_paths_are_spelt_with_backslas
     _check_nested(legacy, entry, keys)
 
 
+@needs_macro
 @posix_only
 def test_nested_includes_saved_on_windows_open_on_posix(tmp_path, monkeypatch):
     """A Windows path is a plain file name on POSIX: the files are made with their Windows paths as names (as on
@@ -285,6 +292,7 @@ def test_nested_includes_saved_on_windows_open_on_posix(tmp_path, monkeypatch):
     _check_nested(_resaved(s, tmp_path / "Renvoi.pymx", entry, keys), entry, keys)
 
 
+@needs_macro
 def test_recorded_paths_keep_their_own_flavour():
     from pymetrix_macro.dynare_macros import recorded_path
 
@@ -295,6 +303,7 @@ def test_recorded_paths_keep_their_own_flavour():
     assert isinstance(recorded_path("parts/m.mod"), PurePosixPath)
 
 
+@needs_macro
 @pytest.mark.parametrize("include", ["../dehors.inc", "/etc/dehors.inc", "C:\\dehors.inc", "\\dehors.inc",
                                      "parts\\..\\..\\dehors.inc"])
 def test_includes_outside_the_model_folder_are_still_refused(tmp_path, include):

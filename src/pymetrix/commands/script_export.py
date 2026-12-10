@@ -91,8 +91,9 @@ def script_inputs(session: Session, records: list[CommandRecord] | None = None) 
         request = getattr(getattr(data, "meta", None), "vintage", None)
         if isinstance(request, dict) and request.get("policy") == "file" and request.get("sha256") and request.get("source"):
             out.setdefault(str(request["source"]), (str(request["sha256"]), f"data read into {name}"))
-        for path, sha in (r.sources or {}).items():
+        for key, sha in (r.sources or {}).items():
             text = session.source_texts.get(sha)
+            path = _literals(r.code, key)[0]  # as the step's code names it (kept under models.source_files.source_key)
             out.setdefault(path, (hashlib.sha256(_source_bytes(text)).hexdigest() if text is not None else sha, _what(r)))
         path = opened.get(id(r))
         if path and path in session.opened:
