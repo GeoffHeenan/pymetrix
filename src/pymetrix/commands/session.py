@@ -674,6 +674,10 @@ class Session:
             return list({"report_templates": report_templates, "themes": themes, "connectors": connectors}[spec.source or ""]())
         if spec.kind == "item":
             return result_items(self.objects.get(values.get(spec.depends_on or "", "")))
+        if spec.kind == "round":  # the rounds saved in the store the folder field names
+            from .forecasting import saved_rounds
+
+            return [r["name"] for r in saved_rounds(str(values.get(spec.depends_on or "", "") or ""))]
         if spec.kind == "shock":  # a solution's or a template's shocks, in the model's order
             shocks = getattr(self.objects.get(values.get(spec.depends_on or "", "")), "shocks", None)
             return [str(s) for s in shocks] if isinstance(shocks, (tuple, list)) else []

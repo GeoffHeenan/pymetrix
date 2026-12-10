@@ -471,15 +471,45 @@ class CompareRounds(Command):
     period, the data asked for, a fingerprint of the data used), the model (its specification and estimation sample),
     the forecast's periods and settings, the conditions, and each judgement added, removed or changed with its reason.
     In code, ``store.changes(old, new)`` lists them item by item.
+
+    Choose the Round store first: Earlier round and Later round list the rounds saved in it, each with when it was made
+    and its last observed period. On a saved round, Next > Compare with a saved round… opens this with its store and
+    the round filled in.
     """
 
     topics: ClassVar[tuple[str, ...]] = _TOPICS
+    form_order: ClassVar[tuple[str, ...]] = ("folder", "old", "new")  # the store first: the rounds are picked from it
 
-    old: Annotated[str, Widget("text", help="name of the earlier round in the store; revisions are measured from it")]
-    new: Annotated[str, Widget("text", help="name of the later round; each revision is this round's value less the earlier one's")]
+    old: Annotated[str, Widget("round", depends_on="folder", help="the earlier round in the store; revisions are measured from it")]
+    new: Annotated[str, Widget("round", depends_on="folder", help="the later round; each revision is this round's value less the earlier one's")]
     folder: Annotated[str, Widget("text", help="the forecast store holding both rounds, as given when they were saved")] = "forecasts"
     variables: Annotated[str, Widget("text", help="variables; empty = all both rounds have")] = ""
     name: str = "revisions"
+
+    @staticmethod
+    def preferred(session: Session, values: Mapping[str, Any]) -> dict[str, Any]:
+        """Start on the store the last round was saved to (Save round), with its two latest rounds."""
+        folder = next((r.command.folder for r in reversed(session.history)
+                       if r.ok and type(r.command).__name__ == "SaveRound"), None) or values.get("folder") or ""
+        names = [r["name"] for r in saved_rounds(folder)]
+        out: dict[str, Any] = {"folder": folder} if folder else {}
+        if len(names) >= 2:
+            out |= {"old": names[-2], "new": names[-1]}
+        return out
+
+    @staticmethod
+    def next_from(session: Session, name: str) -> dict[str, Any] | None:
+        """Next > Compare with a saved round… on a round saved to a store (Save round): that store, the round as the
+        later one and the round saved before it as the earlier one. None for a round not saved."""
+        rnd = session.objects.get(name)
+        folder = next((r.command.folder for r in reversed(session.history) if r.ok and type(r.command).__name__ == "SaveRound"
+                       and getattr(r.command, "round", None) == name), None)
+        if folder is None or not hasattr(rnd, "name"):
+            return None
+        names = [r["name"] for r in saved_rounds(folder)]
+        others = [n for n in names if n != rnd.name]
+        earlier = names[:names.index(rnd.name)] if rnd.name in names else others
+        return {"folder": folder, "new": rnd.name, "old": (earlier or others or [""])[-1]}
 
     def to_call(self) -> Any:
         from ..calls import make_call

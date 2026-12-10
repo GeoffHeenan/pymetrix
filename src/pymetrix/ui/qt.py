@@ -364,6 +364,10 @@ class _Editor:
             self.picked = dict.fromkeys(s.strip() for s in str(default or "").split(",") if s.strip())  # in order
         elif spec.dynamic or (spec.kind == "choice" and not spec.radio):
             self.widget = Qt.QComboBox()
+            if spec.kind == "round":  # a saved round: picked from its store's list (name, when made, cutoff), or typed
+                self.widget.setEditable(True)
+                self.widget.setInsertPolicy(Qt.QComboBox.InsertPolicy.NoInsert)
+                self.round_labels: dict[str, str] = {}
             if not spec.dynamic:
                 for c in spec.choices or ():  # a choice with no fixed options: an empty list, not a crash
                     self.widget.addItem(spec.display(c), c)
@@ -590,6 +594,11 @@ class _Editor:
         if isinstance(w, self.Qt.QComboBox):
             if not spec.dynamic and w.currentIndex() >= 0:
                 return w.currentData()
+            if spec.kind == "round":  # the round's name, not the line that describes it
+                index = w.currentIndex()
+                if index >= 0 and w.itemText(index) == w.currentText() and w.itemData(index):
+                    return w.itemData(index)
+                return w.currentText().strip()
             text = w.currentText()
             return self._typed("" if text == self._blank() else text)
         if spec.radio:
@@ -657,6 +666,10 @@ class _Editor:
             w.blockSignals(False)
             if w.count():
                 self.ticked()  # the handlers once for the whole set, with no item handed on (see on_tick)
+        elif isinstance(w, self.Qt.QComboBox) and spec.kind == "round":
+            self.wanted = str(value or "")
+            index = w.findData(self.wanted) if self.wanted else -1
+            w.setCurrentIndex(index) if index >= 0 else w.setCurrentText(self.wanted)
         elif isinstance(w, self.Qt.QComboBox):
             self.wanted = str(value)
             index = w.findData(value) if not spec.dynamic else -1
@@ -709,6 +722,15 @@ class _Editor:
                     item.setFlags(item.flags() | QtNS.ItemFlag.ItemIsUserCheckable)
                     item.setCheckState(QtNS.CheckState.Checked if name in self.picked else QtNS.CheckState.Unchecked)
                     w.addItem(item)
+        elif self.spec.kind == "round":  # each round by its line (name · made · data to), its name kept as its data
+            current = getattr(self, "wanted", None) or self.get()
+            self.wanted = None
+            w.clear()
+            for name in options:
+                w.addItem(self.round_labels.get(name, name), name)
+            index = w.findData(current) if current else -1
+            w.setCurrentIndex(index) if index >= 0 else w.setCurrentText(current or "")
+            w.lineEdit().setPlaceholderText("type the round's name" if options else "no rounds saved in this store")
         else:
             current = getattr(self, "wanted", None) or w.currentText() or str(self.spec.default or "")
             if self.spec.kind == "series" and current and current not in options and current != self._blank():
@@ -1210,6 +1232,12 @@ def command_dialog(command_cls: type[Command], session: Session, parent: Any = N
                         current = values()
                         editor.set_options(session.choices(spec, current, scoped=not editor.show_all))
                         editor.set_scope(_scope_note(session, current.get(spec.depends_on or "", "")))
+                    elif spec.kind == "round":  # the store's rounds, each described
+                        from ..commands.forecasting import round_label, saved_rounds
+
+                        current = values()
+                        editor.round_labels = {r["name"]: round_label(r) for r in saved_rounds(str(current.get(spec.depends_on or "", "") or ""))}
+                        editor.set_options(session.choices(spec, current))
                     elif spec.dynamic:
                         editor.set_options(session.choices(spec, values()))
                     elif spec.kind == "table" and spec.depends_on:  # its series cells: the dataset's series
@@ -4389,18 +4417,19 @@ def main_window(session: Session) -> Any:
     def next_steps_for(name: str) -> list[tuple[str, Any]]:
         """A result's Next menu: each step opens its dialog with the result filled in, in that stage's workspace;
         below a separator, the task pages ("How do I…") that carry on from that kind of result open in the help."""
-        from .next_steps import pages_for, prefilled, source_steps, steps_for
+        from .next_steps import next_values, pages_for, prefilled, source_steps, steps_for
 
         def go(cls: type, field: str, stage: str) -> None:
             if getattr(window, "workspace", "all") != "all":  # in All, stay there
                 window.switch_workspace(stage)
-            initial = prefilled(cls, **{field: name})
+            initial = prefilled(cls, **(next_values(current(), cls, field, name) or {field: name}))
             run_dialog(cls, initial=initial) if initial is not None else run_dialog(cls)
 
         obj = current()[name]
         steps: list[tuple[Any, Any]] = [(label, (lambda v=value: show_object(v)) if what == "open" else (lambda c=value: run_step(c)))
                                         for label, what, value in source_steps(current(), name)]  # back to its source
-        steps += [(label, lambda c=cls, f=field, w=ws: go(c, f, w)) for label, cls, field, ws in steps_for(obj)]
+        steps += [(label, lambda c=cls, f=field, w=ws: go(c, f, w)) for label, cls, field, ws in steps_for(obj)
+                  if next_values(current(), cls, field, name) is not None]  # (a round not saved: no comparison yet)
         pages = [(f"How do I… {title}", lambda u=url: window.open_help(u)) for title, url in pages_for(obj)]
         return steps + ([(None, None)] if steps and pages else []) + pages
 

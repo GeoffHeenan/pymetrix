@@ -29,6 +29,8 @@ class Widget:
           "column" (columns of the file named by field ``depends_on``, plus a blank choice),
           "item" (results that can be added to a dataset from the object named by ``depends_on``),
           "shock" (the shocks of the model or solution named by field ``depends_on``),
+          "round" (the rounds saved in the forecast store whose folder field ``depends_on`` names, shown with when each
+          was made and its last observed period; a name can be typed too),
           "layer" (the series a figure draws, as "gdp (line)", from the figure or result named by ``depends_on``),
           "figurepart" (those series and the figure's panels, "panel 0: title (axes)", for the property editor),
           "axesmethod" (the matplotlib Axes methods that fig.call records),
@@ -107,7 +109,7 @@ class FieldSpec:
     @property
     def dynamic(self) -> bool:
         """True when the UI fills the choices from the session (see ``Session.choices``)."""
-        return self.kind in ("test", "series", "level", "entity", "method", "extension", "column", "item", "shock", "dataset", "layer", "figurepart", "axesmethod", "stylestep", "named") or (self.kind == "object" and bool(self.source))
+        return self.kind in ("test", "series", "level", "entity", "method", "extension", "column", "item", "shock", "dataset", "layer", "figurepart", "axesmethod", "stylestep", "named", "round") or (self.kind == "object" and bool(self.source))
 
     @property
     def scientific(self) -> bool:
@@ -439,7 +441,8 @@ def missing_message(missing: list[FieldSpec]) -> str:
     if not missing:
         return ""
     picks = [s.label for s in missing if s.kind in ("object", "series", "choice", "file", "savefile", "extension", "method",
-                                                     "test", "dataset", "named", "level", "entity", "column", "item", "shock")]
+                                                     "test", "dataset", "named", "level", "entity", "column", "item", "shock",
+                                                     "round")]
     typed = [s.label for s in missing if s.label not in picks]
 
     def listed(names: list[str]) -> str:

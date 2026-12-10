@@ -22,7 +22,7 @@ from pymetrix import Dataset
 from pymetrix.commands import (AdjustRound, CompareRounds, ExportReport, FitEquation, MakeRound, SaveRound, Session,
                                load_project, save_project)
 from pymetrix.commands.builtin import Forecast
-from pymetrix.ui.next_steps import prefilled
+from pymetrix.ui.next_steps import next_values, prefilled
 
 QtWidgets = pytest.importorskip("PySide6.QtWidgets")
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -305,3 +305,69 @@ def test_a_round_from_a_forecast_whose_data_is_not_recorded_leaves_the_cutoff_un
     dialog.findChild(QtWidgets.QDialogButtonBox).accepted.emit()
     assert s["forecast_round"].data_end is None and "data=" not in s.producer("forecast_round").code
     assert MakeRound.follows(s, {"forecast": "imported"}).get("data") == ""
+
+
+# -- P2: Compare rounds from the store's own list --------------------------------------------------------------------
+
+def _signed_off(s: Session, folder: str = "rounds") -> Session:
+    _forecasts(s)
+    s.run(MakeRound("baseline_forecast", BASELINE, data="release", as_name="gdp", made="2026-01-30T09:00:00", name="baseline"))
+    s.run(SaveRound("baseline", folder=folder))
+    s.run(MakeRound("baseline_forecast", SIGNED, data="release", as_name="gdp", made="2026-02-20T09:00:00", name="signed"))
+    s.run(AdjustRound("signed", "gdp", "2025Q1=-0.25", "committee judgement"))
+    s.run(SaveRound("signed", folder=folder))
+    return s
+
+
+def test_compare_with_a_saved_round_picks_both_rounds_by_name(window, monkeypatch, tmp_path):
+    win, s = window
+    monkeypatch.chdir(tmp_path)
+    session = win.state["session"]
+    _forecasts(session)
+    session.run(MakeRound("baseline_forecast", BASELINE, data="release", as_name="gdp", made="2026-01-30T09:00:00", name="baseline"))
+    win.refresh()
+    assert _next(win, "baseline", "Compare with a saved round…") is None  # not saved yet: nothing to compare with
+    _signed_off(session)
+    win.refresh()
+
+    def picked(dialog):
+        assert list(dialog.editors)[:3] == ["folder", "old", "new"]
+        assert dialog.row_label("folder").text().replace("&", "").startswith("Round store")
+        assert dialog.editors["folder"].get() == "rounds"
+        assert (dialog.editors["old"].get(), dialog.editors["new"].get()) == (BASELINE, SIGNED)
+        combo = dialog.editors["old"].widget
+        assert [combo.itemText(i) for i in range(combo.count())] == [
+            f"{BASELINE} · made 2026-01-30 09:00 · data to 2024Q4", f"{SIGNED} · made 2026-02-20 09:00 · data to 2024Q4"]
+
+    opened = _answering(monkeypatch, picked)
+    _next(win, "signed", "Compare with a saved round…").trigger()
+    _filled(opened)
+    table = win.state["session"]["revisions"].to_frame()
+    revisions = table["gdp revision"]
+    assert revisions.abs().gt(1e-12).sum() == 1 and revisions.loc["2025Q1"] == pytest.approx(-0.25)
+
+
+def test_the_compare_dialog_lists_the_store_s_rounds_and_follows_a_change_of_store(app, tmp_path, monkeypatch):
+    from pymetrix.ui.qt import command_dialog
+
+    monkeypatch.chdir(tmp_path)
+    s = _signed_off(_session())
+    other = _session()
+    _forecasts(other)
+    other.run(MakeRound("baseline_forecast", "Spring scenario", data="release", as_name="gdp", made="2026-03-01T09:00:00", name="x"))
+    other.run(SaveRound("x", folder="scenarios"))
+    dialog = command_dialog(CompareRounds, s)  # from the Forecast menu: the store the rounds were last saved to
+    assert dialog.editors["folder"].get() == "rounds"
+    assert (dialog.editors["old"].get(), dialog.editors["new"].get()) == (BASELINE, SIGNED)
+    dialog.editors["folder"].set("scenarios")  # another store: its rounds
+    combo = dialog.editors["new"].widget
+    assert [combo.itemData(i) for i in range(combo.count())] == ["Spring scenario"]
+    dialog.editors["folder"].set("rounds")
+    dialog.editors["old"].set(SIGNED)
+    dialog.editors["new"].set(BASELINE)
+    assert (dialog.editors["old"].get(), dialog.editors["new"].get()) == (SIGNED, BASELINE)
+    dialog.editors["old"].widget.setCurrentText("typed by hand")  # a name typed (a store not reachable here)
+    assert dialog.editors["old"].get() == "typed by hand"
+    assert next_values(s, CompareRounds, "new", "signed") == {"folder": "rounds", "new": SIGNED, "old": BASELINE}
+    assert next_values(s, CompareRounds, "new", "baseline") == {"folder": "rounds", "new": BASELINE, "old": SIGNED}
+    dialog.reject()
