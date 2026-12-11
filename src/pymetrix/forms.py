@@ -29,6 +29,8 @@ class Widget:
           "column" (columns of the file named by field ``depends_on``, plus a blank choice),
           "item" (results that can be added to a dataset from the object named by ``depends_on``),
           "shock" (the shocks of the model or solution named by field ``depends_on``),
+          "round" (the rounds saved in the forecast store whose folder field ``depends_on`` names, shown with when each
+          was made and its last observed period; a name can be typed too),
           "layer" (the series a figure draws, as "gdp (line)", from the figure or result named by ``depends_on``),
           "figurepart" (those series and the figure's panels, "panel 0: title (axes)", for the property editor),
           "axesmethod" (the matplotlib Axes methods that fig.call records),
@@ -70,6 +72,7 @@ class Widget:
     ordered: bool = False  # with multiple: the picks' order matters, and is kept (see the class's docstring)
     columns: tuple[tuple[Any, ...], ...] = ()  # "table": (label, kind[, default]) per column
     required: bool = False  # needed while shown, although it has a default (an empty one): OK waits for it
+    lines: int = 0  # "multiline": the box's height to start with, in lines of text (0: the usual height)
 
 
 def advanced(**kw: Any) -> Widget:
@@ -101,11 +104,12 @@ class FieldSpec:
     owner: str = ""  # the command (or settings class) whose field it is: its own labels for the field and choices
     ordered: bool = False
     columns: tuple[tuple[Any, ...], ...] = ()
+    lines: int = 0
 
     @property
     def dynamic(self) -> bool:
         """True when the UI fills the choices from the session (see ``Session.choices``)."""
-        return self.kind in ("test", "series", "level", "entity", "method", "extension", "column", "item", "shock", "dataset", "layer", "figurepart", "axesmethod", "stylestep", "named") or (self.kind == "object" and bool(self.source))
+        return self.kind in ("test", "series", "level", "entity", "method", "extension", "column", "item", "shock", "dataset", "layer", "figurepart", "axesmethod", "stylestep", "named", "round") or (self.kind == "object" and bool(self.source))
 
     @property
     def scientific(self) -> bool:
@@ -266,7 +270,8 @@ def _kind(widget: Widget | None, base: Any, choices: tuple | None) -> str:
 
 
 def form_spec(cls: type) -> list[FieldSpec]:
-    """Form fields for a command, or for any dataclass of settings (tests, methods)."""
+    """Form fields for a command, or for any dataclass of settings (tests, methods): in the order of its fields, or of
+    its ``form_order`` (the fields named there first, in that order), where the form reads better another way."""
     hints = get_type_hints(cls, include_extras=True)
     specs = []
     for f in fields(cls):  # type: ignore[arg-type]
@@ -315,8 +320,13 @@ def form_spec(cls: type) -> list[FieldSpec]:
                 owner=cls.__name__,
                 ordered=w.ordered,
                 columns=w.columns,
+                lines=w.lines,
             )
         )
+    order = tuple(getattr(cls, "form_order", ()) or ())  # a command's own order for its form, where it differs from its fields'
+    if order:
+        rank = {n: i for i, n in enumerate(order)}
+        specs = sorted(specs, key=lambda s: (rank.get(s.name, len(order)), specs.index(s)))
     return specs
 
 
@@ -431,7 +441,8 @@ def missing_message(missing: list[FieldSpec]) -> str:
     if not missing:
         return ""
     picks = [s.label for s in missing if s.kind in ("object", "series", "choice", "file", "savefile", "extension", "method",
-                                                     "test", "dataset", "named", "level", "entity", "column", "item", "shock")]
+                                                     "test", "dataset", "named", "level", "entity", "column", "item", "shock",
+                                                     "round")]
     typed = [s.label for s in missing if s.label not in picks]
 
     def listed(names: list[str]) -> str:

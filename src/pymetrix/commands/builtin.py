@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from dataclasses import MISSING, dataclass, fields, is_dataclass
 from typing import Annotated, Any, ClassVar, Literal
 
@@ -2943,7 +2944,9 @@ class Forecast(Command):
     fit: Annotated[str, Widget("object", source="FittedEquation,FittedVAR,FittedVECM,FittedStateSpace,FittedExponentialSmoothing,FittedSARIMA,FittedTransferFunction,FittedTheta,FittedSTLForecast,FittedBMA,FittedThresholdAR,FittedSmoothTransitionAR,FittedLearner")]
     start: Annotated[str, Widget("period", help="the first forecast period; actual data before it supply the lags")]
     end: Annotated[str, Widget("period", help="the last forecast period; uncertainty grows with the horizon")]
-    data: Annotated[str, Widget("object", source="Dataset")] = "data"
+    data: Annotated[str, Widget("object", source="Dataset", empty="estimation data",
+                                help="the data the forecast starts from: the data the model was estimated on, unless you "
+                                     "choose other data (the result then says so); empty = the estimation data")] = "data"
     dynamic: Annotated[bool, Widget("checkbox", help="single equations: multi-step forecasts (VAR and VECM forecasts are always dynamic)")] = False
     name: str = "forecast"
     coverage: Annotated[float, Widget("number", min=0.5, max=0.999, step=0.05, advanced=True, help="interval coverage, e.g. 0.95")] = 0.95
@@ -2960,6 +2963,29 @@ class Forecast(Command):
                                          help="single equations: include the coefficients' uncertainty in the intervals")] = True
 
     _MODEL_OPTIONS: ClassVar[tuple[str, ...]] = ("draws", "seed", "uncertainty", "errors", "coefficients")
+    note_fields: ClassVar[tuple[str, ...]] = ("fit", "data")  # the dialog's lines under these fields (form_notes)
+
+    def as_recorded(self, session: Session) -> Forecast:
+        """The step as recorded: Data left empty is the data the model was estimated on, named."""
+        from dataclasses import replace
+
+        from .sources import made_from
+
+        source = made_from(session, self.fit) if not self.data else None
+        return replace(self, data=source) if source else self
+
+    @staticmethod
+    def follows(session: Session, values: Mapping[str, Any]) -> dict[str, Any]:
+        """Data follows the model chosen: the dataset it was estimated on, as the session recorded it; when that is not
+        recorded, the one dataset with the series its forecast reads, or (several have them) none, for a choice."""
+        return _data_of_fit(session, values)
+
+    @staticmethod
+    def form_notes(session: Session, values: Mapping[str, Any]) -> dict[str, tuple[str, str]]:
+        """"Estimated on: release" under Estimated model; under Data, other data than that, said before the step runs
+        ("Forecast uses data; model estimated on release"), or, the estimation data not recorded, a choice to make."""
+        return _fit_data_notes(session, values, allow_empty=True)
+
 
     @classmethod
     def inactive_fields(cls, values: dict[str, Any], session: Session) -> set[str]:
@@ -2990,6 +3016,8 @@ class Forecast(Command):
         import inspect
 
         problems = _simulation_problems(self, session, "forecast")
+        if not self.data:
+            problems.append(f"choose the data to forecast from: the data {self.fit} was estimated on is not recorded")
         fit = session.objects.get(self.fit)
         if fit is not None and hasattr(fit, "forecast"):
             taken = inspect.signature(fit.forecast).parameters
@@ -3009,7 +3037,7 @@ class Forecast(Command):
                            data=Ref(self.data), span=(self.start, self.end), **self._options())
 
     def run(self, session: Session) -> Any:
-        return self.to_call(session).run(session)
+        return _with_data_caution(session, self.name, self.fit, self.data, self.to_call(session).run(session))
 
     def series_read(self, session: Session) -> frozenset[str] | None:
         """The series of the data the forecast reads, as its fit's kind says (``forecast_series``); None: any."""
@@ -3018,6 +3046,63 @@ class Forecast(Command):
     def to_code(self) -> str:
         opts = "".join(f", {k}={v!r}" for k, v in self._options().items())
         return f"{self.name} = {self.fit}.forecast({self.data}, span=({self.start!r}, {self.end!r}){opts})"
+
+
+def _data_of_fit(session: Session, values: Mapping[str, Any], allow_empty: bool = True) -> dict[str, Any]:
+    """Data for a forecast from the model chosen (``values["fit"]``): the dataset it was estimated on, as the session
+    recorded it; else the one dataset with the series its forecast reads; else, with several, none (``allow_empty``),
+    so the dialog asks for a choice rather than taking whichever is called data."""
+    from .sources import datasets_with, made_from
+
+    fit = values.get("fit") or ""
+    if fit not in session.objects:
+        return {}
+    source = made_from(session, fit)
+    if source:
+        return {"data": source}
+    candidates = datasets_with(session, forecast_series(session.objects[fit]))
+    if len(candidates) == 1:
+        return {"data": candidates[0]}
+    return {"data": ""} if len(candidates) > 1 and allow_empty else {}
+
+
+def _fit_data_notes(session: Session, values: Mapping[str, Any], allow_empty: bool) -> dict[str, tuple[str, str]]:
+    """The lines under a forecast dialog's model and data: where the model was estimated, other data chosen than
+    that, or (not recorded, several datasets with its series) the choice to make, which holds OK."""
+    from .sources import data_mismatch, datasets_with, made_from
+
+    fit, data = values.get("fit") or "", values.get("data") or ""
+    if fit not in session.objects:
+        return {}
+    source = made_from(session, fit)
+    notes: dict[str, tuple[str, str]] = {}
+    if source:
+        notes["fit"] = (f"Estimated on: {source}", "note")
+        if data and data != source:
+            notes["data"] = (data_mismatch(data, source), "warning")
+    elif allow_empty and not data:
+        candidates = datasets_with(session, forecast_series(session.objects[fit]))
+        which = f" ({', '.join(candidates)} have its series)" if len(candidates) > 1 else ""
+        notes["data"] = (f"Choose the data to forecast from: the data {fit} was estimated on is not recorded{which}.", "hold")
+    return notes
+
+
+def _with_data_caution(session: Session, name: str, fit: str, data: str, result: Any) -> Any:
+    """``result`` (the forecast just made, as ``name``), saying it was made from other data than its model was
+    estimated on (``sources.DATA_MISMATCH``, kept in its metadata: metadata.result_cautions) when it was."""
+    from dataclasses import replace
+
+    from .sources import data_mismatch, made_from
+
+    source = made_from(session, fit)
+    meta = getattr(result, "meta", None)
+    if not source or not data or source == data or meta is None or not hasattr(meta, "extra"):
+        return result
+    try:
+        object.__setattr__(result, "meta", replace(meta, extra={**dict(meta.extra or {}), "data_caution": data_mismatch(data, source)}))
+    except Exception:  # noqa: BLE001 - a result that cannot carry it: the dialog has said it
+        return result
+    return result
 
 
 _BOOTSTRAPPED = ("residual", "wild", "block", "parametric", "pairs")  # the kinds that bootstrap: their settings show
@@ -3094,6 +3179,17 @@ class ConditionalForecast(Command):
 
     _BOOTSTRAP_FIELDS: ClassVar[tuple[str, ...]] = ("bootstrap_kind", "bootstrap_draws", "block_length", "block_type", "wild_dist",
                                                     "bias_correct", "bootstrap_design")
+    note_fields: ClassVar[tuple[str, ...]] = ("fit", "data")  # the dialog's lines under these fields (form_notes)
+
+    @staticmethod
+    def follows(session: Session, values: Mapping[str, Any]) -> dict[str, Any]:
+        """Data follows the VAR chosen: the dataset it was estimated on, as the session recorded it (as Forecast's)."""
+        return _data_of_fit(session, values, allow_empty=False)
+
+    @staticmethod
+    def form_notes(session: Session, values: Mapping[str, Any]) -> dict[str, tuple[str, str]]:
+        """"Estimated on: release" under the VAR; other data chosen than that, said under Data (as Forecast's)."""
+        return _fit_data_notes(session, values, allow_empty=False)
 
     @classmethod
     def inactive_fields(cls, values: dict[str, Any], session: Session) -> set[str]:
@@ -3177,7 +3273,7 @@ class ConditionalForecast(Command):
                            data=Ref(self.data), span=(self.start, self.end), conditions=_conditions(self.conditions), **self._options())
 
     def run(self, session: Session) -> Any:
-        return self.to_call(session).run(session)
+        return _with_data_caution(session, self.name, self.fit, self.data, self.to_call(session).run(session))
 
     def to_code(self) -> str:
         opts = _option_code(self._options())

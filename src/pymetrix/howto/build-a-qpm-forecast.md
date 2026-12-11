@@ -43,8 +43,8 @@ exchange-rate gaps and the trends behind the data, forecasts from there, and sho
    `fc = sol.solve(filtered, ("2025Q1", "2027Q4")).solved()`.
 7. Model → Scenarios → Compare scenarios…, with Model: sol, Scenarios: baseline, tighter, Data: filtered, Start:
    2025Q1, End: 2027Q4 and Save as: comparison. Less the baseline shows what the rate rise changes.
-8. Forecast → Make round…, with Forecast or solution: fc, Round name: 2025Q1 QPM baseline, Data: filtered, Variables:
-   y_gap, pi4, rs, z_gap and Save as: qpm_round.
+8. Forecast → Make round…, with Forecast or solution: fc, Round name: 2025Q1 QPM baseline, Data used for this
+   forecast: filtered, Variables: y_gap, pi4, rs, z_gap and Save as: qpm_round.
 
 ## In code
 

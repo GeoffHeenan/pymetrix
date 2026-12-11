@@ -4,6 +4,28 @@
 
 ### Fixed
 
+- **Next → Forecast… forecasts from the data the model was estimated on.** From a fit, the Forecast dialog filled in
+  the model but left **Data** on the dataset called `data`, so with two releases of the same series a fit on the
+  newer one was forecast silently from the older. **Data** now follows the model chosen: the dataset the step that made it read, as the session recorded
+  it, said under **Estimated model** as "Estimated on: release". Another dataset can still be chosen; that is said
+  under **Data** before the step runs and in the forecast itself ("Forecast uses data; model estimated on release":
+  the window's banner, its first table's notes, Problems; `metadata.result_cautions`). Where nothing records the
+  estimation data (a fit placed in the session) and several datasets have the model's series, **Data** starts empty
+  and OK waits for a choice. `Forecast(..., data="")` names the estimation data when the step is recorded. Forecast →
+  Conditional forecast… starts on its VAR's data and says other data in the same way. A saved step reopened keeps its
+  own data.
+- **Make forecast round… records the cutoff of the data the forecast used.** Its **Data** also started on `data`, so
+  a round of a current-release forecast recorded the previous release's last observed period (2024Q3 for 2024Q4).
+  **Data used for this forecast** now starts on the dataset the forecast was made from, and **Forecast variable** on
+  an equation's forecast's target; both follow when another forecast is chosen, until changed by hand. The preview
+  names the cutoff ("Last observed gdp: 2024Q4") and follows the forecast, the data and the variable. For a model
+  solution or a forecast placed in the session, whose data are not recorded, **Data** starts empty and says so: a
+  round made so records its cutoff as not known rather than another release's. The notes box starts three lines high,
+  last, under **Notes and sign-off**, so the preview stays in view.
+- **A received workfile's held steps are no longer called failed.** The status bar said "Last step ✗ failed" for a
+  report export held when the project was opened; it now says what the export waits for ("Report export waiting for
+  comparison"), then offers **Export report…** once it can run.
+
 - **A session that has fallen behind its project file can no longer overwrite another session's save.** Two windows,
   processes or people who opened the same `.pymx` could each save, and the later save silently replaced the earlier
   one whole: the first author's steps, series, fits and Lab Book entries disappeared, and the Lab Book of the surviving
@@ -23,6 +45,21 @@
 
 ### Changed
 
+- **Compare rounds… picks the rounds from the store.** The dialog asks for the **Round store** first, then lists its
+  rounds under **Earlier round** and **Later round**, each with when it was made and its last observed period
+  ("Committee sign-off · made 2026-02-20 09:00 · data to 2024Q4"), instead of two text fields for names recalled
+  exactly; a name can still be typed, and changing the store changes the lists. Opened from the Forecast menu it
+  starts on the store the last round was saved to, with its two latest rounds. A saved round's **Next** menu adds
+  **Compare with a saved round…**, which opens it with that round's store, the round as the later one and the round
+  saved before it as the earlier one. Dialogs can now order their fields for the form (`form_order`) and fill in
+  more than one field from the Next menu (`next_from`).
+- **A received workfile shows how to recover its comparison.** A comparison of saved rounds, opened where its rounds
+  are not, waited for the held Save round steps with only History's tooltips and the Problems pane to say so, and
+  running them asked for the store once per round, in a Save dialog. Beside it, under Objects, the window now says
+  "Comparison waiting for two saved rounds" with **Choose round-store folder…**: one folder chosen, one confirmation
+  (for a project you did not save, as before), and every round it needs is written there; then **Recalculate
+  comparison**. The comparison's Status reads "waiting", and its right-click menu offers the same action. Opening
+  still writes nothing, and each step's own **Run export…** stays in History.
 - **Tracking and the refresh store split a bridge equation's or MIDAS model's change figure by figure.**
   `nowcast_tracking` of a `Bridge` or `MIDAS` now chains their news between days as it does a factor model's: the
   path's columns are news, revisions and re-estimation (no longer new data and re-estimation), `track.news` has a row

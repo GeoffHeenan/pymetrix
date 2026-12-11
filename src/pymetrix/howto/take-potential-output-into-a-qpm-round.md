@@ -48,8 +48,8 @@ judgement with its uncertainty, see which data moved the latest output gap, fore
 11. Model → Analysis → Data contributions…, with Model: system, Data: data, the same Tunes, Tune standard
     deviations and Tune sources, and Save as: moved.
 12. In View → Immediate, forecast from the filtered state: `fc = sol.solve(filtered, ("2025Q1", "2027Q4")).solved()`.
-13. Forecast → Make round…, with Forecast or solution: fc, Round name: 2025Q1 QPM, MVF potential, Data: filtered,
-    Variables: y_gap, pi4, rs, g_bar and Save as: qpm_round.
+13. Forecast → Make round…, with Forecast or solution: fc, Round name: 2025Q1 QPM, MVF potential, Data used for
+    this forecast: filtered, Variables: y_gap, pi4, rs, g_bar and Save as: qpm_round.
 14. Forecast → Save round…, with Round: qpm_round and Store folder: rounds.
 
 ## In code

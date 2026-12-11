@@ -87,7 +87,11 @@ subprocess.run([sys.executable, "consumption.py"], check=True)   # the script, i
   can.
 - **Opening a project never writes files.** A step that exports (Export report, Save figure, Save round) is kept in
   History as not run, with the file it writes in its note: right-click it and choose Run export… to write it
-  (`session.run_held(step)` in code). For a project you did not save, the app asks where to write first.
+  (`session.run_held(step)` in code). For a project you did not save, the app asks where to write first. A comparison
+  of saved rounds waits for the rounds' Save round steps: beside it, under Objects, "Comparison waiting for two saved
+  rounds" with Choose round-store folder…, which writes every round it needs to the one folder chosen (after the
+  usual confirmation), then Recalculate comparison. The status bar says "Report export waiting for comparison" until
+  the report can be written, then offers Export report….
 - **Two windows on one file: the later save is refused.** If another window, another computer or a colleague saved
   the project after you opened it, File → Save project does not replace their work: it says "This workfile changed on
   disk. Save your changes to a copy or reopen the latest version." **Save a copy…** saves your changes to another file

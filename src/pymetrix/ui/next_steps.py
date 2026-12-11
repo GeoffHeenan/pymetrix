@@ -3,7 +3,10 @@
 The stages connect through their objects more than through menus: a dataset is explored and estimated on, a fitted
 equation is tested, plotted, forecast with and backtested, a VAR gives impulse responses, a model is estimated and
 analysed. Each result window's **Next** menu offers those steps; choosing one opens its dialog with the result filled
-in, in the workspace of that stage (unless All is in use). ``NEXT_STEPS`` is the table, by type.
+in, in the workspace of that stage (unless All is in use). ``NEXT_STEPS`` is the table, by type. A dialog that fills in
+more than the one field from the result says how (its command's ``next_from(session, name)``: Compare with a saved
+round… fills in the round's store and the round saved before it), and is offered only where it can (None: a round not
+saved yet); ``next_values`` gives those values.
 
 Below a separator, the same menu offers the task pages ("How do I…", ``pymetrix.howto``) that carry on from that
 type of result: ``NEXT_PAGES``, by type, opens each in the help.
@@ -14,7 +17,7 @@ from __future__ import annotations
 import dataclasses
 from typing import Any
 
-__all__ = ["NEXT_PAGES", "NEXT_STEPS", "pages_for", "prefilled", "steps_for"]
+__all__ = ["NEXT_PAGES", "NEXT_STEPS", "next_values", "pages_for", "prefilled", "steps_for"]
 
 # result type -> (label, command class, the field that takes the result, workspace)
 NEXT_STEPS: dict[str, tuple[tuple[str, str, str, str], ...]] = {
@@ -75,7 +78,8 @@ NEXT_STEPS: dict[str, tuple[tuple[str, str, str, str], ...]] = {
     "Solution": (("Make a forecast round…", "MakeRound", "forecast", "forecast"),
                  ("Compare scenarios…", "CompareScenarios", "solutions", "model")),
     "ForecastRound": (("Adjust round…", "AdjustRound", "round", "forecast"), ("Fan chart…", "MakeFanChart", "forecast", "forecast"),
-                      ("Save round…", "SaveRound", "round", "forecast")),
+                      ("Save round…", "SaveRound", "round", "forecast"),
+                      ("Compare with a saved round…", "CompareRounds", "new", "forecast")),
     # nowcasting and factors
     "FittedBridge": (("Combine nowcasts…", "CombineNowcasts", "models", "estimate"),),
     "FittedDynamicFactor": (("Combine nowcasts…", "CombineNowcasts", "models", "estimate"),),
@@ -189,6 +193,18 @@ def source_steps(session: Any, name: str) -> list[tuple[str, str, Any]]:
         steps.append(("Open source dataset", "open", data))
         steps.append(("Run checks again", "rerun", record.command))
     return steps
+
+
+def next_values(session: Any, cls: type, field: str, name: str) -> dict[str, Any] | None:
+    """The values the Next menu fills ``cls``'s dialog in with for the result ``name``: the result in ``field``, or what
+    the command's ``next_from`` says (None: the step does not apply to this result, and the menu leaves it out)."""
+    own = getattr(cls, "next_from", None)
+    if callable(own):
+        try:
+            return own(session, name)
+        except Exception:  # noqa: BLE001 - a step that cannot say: left out
+            return None
+    return {field: name}
 
 
 def prefilled(cls: type, **values: Any) -> Any:
