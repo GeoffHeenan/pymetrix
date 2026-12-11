@@ -52,6 +52,10 @@ class SubmissionSide:
     errors: list[str] = field(default_factory=list)
 
 
+_REPLAY = {"incomplete": "workfile replay incomplete", "not verified": "workfile not verified",
+           "not the inventoried workfile": "workfile is not the one inventoried", "missing": "workfile missing"}
+
+
 def _plural(n: int, word: str) -> str:
     return f"{n} {word}{'' if n == 1 else 's'}"
 
@@ -67,6 +71,7 @@ class SubmissionComparison:
     a: SubmissionSide
     b: SubmissionSide
     tolerance: float
+    replay: bool = True  # whether the workfiles were replayed (False: an incomplete replay is not news)
     fits_only: dict[str, str] = field(default_factory=dict)  # fit -> "only in <label>"
     shared: list[str] = field(default_factory=list)  # the fits both have
     samples: dict[str, str] = field(default_factory=dict)  # shared fit -> "same membership (N 98)", "2000Q1 dropped…"
@@ -142,9 +147,10 @@ class SubmissionComparison:
         if self.files and not (differ or new or gone or missing or self.citations) and parts[0] == "Same fits and numbers":
             parts.append("same publication files")
         for side in (self.a, self.b):
+            if side.replay == "incomplete" and not self.replay:
+                continue  # not replayed, as asked
             if side.replay != "verified":
-                parts.append(f"{side.label} workfile {side.replay}" if side.replay.startswith("not") or side.replay == "missing"
-                             else f"{side.label} workfile replay {side.replay}")
+                parts.append(f"{side.label} {_REPLAY.get(side.replay, 'workfile ' + side.replay)}")
         line = "; ".join(parts)
         return line[:1].upper() + line[1:]
 
@@ -284,7 +290,7 @@ def compare_submissions(a: str | Path, b: str | Path, tolerance: float = 1e-8, *
         ra, rb = runs
         align_precision(ra, rb)
         runs_compared = compare_runs(ra, rb, tolerance=tolerance)
-        out = SubmissionComparison(sa, sb, tolerance)
+        out = SubmissionComparison(sa, sb, tolerance, replay)
         out.fits_only = {k: v for k, v in runs_compared.fingerprints.items() if v.startswith("only in ")}
         out.shared = [n for n in ra.fits if n in rb.fits]
         out.samples, out.estimates = runs_compared.samples, runs_compared.estimates

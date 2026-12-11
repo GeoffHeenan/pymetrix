@@ -77,7 +77,7 @@ def test_same_fits_and_numbers_with_a_figure_whose_bytes_differ(home, tmp_path):
     assert "Environment (context, never a failure):" in text and "Publication files:" in text
     assert (_listing(original), _listing(revised)) == before  # nothing written into either deposit
     record = compare_submissions(original, revised, replay=False)  # the lab books' records only
-    assert record.headline.startswith("Same fits and numbers; Figure 1 bytes differ")
+    assert record.headline == "Same fits and numbers; Figure 1 bytes differ"
     assert record.a.fits_from == "the lab book's record"
 
 
@@ -140,7 +140,7 @@ def test_a_folder_with_no_inventory_and_the_audit_tool(home, tmp_path):
     result = compare_submissions(original, bare, replay=False)
     assert result.errors and "no submission inventory" in result.errors[0]
     assert result.files == {"Table 1": "only in original submission", "Figure 1": "only in original submission"}
-    assert "Table 1 and Figure 1 not in bare" in result.headline
+    assert result.headline == "Same fits and numbers; Table 1 and Figure 1 not in bare"
     tools = AuditTools(original / "study.pymx")
     text = tools.compare_submission(str(bare))
     assert text.splitlines()[1] == result.headline and text.endswith("Numerical differences beyond the tolerance: none")
