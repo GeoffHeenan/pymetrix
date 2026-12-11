@@ -326,8 +326,39 @@ class FittedLocalProjection:
         return (f"{WEAK_INSTRUMENTS}the {statistic} of the LP-IV first stage is below {threshold}, at "
                 f"horizon{'s' if len(weak) > 1 else ''} {horizons} of {len(self.fits)} (lowest {weak[low]:.2f}, at h={low}), "
                 f"under the {_covariance_words(cov)} covariance the projections use. The responses there can be badly "
-                "biased and their bands too narrow; see each horizon's regression (fits) for its diagnostics and "
-                "weak-instrument-robust tests (anderson_rubin, anderson_rubin_set).",)
+                "biased and their bands too narrow; the Anderson-Rubin sets by horizon stay valid "
+                "(weak_iv_robust(), the Weak-IV robust tab), and each horizon's regression (fits) has its diagnostics.",)
+
+    def weak_iv_robust(self, coverage: float | None = None) -> Table:
+        """LP-IV: each horizon's Anderson-Rubin confidence set for the response (``FittedEquation.weak_iv_robust``),
+        at the wide bands' coverage unless ``coverage`` is given, with the horizon's own (HAC, robust or clustered)
+        covariance and in the responses' scale. It stays valid however weak the instruments at that horizon, and may
+        be unbounded (two rays, or the whole line) or, with more instruments than one, empty."""
+        from dataclasses import replace
+
+        if not self.spec.instruments:
+            raise SpecificationError("Anderson-Rubin sets are for LP-IV: give instruments= for the shock")
+        alpha = self.alpha if coverage is None else complement(coverage)
+        rows, index = [], []
+        for h, (_, fit) in enumerate(self.fits.items()):
+            index.append(str(h))
+            try:
+                found = fit.weak_iv_robust(alpha)
+            except SpecificationError as exc:
+                rows.append(["", "", np.nan, np.nan, np.nan, str(exc)])
+                continue
+            ar = replace(found.ar, intervals=tuple((lo * self.spec.scale, hi * self.spec.scale) for lo, hi in found.ar.intervals))
+            lower = ar.intervals[0][0] if ar.intervals else np.nan
+            upper = ar.intervals[-1][1] if ar.intervals else np.nan
+            response = float(self.irf["response"].iloc[h]) if "response" in self.irf.columns else np.nan
+            rows.append([ar.text(), ar.kind, response, lower, upper, found.covariance])
+        notes = [f"{1 - alpha:.0%} Anderson-Rubin sets for the response at each horizon, with that horizon's covariance; "
+                 "lower and upper are the set's outer ends (a set of two rays runs from -∞ to a and from b to ∞).",
+                 "They stay valid however weak the instruments; an unbounded set says the instruments cannot bound the "
+                 "response at that horizon."]
+        return Table(["Anderson-Rubin set", "shape", "response", "lower", "upper", "covariance"], rows, index=index,
+                     index_name="horizon", title=f"Weak-instrument-robust sets: response of {self.spec.response} to {self.spec.shock}",
+                     notes=notes)
 
     def spec_formula(self, h: int) -> str:
         fit = self.fits[f"h={h}"]

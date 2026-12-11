@@ -288,6 +288,7 @@ def clr_pvalue(lr: float, qt: float, k: int) -> float:
     4 Qk qt)^1/2) / 2, Q1 ~ chi-squared(1) and Qk ~ chi-squared(k - 1) independent. LR > m exactly when
     Q1 > m (m + qt - Qk) / (m + qt), so the p-value is one integral over Qk (Andrews, Moreira and Stock 2007)."""
     from scipy.integrate import quad
+    from scipy.special import erfc, gammaln
 
     m, qt = max(float(lr), 0.0), max(float(qt), 0.0)
     if k == 1:
@@ -296,11 +297,13 @@ def clr_pvalue(lr: float, qt: float, k: int) -> float:
         return 1.0
     top = m + qt
     nu = k - 1
+    log_norm = -(nu / 2) * np.log(2.0) - gammaln(nu / 2)
 
-    def integrand(u: float) -> float:  # b = u^2: smooth at 0 for every k
+    def integrand(u: float) -> float:  # b = u^2, so the chi-squared(k - 1) density times db is smooth at 0 for every k
         b = u * u
-        return 2 * u * sps.chi2.pdf(b, nu) * sps.chi2.sf(m * (top - b) / top, 1) if b > 0 else (
-            2 * sps.chi2.sf(m, 1) / np.sqrt(2 * np.pi) if nu == 1 else 0.0)
+        tail = erfc(np.sqrt(max(m * (top - b) / top, 0.0) / 2))  # chi-squared(1)'s survival function
+        return 2.0 * np.exp(log_norm + (nu - 1) * np.log(u) - b / 2) * tail if u > 0 else (
+            2.0 * np.exp(log_norm) * tail if nu == 1 else 0.0)
 
     inner = quad(integrand, 0.0, np.sqrt(top), limit=200, epsabs=1e-12, epsrel=1e-10)[0]
     return float(min(1.0, inner + sps.chi2.sf(top, nu)))

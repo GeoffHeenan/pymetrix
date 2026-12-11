@@ -64,3 +64,28 @@ def test_the_dialog():
     s.objects["data"] = _data(T=400)
     s.run(COMMANDS["FitLocalProjection"].cls("y", "x", horizons=2, lags=1, instruments="z"))
     assert "instruments=['z']" in s.history[-1].code and "first-stage F" in s.objects[s.history[-1].outputs[0]].irf
+
+
+def test_anderson_rubin_sets_by_horizon():
+    """Each horizon's Anderson-Rubin set, with its HAC covariance (h + 1 lags), is the set of the horizon's own
+    regression (anderson_rubin_set on its equation), in the responses' scale; a weak instrument gives unbounded sets."""
+    from pymetrix import anderson_rubin_set
+
+    data = _data(T=400, seed=2)
+    lp = LocalProjection("y", "x", horizons=3, lags=1, instruments=["z"], scale=2.0).fit(data)
+    table = lp.weak_iv_robust(coverage=0.95)
+    for h in (0, 3):
+        fit = lp.fits[f"h={h}"]
+        direct = anderson_rubin_set(fit.equation, data, "x", ["z"], cov="hac", hac_lags=h + 1)
+        lo, hi = direct.intervals[0]
+        assert table.rows[h][1] == "interval" and table.rows[h][3:5] == pytest.approx([2 * lo, 2 * hi], rel=1e-9)
+        assert lo <= lp.irf.loc[h, "response"] / 2 <= hi
+    f = data.frame.assign(z=lambda d: d["z"] * 0.02 + np.random.default_rng(3).normal(size=len(d)))
+    weak = LocalProjection("y", "x", horizons=2, lags=1, instruments=["z"]).fit(Dataset.from_frame(f))
+    kinds = [row[1] for row in weak.weak_iv_robust().rows]
+    assert set(kinds) <= {"interval", "two rays", "whole line"} and set(kinds) & {"two rays", "whole line"}
+    from pymetrix.views import sections
+
+    assert "Weak-IV robust" in [title for title, _ in sections(lp)]
+    with pytest.raises(SpecificationError, match="LP-IV"):
+        LocalProjection("y", "x", horizons=1, lags=1).fit(data).weak_iv_robust()
