@@ -41,6 +41,7 @@ import numpy as np
 
 from pymetrix._lazy import stats as sps
 
+from ..errors import SpecificationError
 from ..output import Table
 
 _TOL = 1e-9
@@ -67,14 +68,14 @@ def statistics(y: np.ndarray, x: np.ndarray, Z: np.ndarray, W: np.ndarray, cov: 
     n, k, c = len(y), Z.shape[1], W.shape[1]
     df = n - c - k - int(absorbed)
     if k < 1 or df < 1:
-        raise ValueError("too few observations or instruments")
+        raise SpecificationError("too few observations or instruments for the weak-instrument-robust tests")
 
     def partialled(a: np.ndarray) -> np.ndarray:
         return a - W @ np.linalg.lstsq(W, a, rcond=None)[0] if c else a
 
     sy, sx = float(np.linalg.norm(partialled(y))), float(np.linalg.norm(partialled(x)))
     if not (sy > 0 and sx > 0):
-        raise ValueError("the outcome or the endogenous regressor is explained exactly by the exogenous regressors")
+        raise SpecificationError("the outcome or the endogenous regressor is explained exactly by the exogenous regressors")
     y1, x1 = y / sy, x / sx
     R = np.column_stack([W, Z])
     coef = np.linalg.lstsq(R, np.column_stack([y1, x1]), rcond=None)[0]

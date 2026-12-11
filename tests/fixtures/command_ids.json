@@ -203,7 +203,7 @@
   "pymetrix:import_eviews_sspace": 1,
   "pymetrix:add_factors": 1,
   "pymetrix:optimal_control": 1,
-  "pymetrix:instrument_tests": 1,
+  "pymetrix:instrument_tests": 2,
   "pymetrix:non_nested_test": 1,
   "pymetrix:omitted_variables_test": 1,
   "pymetrix:gregory_hansen_test": 2,
