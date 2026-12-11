@@ -33,8 +33,8 @@ yield and a local projection, with the same provenance and replay as the rest of
    every word that set a statement's tone; net tone is 1.00 on average for the statements that raised Bank Rate and
    -0.97 for those that cut it.
 4. Text → Clean corpus…, with Text corpus: statements and Save as: clean (stop words out, numbers kept).
-5. Text → Topic model…, with Text corpus: clean, Number of topics: 3 and Save as: topics. Seed stays 20261208,
-   Least documents 2 and Most documents (share) 0.9. The Top terms tab shows the topics: raise, output, pressures,
+5. Text → Topic model…, with Text corpus: clean, Number of topics: 3 and Save as: topics. Least documents stays 2,
+   Most documents (share) 0.9 and, under Advanced, Seed 20261208. The Top terms tab shows the topics: raise, output, pressures,
    ...; remain, maintain, close, ...; demand, economy, growth, ....
 6. Text → Label topics…, with Topic model: topics, Names: 0=tightening; 1=steady; 2=weak demand and Save as: topics.
 7. Text → Topic shares…, with Topic model: topics and Save as: topic_shares.

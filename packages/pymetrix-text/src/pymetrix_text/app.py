@@ -262,7 +262,7 @@ add_help_topic("text-topic-models", "Topic models (pymetrix-text)", """
     tf-idf weights: LDA models how often each term occurs. Leave out very rare terms (`min_df`) and those in nearly
     every document (`max_df`), which carry no topic. Two engines:
     - `engine="variational"` (the default, in the base install): scikit-learn's variational Bayes, in batch mode;
-    - `engine="gibbs"`: tomotopy's collapsed Gibbs sampler (`pip install "pymetrix-text[gibbs]"`); `burn_in` sweeps
+    - `engine="gibbs"`: tomotopy's collapsed Gibbs sampler (`pip install "pymetrix-text[gibbs]"`); `burn` sweeps
       are discarded before `iterations`. Without tomotopy the dialog says how to install it.
 
     The priors are `alpha` (on each document's shares; small values give documents few topics) and `eta` (on each
@@ -1064,7 +1064,7 @@ with plugin_context(PLUGIN):  # the module is imported under it already (registe
             "Example jargon list"
         jargon_path: Annotated[str, Widget("file", source=_LISTS, label="Jargon file", show_if=("jargon", ("A file",)),
                                            help="your jargon list: a CSV file of terms and their topics")] = ""
-        coverage_v: Annotated[float, Widget("number", min=0.0, max=10000.0, step=10.0, label="Coverage constant v",
+        coverage_v: Annotated[float, Widget("number", min=0.0, max=10000.0, step=10.0, label="Coverage constant",
                                             help="in log10(T + v) / (log10(T + v) - log10 T_d); 90 doubles the count "
                                                  "of a document covering all of ten topics")] = 90.0
         n_topics: Annotated[int, Widget("number", min=0, max=1000, advanced=True, label="Number of topics (T)",
@@ -1132,11 +1132,11 @@ with plugin_context(PLUGIN):  # the module is imported under it already (registe
                           Widget("choice", label="Engine",
                                  help="variational: scikit-learn's variational Bayes; gibbs: tomotopy's collapsed Gibbs "
                                       "sampler (pip install \"pymetrix-text[gibbs]\")")] = "variational"
-        seed: Annotated[int, Widget("number", min=0, max=4294967295, label="Seed",
+        seed: Annotated[int, Widget("number", min=0, max=2**31 - 1, advanced=True, label="Seed",
                                     help="the fit depends on it; recorded, so the fit repeats exactly")] = 20261208
         iterations: Annotated[int, Widget("number", min=1, max=100000, label="Iterations",
                                           help="passes over the documents (Gibbs: sampling sweeps after the burn-in)")] = 200
-        burn_in: Annotated[int, Widget("number", min=0, max=100000, advanced=True, label="Burn-in",
+        burn: Annotated[int, Widget("number", min=0, max=100000, advanced=True, label="Burn-in",
                                        show_if=("engine", ("gibbs",)), help="Gibbs sweeps discarded first")] = 0
         alpha: Annotated[float, Widget("number", min=0.0, max=100.0, step=0.01, advanced=True, label="Prior on shares (alpha)",
                                        help="0: the engine's default (1/K for variational, 0.1 for Gibbs)")] = 0.0
@@ -1153,7 +1153,7 @@ with plugin_context(PLUGIN):  # the module is imported under it already (registe
         def _model(self) -> TopicModel:
             return TopicModel(topics=int(self.n_topics), engine=self.engine, alpha=float(self.alpha) or None,
                               eta=float(self.eta) or None, iterations=int(self.iterations),
-                              burn_in=int(self.burn_in) if self.engine == "gibbs" else 0, seed=int(self.seed))
+                              burn=int(self.burn) if self.engine == "gibbs" else 0, seed=int(self.seed))
 
         def _terms(self) -> Terms:
             return Terms(ngrams=(1, int(self.longest)), min_df=float(self.min_df), max_df=float(self.max_df))
@@ -1294,7 +1294,7 @@ with plugin_context(PLUGIN):  # the module is imported under it already (registe
         numbers: Annotated[str, Widget("text", label="Numbers of topics", help="separated by commas")] = "5, 10, 15, 20"
         engine: Annotated[Literal["variational", "gibbs"],
                           Widget("choice", label="Engine", help="variational (scikit-learn) or gibbs (tomotopy)")] = "variational"
-        seed: Annotated[int, Widget("number", min=0, max=4294967295, label="Seed", help="recorded, so the fits repeat")] = 20261208
+        seed: Annotated[int, Widget("number", min=0, max=2**31 - 1, advanced=True, label="Seed", help="recorded, so the fits repeat")] = 20261208
         iterations: Annotated[int, Widget("number", min=1, max=100000, label="Iterations", help="passes over the documents")] = 200
         holdout_every: Annotated[int, Widget("number", min=2, max=100, advanced=True, label="Hold out every",
                                              help="every n-th document, in date order, is held out")] = 5

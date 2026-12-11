@@ -76,7 +76,7 @@ class TopicModel:
     """Latent Dirichlet allocation's settings: ``topics`` (K), ``engine`` (``"variational"``: scikit-learn, the base
     install; ``"gibbs"``: tomotopy, the ``[gibbs]`` extra), the priors ``alpha`` (each document's topic shares) and
     ``eta`` (each topic's terms; None for the engine's default, 1/K for scikit-learn, 0.1 and 0.01 for tomotopy, both
-    recorded as used), ``iterations`` (passes over the documents; for Gibbs, sampling sweeps after ``burn_in``) and
+    recorded as used), ``iterations`` (passes over the documents; for Gibbs, sampling sweeps after ``burn``) and
     ``seed`` (required)."""
 
     topics: int = 10
@@ -84,7 +84,7 @@ class TopicModel:
     alpha: float | None = None
     eta: float | None = None
     iterations: int = 200
-    burn_in: int = 0
+    burn: int = 0
     seed: int | None = None
 
     def __post_init__(self) -> None:
@@ -98,10 +98,10 @@ class TopicModel:
             value = getattr(self, name)
             if value is not None and not value > 0:
                 raise SpecificationError(f"{name} is a positive number, or None for the engine's default")
-        if self.iterations < 1 or self.burn_in < 0:
-            raise SpecificationError("iterations is 1 or more; burn_in 0 or more")
-        if self.burn_in and self.engine != "gibbs":
-            raise SpecificationError("burn_in is for the Gibbs engine")
+        if self.iterations < 1 or self.burn < 0:
+            raise SpecificationError("iterations is 1 or more; burn 0 or more")
+        if self.burn and self.engine != "gibbs":
+            raise SpecificationError("burn is for the Gibbs engine")
         if self.seed is not None and (int(self.seed) != self.seed or not 0 <= self.seed < 2**32):
             raise SpecificationError(f"seed is a whole number from 0 to 2**32 - 1, not {self.seed!r}")
 
@@ -130,7 +130,7 @@ class TopicModel:
         out = {"topics": int(self.topics), "engine": self.engine, "alpha": alpha, "eta": eta,
                "iterations": int(self.iterations), "seed": self.seed}
         if self.engine == "gibbs":
-            out["burn_in"] = int(self.burn_in)
+            out["burn"] = int(self.burn)
         return out
 
     @api("text:topic_model.fit")
@@ -307,7 +307,7 @@ def _fit(model: TopicModel, dtm: Any) -> FittedTopicModel:
         vocab = list(dtm.vocabulary)
         mdl = tp.LDAModel(k=k, alpha=alpha, eta=eta, seed=int(model.seed), min_cf=0, min_df=0, rm_top=0)
         mdl.optim_interval = 0  # the priors held as given, so they are what provenance records
-        mdl.burn_in = int(model.burn_in)
+        mdl.burn_in = int(model.burn)
         placed = []
         for d in range(n):
             start, end = counts.indptr[d], counts.indptr[d + 1]
@@ -315,7 +315,7 @@ def _fit(model: TopicModel, dtm: Any) -> FittedTopicModel:
             if words:
                 mdl.add_doc(words)
                 placed.append(d)
-        mdl.train(int(model.burn_in) + int(model.iterations), workers=1)
+        mdl.train(int(model.burn) + int(model.iterations), workers=1)
         used = {w: i for i, w in enumerate(mdl.used_vocabs)}
         index = np.array([used.get(w, -1) for w in vocab])
         totals = np.asarray(mdl.get_count_by_topics(), dtype=float)
@@ -328,7 +328,7 @@ def _fit(model: TopicModel, dtm: Any) -> FittedTopicModel:
         for d, doc in zip(placed, mdl.docs):  # iterated: tomotopy 0.14 does not index its documents past the first
             theta[d] = np.asarray(doc.get_topic_dist(), dtype=float)
         components = None
-        extra = {"iterations_run": int(model.burn_in) + int(model.iterations), "workers": 1,
+        extra = {"iterations_run": int(model.burn) + int(model.iterations), "workers": 1,
                  "hyperparameter_optimisation": "off", "simd": str(getattr(tp, "isa", ""))}
     theta[empty] = np.nan
     binary = (counts > 0).astype(np.float64).tocsr()

@@ -85,8 +85,8 @@ def test_the_same_seed_gives_the_same_topics(dtm, fit, tmp_path):
 
 def test_the_gibbs_engine_repeats_and_records(dtm):
     pytest.importorskip("tomotopy")
-    a = TopicModel(topics=4, engine="gibbs", iterations=100, burn_in=20, seed=3).fit(dtm)
-    b = TopicModel(topics=4, engine="gibbs", iterations=100, burn_in=20, seed=3).fit(dtm)
+    a = TopicModel(topics=4, engine="gibbs", iterations=100, burn=20, seed=3).fit(dtm)
+    b = TopicModel(topics=4, engine="gibbs", iterations=100, burn=20, seed=3).fit(dtm)
     np.testing.assert_array_equal(a.topic_term, b.topic_term)
     method = a.provenance.method
     assert method["backend"].startswith("tomotopy") and method["alpha"] == 0.1 and method["eta"] == 0.01
@@ -214,8 +214,8 @@ def test_what_is_refused(dtm):
         TopicModel(topics=3, seed=1).fit(dtm.tfidf())
     with pytest.raises(SpecificationError, match="engine is"):
         TopicModel(engine="nmf")
-    with pytest.raises(SpecificationError, match="burn_in is for the Gibbs engine"):
-        TopicModel(burn_in=10)
+    with pytest.raises(SpecificationError, match="burn is for the Gibbs engine"):
+        TopicModel(burn=10)
     with pytest.raises(SpecificationError, match="topics is a whole number"):
         TopicModel(topics=1)
 
