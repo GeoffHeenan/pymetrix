@@ -124,11 +124,21 @@ def test_the_demos_task_lists_every_demo_and_disables_those_it_cannot_open(app, 
     t.show_slide(DEMOS)
     _settle(app)
     assert t.demo_list.isVisible() and list(t.demo_rows) == list(demos())
-    for name, row in t.demo_rows.items():
+    assert not t.preview.isVisible()  # no preview: the list takes the card's width
+    assert t.demo_list.width() > t.card.width() * 0.8 and t.demo_list.columns == 2
+    from pymetrix.demos import title
+
+    for name, card in t.demo_rows.items():
         unavailable = name in tour.gone
-        assert row.button.isEnabled() is not unavailable, name
-        assert ("Requires the macro plugin." in row.label.text()) is unavailable
-        assert demos()[name][:20].replace("&", "&amp;") in row.label.text()
+        assert card.button.isEnabled() is not unavailable, name
+        assert (card.note == "Requires the macro plugin.") is unavailable
+        assert card.heading.text() == f"<b>{title(name)}</b>" and name in card.toolTip()
+        assert card.description.text() == demos()[name]
+    first, second = t.demo_rows["forecast_round"], t.demo_rows["consumption"]
+    assert first.y() == second.y() and first.x() < second.x()  # two columns
+    t.resize(360, 900)
+    _settle(app, 20)
+    assert t.demo_list.columns == 1 and first.x() == second.x() and first.y() < second.y()
     t.calls.clear()
     t.demo_rows["consumption"].button.click()
     assert t.calls == [("demo", "consumption")]
@@ -315,7 +325,10 @@ def test_a_narrow_window_and_a_large_font_stack_the_card_with_no_sideways_scroll
             _settle(app)
             first = tour.primary if tour.primary.isVisible() else tour.secondary
             top = first.mapTo(tour.card, QPoint(0, first.height())).y()
-            assert top <= tour.image.mapTo(tour.card, QPoint(0, 0)).y(), s.id  # its action before its preview
+            if s.asset:  # its action before its preview
+                assert top <= tour.image.mapTo(tour.card, QPoint(0, 0)).y(), s.id
+            else:  # the Demos task: its list, in one column
+                assert not tour.preview.isVisible() and tour.demo_list.columns == 1
             assert all(b.geometry().right() <= tour.chooser.width() for b in tour.tasks)
             assert not scroll.horizontalScrollBar().isVisible(), s.id
     finally:

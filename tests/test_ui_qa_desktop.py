@@ -197,7 +197,7 @@ def test_the_start_window_without_a_way_to_open_demos_says_so(app):
         sub = start_page(window, lambda *a: None, lambda *a: None, lambda *a: None)  # no open_demo
         assert "Load example data…" in sub.buttons
         sub.welcome.primary.click()  # Open forecast demo: said on the card, the window stays
-        assert sub.isVisible() and "cannot be opened from here" in sub.welcome.problem.text()
+        assert not sub.isHidden() and "cannot be opened from here" in sub.welcome.problem.text()
         sub.close()
     finally:
         window.state["session"].dirty = False

@@ -234,26 +234,8 @@ def reproducibility():
     save(fig, slide("reproducibility").asset)
 
 
-def demos():
-    from pymetrix.demos import demos as listed
-
-    fig = figure()
-    heading(fig, "Demo projects", "Built step by step from the app's own dialogs")
-    def short(text):
-        import re
-
-        text = text.split(": ", 1)[1] if ": " in text[:12] else text  # "Lab 3: a quarterly VAR..." -> what it is
-        text = re.sub(r"\s*\([^)]*\)\.?$", "", text)  # its data and dates, at the end
-        text = text.split(": ")[0].split(", ")[0].rstrip(".").replace(" on (simulated) data", "")
-        return text[:1].upper() + text[1:]
-
-    _boxes(fig, [(name, short(text)) for name, text in listed().items()], top=0.76, height=0.13, gap=0.045, arrows=False,
-           split=0.40)
-    save(fig, slide("demos").asset)
-
-
 MAKERS = {"forecast": forecast, "data": data, "estimation": estimation, "nowcasting": nowcasting, "models": models,
-          "reproducibility": reproducibility, "demos": demos}
+          "reproducibility": reproducibility}  # the Demos task has no preview: its list of demos is its card
 
 if __name__ == "__main__":
     for name in sys.argv[1:] or MAKERS:

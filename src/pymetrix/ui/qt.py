@@ -6198,7 +6198,7 @@ def shortcuts_dialog(window: Any) -> Any:
 
 
 DATA_FILES = (".csv", ".xlsx", ".xls", ".parquet", ".dta", ".sav", ".json", ".txt")  # dropped on the window: Load data
-START_SIZE = (900, 720)  # the Start window's natural size, at most: where the workspace has room for it (the tour's
+START_SIZE = (900, 1200)  # the Start window's natural size, at most: where the workspace has room for it (the tour's
 # copy beside its preview)
 START_LEAST = (360, 260)  # and its least, unless the workspace is smaller still (its content then scrolls)
 FOLDED, UNFOLDED = "\u25b8", "\u25be"  # ▸ and ▾ before a folded and an unfolded section's toggle
@@ -6330,17 +6330,14 @@ def start_page(window: Any, run_dialog: Any, open_project: Any, open_help: Any, 
         into.addWidget(row)
         return made
 
-    header = Qt.QWidget()  # the app's name, and what can be done whatever the task
-    top = Qt.QVBoxLayout(header)
-    top.setContentsMargins(0, 0, 0, 0)
-    title = WrapLabel(f"<h2>{NAME}</h2>")
+    title = WrapLabel(f"<h2>{NAME}</h2>")  # the app's name, and what can be done whatever the task
     title.setTextFormat(QtNS.TextFormat.RichText)
     title.setAccessibleName(f"{NAME}: Start here")
-    top.addWidget(title)
+    layout.addWidget(title)
     button_row([("Load a data file…", lambda: dialog(LoadData), "a CSV, Excel, Parquet, Stata, SPSS or JSON file"),
                 ("Open a project…", lambda: open_project(), "a saved .pymx project"),
-                ("Help contents", lambda: open_help(), "every help page, searchable")], into=top)
-    layout.addWidget(header)
+                ("Help contents", lambda: open_help(), "every help page, searchable")])
+    header = groups[-1][0]  # on the page itself, not in a holder: its least height follows a narrower window at once
 
     from ..demos import missing
 
@@ -6482,6 +6479,8 @@ def start_page(window: Any, run_dialog: Any, open_project: Any, open_help: Any, 
         chrome_w, chrome_h = margins.left() + margins.right(), margins.top() + margins.bottom()
         room = sub.mdiArea().viewport().width() - 2 * VIEW_MARGIN
         width = max(min(START_SIZE[0], room), START_LEAST[0])
+        page_margins = layout.contentsMargins()
+        tour.card.arrange(width - chrome_w - page_margins.left() - page_margins.right())  # laid out as at that width
         inner = layout.totalHeightForWidth(width - chrome_w) if layout.hasHeightForWidth() else page.sizeHint().height()
         return QSize(width, min(max(inner + chrome_h, START_LEAST[1]), START_SIZE[1]))
 

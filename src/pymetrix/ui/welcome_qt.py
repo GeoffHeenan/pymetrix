@@ -30,6 +30,7 @@ HEADING = "What would you like to do?"
 SUBTITLE = "Choose a task to see a preview of the result and find its guide."
 PREVIEW_WIDTH = 520  # pixels, at most: a preview is drawn at 900 across, about twice this
 COPY_CHARS = 30  # the copy beside the preview needs this many average characters across, or the card stacks
+DEMO_CHARS = 32  # a demo's card needs this many average characters across for two columns of them
 
 
 def demo_note(missing: dict[str, str]) -> str:
@@ -120,11 +121,11 @@ class TaskButton(WrapButton):
 
 
 class _Chooser(QtWidgets.QWidget):
-    """The tasks in a row that wraps onto more lines where it is narrow, each at its one-line width where it fits and
-    wrapped to the row's width where even one is wider (a large font in a narrow workspace): its least width is a
-    button's least, a few characters."""
+    """Buttons (the tasks; Previous, the position and Next) in a row that wraps onto more lines where it is narrow,
+    each at its one-line width where it fits and wrapped to the row's width where even one is wider (a large font in a
+    narrow workspace): its least width is a button's least, a few characters."""
 
-    def __init__(self, buttons: list[TaskButton], parent: Any = None) -> None:
+    def __init__(self, buttons: list[Any], parent: Any = None, name: str = "Tasks") -> None:
         super().__init__(parent)
         self.buttons = buttons
         for b in buttons:
@@ -132,14 +133,17 @@ class _Chooser(QtWidgets.QWidget):
         policy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Policy.Preferred, QtWidgets.QSizePolicy.Policy.Preferred)
         policy.setHeightForWidth(True)
         self.setSizePolicy(policy)
-        self.setAccessibleName("Tasks")
+        self.setAccessibleName(name)
 
     def _gap(self) -> int:
         return metrics.px("tight")
 
+    def _shown(self) -> list[Any]:
+        return [b for b in self.buttons if not b.isHidden()]
+
     def _sizes(self, width: int) -> list[tuple[Any, QtCore.QSize]]:
         out = []
-        for b in self.buttons:
+        for b in self._shown():
             hint = b.sizeHint()
             w = min(hint.width(), max(width, 1))
             out.append((b, QtCore.QSize(w, b.heightForWidth(w) if w < hint.width() else hint.height())))
@@ -165,18 +169,22 @@ class _Chooser(QtWidgets.QWidget):
         return sum(max(s.height() for _, s in line) for line in lines) + self._gap() * max(len(lines) - 1, 0)
 
     def sizeHint(self) -> QtCore.QSize:  # noqa: N802 - Qt's name
-        width = sum(b.sizeHint().width() for b in self.buttons) + self._gap() * (len(self.buttons) - 1)
+        shown = self._shown()
+        width = sum(b.sizeHint().width() for b in shown) + self._gap() * max(len(shown) - 1, 0)
         return QtCore.QSize(width, self.heightForWidth(width))
 
     def minimumSizeHint(self) -> QtCore.QSize:  # noqa: N802 - Qt's name
-        width = max(b.minimumSizeHint().width() for b in self.buttons)
-        return QtCore.QSize(width, self.heightForWidth(width))
+        """A button's least width, and one line's height: the page's scroll area asks its height for its width (a
+        least height of every button on a line of its own held the page far taller than its content)."""
+        shown = self._shown()
+        width = max((b.minimumSizeHint().width() for b in shown), default=0)
+        return QtCore.QSize(width, max((b.sizeHint().height() for b in shown), default=0))
 
     def _place(self) -> None:
         y = 0
         for line in self._lines(self.width()):
             x = 0
-            height = max(s.height() for _, s in line)
+            height = max(size.height() for _, size in line)
             for b, size in line:
                 rect = QtCore.QRect(x, y, size.width(), height)
                 b.setGeometry(QtWidgets.QStyle.visualRect(self.layoutDirection(), self.rect(), rect))
@@ -197,23 +205,31 @@ class _Chooser(QtWidgets.QWidget):
 
 
 class _Card(QtWidgets.QFrame):
-    """The chosen task: its copy and actions beside its preview where both fit, above it where they do not."""
+    """The chosen task: its copy and actions beside its preview where both fit, above it where they do not; under
+    them, the full width of the card, a task's own list (the Demos task's demo projects)."""
 
-    def __init__(self, copy: Any, preview: Any, parent: Any = None) -> None:
+    def __init__(self, copy: Any, preview: Any, below: Any, parent: Any = None) -> None:
         super().__init__(parent)
         self.setFrameShape(QtWidgets.QFrame.Shape.StyledPanel)
         self.setBackgroundRole(QtGui.QPalette.ColorRole.AlternateBase)  # set apart from the page, in any theme
         self.setAutoFillBackground(True)
-        self.box = QtWidgets.QBoxLayout(QtWidgets.QBoxLayout.Direction.TopToBottom, self)
-        metrics.set_margins(self.box, "section")
+        outer = QtWidgets.QVBoxLayout(self)
+        metrics.set_margins(outer, "section")
+        metrics.set_spacing(outer, "section")
+        self.outer = outer
+        top = QtWidgets.QWidget()
+        self.box = QtWidgets.QBoxLayout(QtWidgets.QBoxLayout.Direction.TopToBottom, top)
+        self.box.setContentsMargins(0, 0, 0, 0)
         metrics.set_spacing(self.box, "section")
-        self.copy, self.preview = copy, preview
+        self.copy, self.preview, self.below = copy, preview, below
         self.box.addWidget(copy, 46)
         self.box.addWidget(preview, 54)
+        outer.addWidget(top)
+        outer.addWidget(below)
 
     def wide_enough(self, width: int) -> bool:
         """Room for the copy and the preview side by side in ``width`` pixels."""
-        m = self.box.contentsMargins()
+        m = self.outer.contentsMargins()
         copy = COPY_CHARS * self.fontMetrics().averageCharWidth()
         return width - m.left() - m.right() - self.box.spacing() >= copy + PREVIEW_WIDTH // 2
 
@@ -222,13 +238,85 @@ class _Card(QtWidgets.QFrame):
         wanted = QtWidgets.QBoxLayout.Direction.LeftToRight if side else QtWidgets.QBoxLayout.Direction.TopToBottom
         if self.box.direction() != wanted:  # the copy and its actions first either way
             self.box.setDirection(wanted)
+            self._settle_scroll_area()
+
+    def _settle_scroll_area(self) -> None:
+        """The page's least height changes with the direction: its scroll area takes the new one now, not a few turns
+        of the event loop later (meanwhile the page would be squashed below its least height)."""
+        from .fit import FitScrollArea
+
+        owner = self.parentWidget()
+        while owner is not None and not isinstance(owner, FitScrollArea):
+            if owner.layout() is not None:
+                owner.layout().invalidate()
+            owner = owner.parentWidget()
+        if owner is not None:
+            owner._hold_minimum()
+            QtCore.QCoreApplication.sendEvent(owner, QtCore.QEvent(QtCore.QEvent.Type.LayoutRequest))
 
     def side_by_side(self) -> bool:
         return self.box.direction() == QtWidgets.QBoxLayout.Direction.LeftToRight
 
+    def minimumSizeHint(self) -> QtCore.QSize:  # noqa: N802 - Qt's name
+        """As least as tall as stacked, whichever way it is laid out now: the page's least height does not change
+        when the card turns (it would be squashed until its scroll area caught up)."""
+        least = super().minimumSizeHint()
+        m = self.outer.contentsMargins()
+        parts = [w.minimumSizeHint().height() for w in (self.copy, self.preview, self.below) if not w.isHidden()]
+        stacked = sum(parts) + self.box.spacing() * max(len(parts) - 1, 0) + m.top() + m.bottom() + 2 * self.frameWidth()
+        return QtCore.QSize(least.width(), max(least.height(), stacked))
+
     def resizeEvent(self, event: Any) -> None:  # noqa: N802 - Qt's name
         self.arrange(event.size().width())
         super().resizeEvent(event)
+
+
+class _DemoGrid(QtWidgets.QWidget):
+    """The demo projects as cards, two columns where two fit side by side (``DEMO_CHARS`` average characters each),
+    else one; each card as tall as its row's tallest."""
+
+    def __init__(self, cards: list[Any], parent: Any = None) -> None:
+        super().__init__(parent)
+        self.cards = cards
+        self.grid = QtWidgets.QGridLayout(self)
+        self.grid.setContentsMargins(0, 0, 0, 0)
+        metrics.set_spacing(self.grid, "normal")
+        self.columns = 0
+        self.setAccessibleName("Demo projects")
+        self.arrange(2)
+
+    def columns_for(self, width: int) -> int:
+        least = DEMO_CHARS * self.fontMetrics().averageCharWidth()
+        return 2 if width >= 2 * least + self.grid.horizontalSpacing() else 1
+
+    def arrange(self, columns: int) -> None:
+        if columns == self.columns:
+            return
+        self.columns = columns
+        for card in self.cards:
+            self.grid.removeWidget(card)
+        for k, card in enumerate(self.cards):
+            self.grid.addWidget(card, k // columns, k % columns)
+        for c in range(2):
+            self.grid.setColumnStretch(c, 1 if c < columns else 0)
+
+    def minimumSizeHint(self) -> QtCore.QSize:  # noqa: N802 - Qt's name
+        """A card's: the same whichever number of columns it has now (see ``_Card.minimumSizeHint``); its height for
+        its width is what the page's scroll area asks."""
+        hints = [c.minimumSizeHint() for c in self.cards]
+        return QtCore.QSize(max((h.width() for h in hints), default=0), max((h.height() for h in hints), default=0))
+
+    def resizeEvent(self, event: Any) -> None:  # noqa: N802 - Qt's name
+        super().resizeEvent(event)
+        wanted = self.columns_for(event.size().width())
+        if wanted != self.columns:
+            QtCore.QTimer.singleShot(0, lambda: self._rearrange(wanted))
+
+    def _rearrange(self, columns: int) -> None:
+        try:
+            self.arrange(columns)
+        except RuntimeError:  # closed meanwhile
+            pass
 
 
 class WelcomeTour(QtWidgets.QWidget):
@@ -274,6 +362,7 @@ class WelcomeTour(QtWidgets.QWidget):
         big.setBold(True)
         big.setPointSizeF(big.pointSizeF() * 1.6 if big.pointSizeF() > 0 else 16)
         self.title.setFont(big)
+        self.title.LEAST_CHARS = 3  # its font is larger: as narrow as the page's other text at its least
         self.title.setAccessibleName("Task")
         self.copy = WrapLabel()
         self.copy.setTextFormat(QtCore.Qt.TextFormat.PlainText)
@@ -284,9 +373,7 @@ class WelcomeTour(QtWidgets.QWidget):
         self.primary.setDefault(True)
         self.primary.clicked.connect(lambda: self.run(self.primary.action))
         self.secondary.clicked.connect(lambda: self.run(self.secondary.action))
-        self.actions_row = QtWidgets.QWidget()
-        self.actions_grid = QtWidgets.QGridLayout(self.actions_row)
-        self.actions_grid.setContentsMargins(0, 0, 0, 0)
+        self.actions_row = _Chooser([self.primary, self.secondary], name="Actions")  # side by side where both fit
         self.note = WrapLabel()
         self.note.setStyleSheet(theme.muted_css())
         self.note.setObjectName("welcomeNote")
@@ -300,10 +387,9 @@ class WelcomeTour(QtWidgets.QWidget):
         self.ask.setToolTip("opens the Assistant panel's Ask with a question about this task, for you to edit and "
                             "send; nothing is sent until you choose Ask")
         self.ask.linkActivated.connect(lambda _=None: self.ask_assistant())
-        self.demo_list = QtWidgets.QWidget()
-        self.demo_list.setAccessibleName("Demo projects")
-        self.demo_rows = self._demo_rows(self.demo_list)
-        for w in (self.title, self.copy, self.actions_row, self.note, self.problem, self.ask, self.demo_list):
+        self.demo_rows = self._demo_cards()
+        self.demo_list = _DemoGrid(list(self.demo_rows.values()))
+        for w in (self.title, self.copy, self.actions_row, self.note, self.problem, self.ask):
             column.addWidget(w)
         column.addStretch()
 
@@ -321,23 +407,18 @@ class WelcomeTour(QtWidgets.QWidget):
         inside.addWidget(self.image)
         inside.addStretch()
         self.preview = preview
-        self.card = _Card(copy, preview)
+        self.card = _Card(copy, preview, self.demo_list)
         layout.addWidget(self.card)
 
-        nav = QtWidgets.QWidget()
-        row = QtWidgets.QHBoxLayout(nav)
-        row.setContentsMargins(0, 0, 0, 0)
         self.previous, self.next = WrapButton("← Previous"), WrapButton("Next →")
         self.previous.setAccessibleName("Previous task")
         self.next.setAccessibleName("Next task")
-        self.position = QtWidgets.QLabel()
+        self.position = WrapLabel()
+        self.position.setTextFormat(QtCore.Qt.TextFormat.PlainText)
         self.previous.clicked.connect(lambda: self.step(-1))
         self.next.clicked.connect(lambda: self.step(1))
-        row.addWidget(self.previous)
-        row.addWidget(self.position)
-        row.addWidget(self.next)
-        row.addStretch()
-        layout.addWidget(nav)
+        self.nav = _Chooser([self.previous, self.position, self.next], name="Previous and next")
+        layout.addWidget(self.nav)
 
         self.fade_effect = QtWidgets.QGraphicsOpacityEffect(self.image)
         self.fade_effect.setOpacity(1.0)
@@ -377,14 +458,16 @@ class WelcomeTour(QtWidgets.QWidget):
             primary, secondary, note = secondary, None, s.note or self.unavailable[primary.target]  # the guide, promoted
         self._set_action(self.primary, primary)
         self._set_action(self.secondary, secondary)
-        self._arrange_actions()
+        self.actions_row.updateGeometry()
         self.note.setText(note)
         self.note.setVisible(bool(note))
         self.problem.clear()
         self.problem.setVisible(False)
         self.ask.setVisible(self.assistant_available())
-        self.demo_list.setVisible(s.id == DEMOS)
-        self.image.set_image(asset_path(s), s.alt)
+        self.demo_list.setVisible(s.id == DEMOS)  # the Demos task: its list, the card's width, and no preview
+        self.preview.setVisible(bool(s.asset))
+        if s.asset:
+            self.image.set_image(asset_path(s), s.alt)
         self.position.setText(f"{index + 1} of {len(self.slides)}")
         self.position.setAccessibleName(f"Task {index + 1} of {len(self.slides)}: {s.label}")
         self.previous.setEnabled(index > 0)
@@ -399,28 +482,6 @@ class WelcomeTour(QtWidgets.QWidget):
         if action is not None:
             button.setText(action.label)
             button.setToolTip(action.tip)
-
-    def _arrange_actions(self, width: int | None = None) -> None:
-        """The slide's two actions side by side where both fit on one line, else one under the other."""
-        shown = [b for b in (self.primary, self.secondary) if b.action is not None]
-        width = self.actions_row.width() if width is None else width
-        both = sum(b.sizeHint().width() for b in shown) + metrics.px("normal")
-        columns = 2 if len(shown) == 2 and width >= both else 1
-        for b in (self.primary, self.secondary):
-            self.actions_grid.removeWidget(b)
-        for k, b in enumerate(shown):
-            self.actions_grid.addWidget(b, k // columns, k % columns)
-        self.actions_grid.setColumnStretch(columns, 1)
-
-    def resizeEvent(self, event: Any) -> None:  # noqa: N802 - Qt's name
-        super().resizeEvent(event)
-        QtCore.QTimer.singleShot(0, self._rearrange)
-
-    def _rearrange(self) -> None:
-        try:
-            self._arrange_actions()
-        except RuntimeError:  # closed meanwhile
-            pass
 
     def _fade_in(self) -> None:
         """The preview fades in, unless motion is reduced (then it is there at once)."""
@@ -438,32 +499,48 @@ class WelcomeTour(QtWidgets.QWidget):
 
     # -- the demos
 
-    def _demo_rows(self, holder: Any) -> dict[str, Any]:
-        from ..demos import demos
+    def _demo_cards(self) -> dict[str, Any]:
+        """A card per demo: its title (its name, as Python opens it, in small text under it and in the tooltip), what
+        it shows, why it cannot be opened here if so, and Open (greyed where its plugin is missing)."""
+        from ..demos import demos, title
 
-        rows = QtWidgets.QVBoxLayout(holder)
-        rows.setContentsMargins(0, 0, 0, 0)
-        metrics.set_spacing(rows, "normal")
         out = {}
         for name, text in demos().items():
-            row = QtWidgets.QWidget()
-            line = QtWidgets.QHBoxLayout(row)
-            line.setContentsMargins(0, 0, 0, 0)
-            missing = self.routes["missing"](name)
-            why = demo_note(missing)
-            label = WrapLabel(f"<b>{_breakable(name)}</b><br>{_escape(text)}"
-                              + (f"<br><i>{_escape(why)}</i>" if why else ""))
-            label.setTextFormat(QtCore.Qt.TextFormat.RichText)
+            card = QtWidgets.QFrame()
+            card.setFrameShape(QtWidgets.QFrame.Shape.StyledPanel)
+            card.setBackgroundRole(QtGui.QPalette.ColorRole.Base)
+            card.setAutoFillBackground(True)
+            card.setToolTip(f"{name}: pymetrix.demo({name!r}) in Python")
+            inside = QtWidgets.QVBoxLayout(card)
+            metrics.set_margins(inside, "normal")
+            metrics.set_spacing(inside, "tight")
+            why = demo_note(self.routes["missing"](name))
+            heading = WrapLabel(f"<b>{_escape(title(name))}</b>")
+            heading.setTextFormat(QtCore.Qt.TextFormat.RichText)
+            code = WrapLabel(_breakable(name))
+            code.setTextFormat(QtCore.Qt.TextFormat.RichText)
+            code.setStyleSheet(theme.muted_css())
+            small = code.font()
+            small.setPointSizeF(small.pointSizeF() * 0.85 if small.pointSizeF() > 0 else 8)
+            code.setFont(small)
+            code.setAccessibleName(f"Demo id {name}")
+            description = WrapLabel(text)
+            description.setTextFormat(QtCore.Qt.TextFormat.PlainText)
+            note = WrapLabel(why)
+            note.setStyleSheet(theme.muted_css())
+            note.setVisible(bool(why))
             button = WrapButton("Open")
-            button.setAccessibleName(f"Open demo {name}")
-            button.setToolTip(f"open the demo project {name}" if not why else why)
-            button.setEnabled(not missing)
+            button.setAccessibleName(f"Open demo {title(name)}")
+            button.setToolTip(why or f"open the demo project {name}")
+            button.setEnabled(not why)
             button.clicked.connect(lambda _=False, n=name: self.run(Action("demo", n, f"Open demo {n}")))
-            line.addWidget(label, 1)
-            line.addWidget(button, 0, QtCore.Qt.AlignmentFlag.AlignTop)
-            rows.addWidget(row)
-            row.label, row.button, row.note = label, button, why
-            out[name] = row
+            for w in (heading, code, description, note):
+                inside.addWidget(w)
+            inside.addStretch()
+            inside.addWidget(button, 0, QtCore.Qt.AlignmentFlag.AlignLeft)
+            card.heading, card.code, card.description, card.button, card.note = heading, code, description, button, why
+            card.label = description
+            out[name] = card
         return out
 
     # -- doing it

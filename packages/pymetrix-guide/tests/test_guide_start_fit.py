@@ -42,7 +42,7 @@ def test_the_start_window_fits_beside_the_guide_panel(workspace, size):
         placed = QRect(sub.mapTo(window, sub.rect().topLeft()), sub.size())
         assert not placed.intersects(panel)  # not under the Guide panel
         scroll = sub.widget()
-        for button in sub.buttons.values():
+        for button in [b for b in sub.buttons.values() if sub.header.isAncestorOf(b)]:  # the project actions
             corner = button.mapTo(scroll.viewport(), button.rect().topLeft())
             assert scroll.viewport().rect().contains(QRect(corner, button.size())), button.text()
         tour = sub.welcome

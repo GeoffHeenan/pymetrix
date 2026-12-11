@@ -14,7 +14,7 @@ from typing import Any
 
 from .errors import NotFoundError
 
-__all__ = ["demo", "demos", "headline", "missing", "needs"]
+__all__ = ["demo", "demos", "headline", "missing", "needs", "title"]
 
 _DEMOS = {
     "forecast_round": "Lab 3: a quarterly VAR forecast round with judgement (sample_macro, 2025Q1-2026Q4).",
@@ -34,6 +34,13 @@ _HEADLINES = {  # the windows the app opens with a demo, the last on top, each o
                       "the posterior is open (the mode behind it); identification and contributions are in Objects"),
     "policy_and_nonlinear": ((("commitment", "Graph"), ("zlb_episode", "Graph")),
                              "the zero-lower-bound episode is open (optimal policy behind it); the rest is in Objects"),
+}
+
+_TITLES = {  # each demo's name for people (the Start window's Demos task); the id is what code uses
+    "forecast_round": "Forecast round",
+    "consumption": "Consumption function",
+    "nk_estimation": "New Keynesian estimation",
+    "policy_and_nonlinear": "Policy at the lower bound",
 }
 
 _NEEDS = {  # the dialogs (pymetrix.commands names) each demo's steps run: missing() checks they can be had
@@ -59,6 +66,11 @@ def headline(name: str) -> tuple[tuple[tuple[str, str], ...], str]:
     """What a demo shows first: its result windows, as (object, view) pairs to open in order (the last on top), and a
     note on what is open and where to go next. Nothing for an unknown demo."""
     return _HEADLINES.get(name, ((), ""))
+
+
+def title(name: str) -> str:
+    """A demo's title for people ("Forecast round"); a demo without one (a plugin's) is called by its id."""
+    return _TITLES.get(name, name)
 
 
 def needs(name: str) -> tuple[str, ...]:

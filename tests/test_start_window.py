@@ -133,7 +133,11 @@ def _check_fits(window, in_full=True):
         found.append("the Start window scrolls sideways: " + _what_holds_it_wide(window))
     page = scroll.widget()
     text = fc.layout_widget(page.layout(), 0)  # not itemAt: see _fit_check._layout_widgets
-    for widget in [text, *sub.buttons.values(), *([sub.gallery] if sub.gallery is not None else [])]:
+    shown = list(sub.buttons.values())
+    if sub.welcome.current().id == "demos":  # its list of demos is long: what is under it may be below the fold
+        shown = [b for b in shown if sub.header.isAncestorOf(b)]  # the project actions above the tour
+    below = [sub.gallery] if sub.gallery is not None and sub.welcome.current().id != "demos" else []
+    for widget in [text, *shown, *below]:
         if in_full and not _shown_in_full(widget, sub, view):
             found.append(f"{fc._name(widget)} not shown in full")
     tour = sub.welcome

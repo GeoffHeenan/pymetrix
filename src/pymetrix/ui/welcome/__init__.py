@@ -40,7 +40,7 @@ class Action:
 @dataclass(frozen=True)
 class Slide:
     """One task: its chooser label, title and one line of copy, its preview (``asset`` in this folder, with
-    ``alt`` text for screen readers), its primary and secondary actions, the help topic it is about, and the question
+    ``alt`` text for screen readers; none for the Demos task, whose list takes the card), its primary and secondary actions, the help topic it is about, and the question
     offered to the Assistant panel (where that plugin is installed). ``fallback``: shown instead of ``primary``'s demo
     when that demo cannot be opened here, with ``note`` saying why."""
 
@@ -128,9 +128,7 @@ SLIDES: tuple[Slide, ...] = (
     Slide(DEMOS, "Demos", "Try a finished project.",
           "Each demo is a project built step by step from the app's own dialogs: its results open in windows, and "
           "History and Script show every step.",
-          "demos.png",
-          "Preview of the demo projects: forecast_round, consumption, nk_estimation and policy_and_nonlinear, "
-          "each with what it shows.",
+          "", "",  # no preview: the list of demos is the card
           None,
           Action("topic", "how-do-i", "Read the How do I… pages", "pages that take one task from start to finish"),
           "how-do-i",

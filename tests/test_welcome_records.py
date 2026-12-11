@@ -41,7 +41,10 @@ def test_every_topic_resolves_in_the_help_and_every_demo_and_dialog_exists():
 def test_each_preview_is_packaged_loads_is_small_and_has_alt_text():
     from PIL import Image
 
+    assert slide(DEMOS).asset == "" and slide(DEMOS).alt == ""  # its list of demos is its card: no preview
     for s in SLIDES:
+        if s.id == DEMOS:
+            continue
         path = asset_path(s)
         assert path.is_file() and path.parent.name == "welcome" and path.parent.parent.name == "ui", path
         with Image.open(path) as image:
@@ -50,6 +53,8 @@ def test_each_preview_is_packaged_loads_is_small_and_has_alt_text():
         assert path.stat().st_size < 60 * 1024, (s.id, path.stat().st_size)
         assert len(s.alt) > 40 and s.alt.startswith("Preview"), s.id
     assert len({s.asset for s in SLIDES}) == len(SLIDES)
+    assert sorted(p.name for p in asset_path(slide("forecast")).parent.glob("*.png")) == sorted(
+        s.asset for s in SLIDES if s.asset)  # no preview left over
 
 
 def test_the_previews_ship_in_the_wheel():
@@ -83,6 +88,14 @@ def test_a_demos_needs_are_the_dialogs_its_steps_run():
     assert set(needs("forecast_round")) | set(needs("consumption")) <= imported["demo"]
     assert missing("forecast_round") == {} and missing("consumption") == {}
     assert needs("no_such_demo") == () and missing("no_such_demo") == {}
+
+
+def test_each_demo_has_a_title_for_people_and_an_unknown_one_its_id():
+    from pymetrix.demos import title
+
+    assert [title(n) for n in demos()] == ["Forecast round", "Consumption function", "New Keynesian estimation",
+                                            "Policy at the lower bound"]
+    assert title("a_plugins_demo") == "a_plugins_demo"
 
 
 def test_a_demo_whose_dialogs_cannot_be_had_is_missing_them(monkeypatch):

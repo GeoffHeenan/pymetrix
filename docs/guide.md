@@ -5458,10 +5458,10 @@ Putting the outline together is not recorded; the outline is saved with the proj
   Models, Reproducibility and Demos). Each shows a title, a line on what the task is, a small preview of its result
   (packaged with the app, so it works offline) and two actions that open what the app already has: a demo project,
   the task's How do I page in the help window beside it, or a dialog. **Demos** lists every demo project with an
-  **Open** button; a demo whose plugin is not installed (the modelling demos need `pymetrix-macro`) is shown
+  **Open** button, under a readable title (its id, as code opens it, in small text); a demo whose plugin is not installed (the modelling demos need `pymetrix-macro`) is shown
   disabled, saying so, and the Models task then offers the model guide first. Click a task, use the arrow keys in
   the row of tasks, or **Previous** and **Next**; the tour never moves on its own. The preview fades in briefly,
-  or changes at once with **Edit → Preferences → Reduce motion**. On a wide workspace the preview sits beside the
+  or changes at once with **Reduce motion** in **Edit → Preferences…**. On a wide workspace the preview sits beside the
   task; on a narrow one or with a large font it goes below, with no sideways scrolling. An action that is
   cancelled or fails leaves the start page open; opening a demo or a project replaces it. Where the
   `pymetrix-assistant` plugin is installed and no course turns it off, **Ask Assistant about this task** opens its

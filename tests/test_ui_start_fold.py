@@ -49,7 +49,7 @@ def test_the_start_window_shows_the_first_task_above_the_fold_on_a_scaled_laptop
         scroll = sub.widget()
         view = scroll.viewport().rect()
         tour = sub.welcome
-        header = [b for label, b in sub.buttons.items() if label != "Load example data…"]
+        header = [b for b in sub.buttons.values() if sub.header.isAncestorOf(b)]  # not More ways to start's
         for widget in (*header, *tour.tasks, tour.title):  # the project actions, the tasks and the first task's title
             corner = widget.mapTo(scroll.viewport(), widget.rect().topLeft())
             assert view.contains(QRect(corner, widget.size())), widget.text()
