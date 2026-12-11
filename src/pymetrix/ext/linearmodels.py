@@ -174,13 +174,16 @@ def _first_stage_extra(res: Any, d: Any, method: Any, data: Any, estimator: str 
     """``first_stage_F`` (linearmodels'), and the weak-instrument diagnostics computed on the same design
     (``estimation.weak_iv.from_design``): the Cragg-Donald F, the Kleibergen-Paap F under a robust, kernel or
     clustered covariance, Stock and Yogo's critical values and, with one endogenous regressor, the effective F."""
-    from ..estimation import weak_iv
+    from ..estimation import weak_iv, weak_iv_robust
 
     out: dict[str, Any] = {"first_stage_F": _first_stage(res, len(d.z_names))}
     try:
         out.update(weak_iv.from_design(d, list(method.endog), method, data, estimator))
     except (SpecificationError, np.linalg.LinAlgError, ValueError):  # diagnostics are informative, not essential
         pass
+    robust = weak_iv_robust.safely(lambda: weak_iv_robust.from_design(d, list(method.endog), method, data))
+    if robust is not None:  # the Anderson-Rubin and conditional LR sets' statistics (fit.weak_iv_robust())
+        out["weak_iv_robust"] = robust
     return out
 
 

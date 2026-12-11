@@ -36,7 +36,7 @@ from .design import (
 )
 from .fitted import FittedEquation
 from .params import point
-from . import weak_iv
+from . import weak_iv, weak_iv_robust
 
 if TYPE_CHECKING:
     from ..data import Dataset
@@ -604,6 +604,12 @@ def _iv_linear(m: IV, eq: Equation, data: Dataset, span, where, weights, missing
                                positions=options["positions"], absorbed=d.absorbed)  # Cragg-Donald, Kleibergen-Paap, Stock-Yogo
     if effective:
         weak["effective_first_stage_F"] = effective
+    if len(endog_idx) == 1:  # what the Anderson-Rubin and conditional LR sets need (fit.weak_iv_robust())
+        j = endog_idx[0]
+        robust = weak_iv_robust.safely(lambda: weak_iv_robust.statistics(yt, Xt[:, j], Zt[:, Zx.shape[1]:], Zx, m.cov,
+                                                                         absorbed=d.absorbed, options=options, endog=d.names[j]))
+        if robust is not None:
+            weak["weak_iv_robust"] = robust
     resid = pd.Series(ut / sw, index=d.index, name="resid")
     return FittedEquation(
         equation=eq,

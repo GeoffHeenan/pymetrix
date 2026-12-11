@@ -145,6 +145,8 @@ class FittedEquation(BackendResult):
         elif "instrument_names" in self.extra:
             notes.append("Excluded instruments: " + ", ".join(self.extra["instrument_names"]))
         notes += weak_instrument_lines(self.extra)  # first-stage, effective, Cragg-Donald and Kleibergen-Paap F's; Stock-Yogo
+        if caution and any(c.startswith(WEAK_INSTRUMENTS) for c in caution):
+            notes += weak_iv_robust_lines(self)  # weak instruments: the Anderson-Rubin and conditional LR sets
         notes += list(self.extra.get("notes", []))  # method-specific results, e.g. GMM specification tests
         backend = (self.provenance.method.get("backend") if self.provenance else None)
         if backend:
@@ -164,6 +166,28 @@ class FittedEquation(BackendResult):
             return Table(["coef", "std err", stat, f"p>|{stat}|"], rows, index=labelled(p.names, self.equation),
                          title=self.equation.algebraic(), notes=notes)
         return Table(["coef", "std err", stat, f"p>|{stat}|"], rows, index=list(p.names), title=self.equation.text, notes=notes)
+
+    def weak_iv_robust(self, alpha: float = 0.05, value: float = 0.0) -> Any:
+        """Inference on the endogenous regressor's coefficient that stays valid however weak the instruments
+        (``estimation.weak_iv_robust``), for a linear IV, LIML, IV-GMM or GMM fit with one endogenous regressor: the
+        Anderson-Rubin confidence set at level 1 - ``alpha`` with the fit's own covariance (classic, robust, HAC or
+        clustered), found exactly rather than over a grid, Moreira's conditional likelihood ratio (CLR) set when the
+        covariance is classic (CLR here assumes homoskedastic errors), and both tests that the coefficient is
+        ``value``. Each set may be an interval, two rays, the whole line or (Anderson-Rubin, over-identified) empty.
+        The summary shows them when the instruments are weak."""
+        from .weak_iv_robust import inference
+
+        stats = self.extra.get("weak_iv_robust", None)
+        if not stats:
+            endog = self.extra.get("endog", None) or list(dict(self.extra.get("first_stage_F", None) or {}))
+            if len(endog) > 1:
+                raise SpecificationError(f"weak-instrument-robust sets are for one endogenous regressor; this fit has "
+                                         f"{len(endog)} ({', '.join(map(str, endog))})")
+            raise SpecificationError("weak-instrument-robust sets need a linear IV, LIML, IV-GMM or GMM fit with one "
+                                     "endogenous regressor (a fit saved before pymetrix 0.1.0a28 has to be estimated again)")
+        if not 0 < alpha < 1:
+            raise SpecificationError(f"alpha is a significance level between 0 and 1, not {alpha}")
+        return inference(stats, alpha, value)
 
     def _result_cautions(self) -> tuple[str, ...]:
         """What this fit says about itself beyond its optimiser's status (``metadata.result_cautions``): weak
@@ -563,8 +587,9 @@ def forecast_weights(fit: Any, data: Dataset, rows: Any) -> np.ndarray | None:
 
 WEAK_INSTRUMENTS = "Weak instruments: "  # how a weak-instrument caution starts (metadata.is_result_caution)
 
-_ROBUST_TESTS = ("test the coefficients with the weak-instrument-robust Anderson-Rubin test or confidence set, or Stock-Wright "
-                 "(Test → Weak-instrument tests…; anderson_rubin, anderson_rubin_set, stock_wright)")
+_ROBUST_TESTS = ("test the coefficients with the weak-instrument-robust Anderson-Rubin test or confidence set, the conditional "
+                 "likelihood ratio (CLR) set or Stock-Wright (Test → Weak-instrument tests…; fit.weak_iv_robust(), "
+                 "anderson_rubin_set, conditional_lr_set, stock_wright)")
 
 
 def weak_instrument_lines(extra: Mapping[str, Any]) -> list[str]:
@@ -579,6 +604,17 @@ def weak_instrument_lines(extra: Mapping[str, Any]) -> list[str]:
     if extra.get("cragg_donald_F") is not None or extra.get("kleibergen_paap_F") is not None:
         notes += _stock_yogo_notes(extra.get("stock_yogo"))
     return notes
+
+
+def weak_iv_robust_lines(fit: Any, alpha: float = 0.05) -> list[str]:
+    """The summary's "Weak-instrument-robust inference" lines (``FittedEquation.weak_iv_robust``), or none where the
+    fit has no such statistics or they cannot be computed."""
+    if not (getattr(fit, "extra", None) or {}).get("weak_iv_robust"):
+        return []
+    try:
+        return fit.weak_iv_robust(alpha).lines()
+    except (SpecificationError, np.linalg.LinAlgError, ValueError, ArithmeticError):
+        return []
 
 
 def weak_instrument_cautions(fit: Any) -> tuple[str, ...]:
