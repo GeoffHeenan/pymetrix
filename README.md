@@ -10,24 +10,26 @@ openness without assembling their work from notebooks, spreadsheets, GUI package
 scripts. It covers much of what EViews and MATLAB/IRIS are used for, and it is open source
 (BSD-3-Clause).
 
-> **Status: development build (0.1.0a26, on PyPI as a pre-release).** One developer so far; public and open source (BSD-3-Clause), and
+> **Status: development build (0.1.0a27, on PyPI as a pre-release).** One developer so far; public and open source (BSD-3-Clause), and
 > reviews, bug reports and contributions are welcome ahead of 0.1 ([CONTRIBUTING.md](CONTRIBUTING.md)). The core
 > works and is tested on Windows and Linux; see [known gaps](docs/known-gaps.md) for what is missing or rough, and
 > the [changelog](CHANGELOG.md).
 
-**New in 0.1.0a26:**
+**New in 0.1.0a27:**
 
-- DSGE models move to a plugin of their own, pymetrix-macro (`pip install "pymetrix[macro]"`); scripts and projects
-  written before work unchanged with it installed
-- potential output with the multivariate filter (annual and quarterly), real-time output gaps and their revisions,
-  and the QPM with a labour block
-- machine learning: classifiers with probabilities, scores and ROC curves, decision trees, support vector machines
-  and a settings search
-- Shapley decomposition of R-squared, selection stability of the lasso, and Cholette-Dagum benchmarking
-- forecast rounds keep their own intervals, and a comparison of two rounds names every changed input
-- safer projects: opening one never writes files, and API keys given to a call are never kept
-- pymetrix-fiscal on PyPI and in `[all]`; new in a clone: text as data (pymetrix-text) and official statistics
-  (pymetrix-official-stats)
+- a welcome tour in the Start window (**Help → Start here**): seven tasks, each opening a demo, How do I page or
+  dialog
+- weak-instrument diagnostics for every IV-type estimator, LP-IV, shift-share IV and proxy SVARs: the Cragg-Donald,
+  Kleibergen-Paap and effective F against Stock and Yogo's critical values
+- nowcast news figure by figure, and order-free, for bridge equations and MIDAS; ALFRED's vintages cached; release
+  calendars from FRED and from rules
+- forecasts, backtests and forecast rounds start on the data the model was estimated on, and Compare rounds… picks
+  rounds from the store
+- safer projects: a save over another session's newer save is refused, and model files and Dynare includes open on
+  every system
+- the lab book records each session's environment and author, verifies and compares publication deposits, and writes
+  a review bundle for referees
+- pymetrix-macro back in `[all]`; new in a clone: topic models and conceptual complexity in pymetrix-text
 
 The [changelog](CHANGELOG.md) has every detail.
 
@@ -142,16 +144,17 @@ experimental.
 | Plugin | What it adds | Install |
 | --- | --- | --- |
 | [pymetrix-finance](packages/pymetrix-finance/README.md) | Financial econometrics: value at risk, multivariate GARCH, copulas, portfolios, options, yield curves, credit risk | PyPI 0.1.0a3, in `[all]` |
-| [pymetrix-eviews](packages/pymetrix-eviews/README.md) | EViews workfiles (through a bundle) and EViews programs translated into pymetrix scripts | PyPI 0.1.0a2, in `[all]` |
+| [pymetrix-eviews](packages/pymetrix-eviews/README.md) | EViews workfiles (through a bundle) and EViews programs translated into pymetrix scripts | PyPI 0.1.0a3, in `[all]` |
 | [pymetrix-seasonal](packages/pymetrix-seasonal/README.md) | X-13ARIMA-SEATS and TRAMO-SEATS (needs `x13as`, or Java for TRAMO-SEATS) | PyPI 0.1.0a1, in `[all]`; `[jdemetra]` for TRAMO-SEATS |
-| [pymetrix-guide](packages/pymetrix-guide/README.md) | Guided case studies and How do I walkthroughs in the app's Guide panel | PyPI 0.1.0a1, in `[all]` |
-| [pymetrix-labbook](packages/pymetrix-labbook/README.md) | A research lab book: an append-only record of the work, kept in the project | PyPI 0.1.0a1, in `[all]` |
-| [pymetrix-assistant](packages/pymetrix-assistant/README.md) | An AI assistant panel in the app, or the open session served to your own assistant | PyPI 0.1.0a1, in `[all]` |
-| [pymetrix-macro](packages/pymetrix-macro/README.md) | DSGE models: rational-expectations solution, OccBin, regimes, estimation (Kalman, particle, MH, SMC, NUTS), DSGE-VAR, optimal policy, sweeps, Dynare and IRIS files (in the core until 0.1.0a25) | PyPI 0.1.0a1, in `[all]` |
+| [pymetrix-guide](packages/pymetrix-guide/README.md) | Guided case studies and How do I walkthroughs in the app's Guide panel | PyPI 0.1.0a2, in `[all]` |
+| [pymetrix-labbook](packages/pymetrix-labbook/README.md) | A research lab book: an append-only record of the work, kept in the project | PyPI 0.1.0a2, in `[all]` |
+| [pymetrix-assistant](packages/pymetrix-assistant/README.md) | An AI assistant panel in the app, or the open session served to your own assistant | PyPI 0.1.0a2, in `[all]` |
+| [pymetrix-macro](packages/pymetrix-macro/README.md) | DSGE models: rational-expectations solution, OccBin, regimes, estimation (Kalman, particle, MH, SMC, NUTS), DSGE-VAR, optimal policy, sweeps, Dynare and IRIS files (in the core until 0.1.0a25) | PyPI 0.1.0a2, in `[all]` |
 | [pymetrix-r](packages/pymetrix-r/README.md) | R scripts translated into pymetrix scripts, without R | from a clone |
 | [pymetrix-fiscal](packages/pymetrix-fiscal/README.md) | Debt sustainability analysis and cyclically adjusted balances | PyPI 0.1.0a1, in `[all]` |
 | [pymetrix-ha](packages/pymetrix-ha/README.md) | Heterogeneous-agent models (Krusell-Smith, HANK) by sequence-jacobian | from a clone; not in `[all]` (numba) |
-| [pymetrix-text](packages/pymetrix-text/README.md) | Text as data for policy communication: corpora, tf-idf and similarity, dictionary tone, readability and jargon, as dated series | from a clone; `[text]` once published |
+| [pymetrix-text](packages/pymetrix-text/README.md) | Text as data for policy communication: corpora, tf-idf and similarity, dictionary tone, readability and jargon, topic models and conceptual complexity, as dated series | from a clone; `[text]` once published |
+| [pymetrix-official-stats](packages/pymetrix-official-stats/README.md) | Official statistics production: a consumer price index and quarterly national accounts, with every step recorded | from a clone; `[official-stats]` once published |
 | [pymetrix-psets](packages/pymetrix-psets/README.md) | Series read from a PSETS database, with their vintages | from a clone, with PSETS |
 
 From a clone, `pip install -e packages/pymetrix-<name>` installs one. Each plugin's README says more, and the

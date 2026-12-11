@@ -2438,6 +2438,7 @@
   "loss": "squared",
   "models": "<required>",
   "name": "spa_test",
+  "outturn": "",
   "seed": 0,
   "tau": 0.5,
   "variable": "<required>"

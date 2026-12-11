@@ -1,6 +1,36 @@
 # Changelog
 
-## Unreleased
+## 0.1.0a27: a welcome tour, weak-instrument diagnostics, news for bridge equations and a Lab Book for referees (11 December 2026)
+
+The main additions, each detailed in its section below:
+
+- **A welcome tour:** the Start window offers seven tasks (Forecast, Data, Estimation, Nowcasting, Models,
+  Reproducibility, Demos), each opening a demo, How do I page or dialog, and **Help → Start here** opens it again.
+- **Weak instruments:** the Cragg-Donald, Kleibergen-Paap and effective F for every IV-type estimator, LP-IV,
+  shift-share IV and proxy SVARs, with Stock and Yogo's critical values, and cautions that name the statistic, the
+  threshold and the standard errors.
+- **Nowcasting:** news figure by figure, and order-free (Shapley), for bridge equations and MIDAS, which tracking and
+  the refresh store now use; a factor model's revisions by series; ALFRED's vintages cached, several series in one
+  call; release calendars from FRED and from rules, with UK and euro-area holidays.
+- **Forecasting from the right data:** Forecast…, Conditional forecast…, Backtest… and Make forecast round… start on
+  the data the model was estimated on or the forecast made from, and say when other data are used; Compare rounds…
+  picks rounds from the store; the Superior predictive ability and Compare many forecasts dialogs take an outturn; a
+  backtest shows each refit's estimation sample.
+- **Safer projects:** a save over a newer save by another session is refused (`ProjectChangedOnDisk`); model files and
+  Dynare includes open on every system; Script with its inputs bundles every load; results from a frozen fit whose
+  inputs changed say so.
+- **Plugins:** pymetrix-labbook 0.1.0a2 records environments, authors and handovers, verifies and compares
+  publication deposits and writes a review bundle; pymetrix-assistant 0.1.0a2 opens Ask with a suggested question from
+  the Start window; pymetrix-macro 0.1.0a2 (Dynare includes on every system) is in `[all]`; pymetrix-text adds topic
+  models and conceptual complexity (phase 2, from a clone).
+
+**Results that change:** a classic-covariance IV fit is cautioned below Stock and Yogo's critical value rather than
+below 10, several endogenous regressors are judged jointly, and a proxy SVAR by its HAC-robust F against 23.1 (the
+estimates are unchanged); Next → Forecast… and Backtest… start on the data the model was estimated on, so where two
+releases are loaded the forecast may come from the other one; a bridge equation's or MIDAS model's tracking splits
+its change into news, revisions and re-estimation; Compare many forecasts refuses backtests scored against different
+outturns unless one is chosen; pymetrix-text's rule-based syllable counts, and so readability scores, change slightly
+for words such as "ratio" and "households". See Changed and Fixed.
 
 ### Added
 
@@ -8,93 +38,83 @@
   file…**, **Open a project…** and **Help contents**, *What would you like to do?* offers seven tasks: Forecast, Data,
   Estimation, Nowcasting, Models, Reproducibility and Demos. Each has a title, one line of copy, a small packaged
   preview (it works offline) and a primary and a secondary action that open an existing demo, How do I page or
-  dialog; the steps stay in the How do I pages. **Demos** lists every demo project with an **Open** button, disabled
-  with "Requires the macro plugin." where its dialogs cannot be imported (`pymetrix.demos.needs` and `missing`); the
-  long demo list under the buttons is gone, and **More ways to start** keeps **Load example data…** and the recent
-  projects, and the Demos task shows readable titles ("Forecast round") with the id in small text and drops the preview so the list takes the card, in two columns where they fit (`pymetrix.demos.title`). Tasks change by a click, the arrow keys or **Previous**/**Next**, never on a timer; the preview fades in
-  over 180 ms, at once with the new **Reduce motion** in **Edit → Preferences…**. The card stacks its copy and actions
+  dialog; the steps stay in the How do I pages. **Demos** lists every demo project by a readable title ("Forecast
+  round", with its id in small text; `pymetrix.demos.title`), in two columns where they fit and without a preview, so
+  the list takes the card, each with an **Open** button, disabled with "Requires the macro plugin." where its dialogs
+  cannot be imported (`pymetrix.demos.needs` and `missing`). The long demo list under the buttons is gone; **More ways
+  to start** keeps **Load example data…** and the recent projects. Tasks change by a click, the arrow keys or
+  **Previous**/**Next**, never on a timer; the preview fades in over 180 ms, at once with the new **Reduce motion** in
+  **Edit → Preferences…**. The card stacks its copy and actions
   above the preview in a narrow workspace or at a large font, without a sideways scroll. A cancelled or failed action
   leaves the Start window open (a failure is said on the card); before, its buttons closed it first. **Help → Start
   here** reopens it over an open project without changing the project, and the help contents start with a **Start
   here** page listing the tasks and their pages. With the Assistant plugin, **Ask Assistant about this task** opens
   **Ask** with a suggested question to edit (nothing is sent until **Ask**), and **Connect an external agent…** opens
   the **Connect** tab with connections left off. The previews are drawn by `scripts/make_welcome_previews.py`.
-- **pymetrix-assistant: `open_ask_draft(topic_id, question)` and `open_connect()` on the panel.** The first shows the
-  Ask tab with the question in the box, or, where a question is already being written, offers it on a button
-  instead of replacing it; the second shows the Connect tab. Neither sends anything, chooses a provider or starts
-  the server.
-
-### Fixed
-
-- **Next → Forecast… forecasts from the data the model was estimated on.** From a fit, the Forecast dialog filled in
-  the model but left **Data** on the dataset called `data`, so with two releases of the same series a fit on the
-  newer one was forecast silently from the older. **Data** now follows the model chosen: the dataset the step that made it read, as the session recorded
-  it, said under **Estimated model** as "Estimated on: release". Another dataset can still be chosen; that is said
-  under **Data** before the step runs and in the forecast itself ("Forecast uses data; model estimated on release":
-  the window's banner, its first table's notes, Problems; `metadata.result_cautions`). Where nothing records the
-  estimation data (a fit placed in the session) and several datasets have the model's series, **Data** starts empty
-  and OK waits for a choice. `Forecast(..., data="")` names the estimation data when the step is recorded. Forecast →
-  Conditional forecast… starts on its VAR's data and says other data in the same way. A saved step reopened keeps its
-  own data.
-- **Make forecast round… records the cutoff of the data the forecast used.** Its **Data** also started on `data`, so
-  a round of a current-release forecast recorded the previous release's last observed period (2024Q3 for 2024Q4).
-  **Data used for this forecast** now starts on the dataset the forecast was made from, and **Forecast variable** on
-  an equation's forecast's target; both follow when another forecast is chosen, until changed by hand. The preview
-  names the cutoff ("Last observed gdp: 2024Q4") and follows the forecast, the data and the variable. For a model
-  solution or a forecast placed in the session, whose data are not recorded, **Data** starts empty and says so: a
-  round made so records its cutoff as not known rather than another release's. The notes box starts three lines high,
-  last, under **Notes and sign-off**, so the preview stays in view.
-- **A received workfile's held steps are no longer called failed.** The status bar said "Last step ✗ failed" for a
-  report export held when the project was opened; it now says what the export waits for ("Report export waiting for
-  comparison"), then offers **Export report…** once it can run.
-
-- **A session that has fallen behind its project file can no longer overwrite another session's save.** Two windows,
-  processes or people who opened the same `.pymx` could each save, and the later save silently replaced the earlier
-  one whole: the first author's steps, series, fits and Lab Book entries disappeared, and the Lab Book of the surviving
-  file still verified, because the lost save was simply outside its chain. A session now remembers the revision of its
-  file as it opened or last saved it (the SHA-256 of the file's bytes), and saving to that file checks, under a short
-  per-file lock (`.<name>.lock` beside it, created exclusively, the same on Windows, macOS and Linux, and taken over
-  if a crashed process left it), that the file is still that revision. If it changed, the save is refused and the file
-  is left byte for byte as it was; the session keeps its unsaved work. In code, `save_project` raises
-  `ProjectChangedOnDisk` (`pymetrix.errors`, a `PyMetrixError`): save to another path, open the file again, or pass
-  `overwrite=True` to replace it regardless. In the app, File → Save project says "This workfile changed on disk.
-  Save your changes to a copy or reopen the latest version." with **Save a copy…** and **Reopen the latest
-  version…** (which asks first about the unsaved changes). A new project, Save as to another file, a file deleted
-  since it was opened, sessions without a known revision, and autosave and feedback copies (`as_copy=True`) save as
-  before; an autosave copy now records the project's revision, so recovered work is refused in the same way if the
-  project was saved after the crash. Saving checks before the Lab Book records the save, so a refused save leaves no
-  "saved" entry behind. Opening reads the file once more, to take its digest. Nothing is merged.
-- **A save refused at the last moment no longer leaves a Lab Book "saved" entry in memory.** If another session saved
-  the project while the archive was being written (after the first check, before the check under the lock), the save
-  was refused but the Lab Book had already recorded it, and the entry stayed in the session's book, to be written by
-  its next save. A save that is refused or fails after the `saving` event now puts the session's attachments back as
-  they were, and the Lab Book takes back its entry. The help topic *Reading and writing projects from programs* and
-  the how-to *Save, reopen and share a project* describe the revision check, `ProjectChangedOnDisk`, **Save a copy…**
-  / **Reopen the latest version…** and the lock file.
-- **The Superior predictive ability dialog has an Outturn field.** `Backtest.spa` took `outturn=` but its dialog
-  did not, so backtests scored against different releases could not be tested from the app: the test was refused,
-  naming the conflicting period, with no way to choose the common outturn. Forecast → Superior predictive ability now
-  has the Outturn dataset field (advanced) that Compare backtests, Combine forecasts and Compare many forecasts have,
-  recorded in the generated code as `outturn=`, and the result's details say which outturn the losses use.
-- **A report's appendix says "data vintages" throughout.** A real-time backtest's row read "y: 12 vintages, ... ; the
-  vintage differs by forecast origin" under the column "data vintages (release dates)", and a real-time study's data
-  type said "from the vintages published"; both now say data vintages, as the column and the Reports help topic do.
-- **A fan chart says what it leaves out.** A fan drawn over fewer dates than it covers (`span`) or a narrower range
-  of values (`ylim`, or a panel's `set(ylim=...)`) lost periods or the ends of its bands without a word. The footnote
-  now adds, when it happens, "Clipped: the fan's periods 2025Q1 to 2025Q2 are outside the dates shown; the value axis
-  cuts off the fan's bands above 4." (in the drawn figure, its alt text and its matplotlib code; the figure's data are
-  unchanged). `FanChart.plot` also says how much probability lies outside the widest band ("Bands of 10% to 90%: the
-  outer 10% of the probability is not drawn.").
-- **pymetrix-text counts "ratio" and "households" right.** The rule-based syllable counter gave "ratio" (and "patio",
-  "ratios") 2 syllables, taking its "-tio" for the one-syllable "-tion", and "households" 3, sounding the e of
-  "house". A word ending in "-tio(s)" now counts the i and o apart, and the silent e ending the first part of a
-  compound before "hold", "holder" or "work" ("households", "shareholders", "framework") is not counted; "nation",
-  "rework" and "network" are unchanged. The 200 hand-counted words now all match. Readability scores computed with
-  `syllables="rules"` on text containing such words change slightly.
-- **The weak-instrument cut-off is checked against Montiel Olea and Pflueger.** Tests now pin 23.1 to their simplified
-  critical value (the 95% quantile of a noncentral chi-squared with one degree of freedom and noncentrality 10:
-  23.1085), and the effective F with several instruments under a robust covariance to its definition; the behaviour
-  is unchanged.
+- **Weak-instrument diagnostics for every IV-type estimator.** 2SLS, LIML, IV-GMM and linear GMM fits report, in the
+  summary, the Statistics table (`fit.stats`, so `Results.stats("cragg_donald_f", "kleibergen_paap_f")`) and
+  `fit.test("first_stage").details`: the Cragg-Donald Wald F, the Kleibergen-Paap rk Wald F with a robust, HAC or
+  one-way clustered covariance, Montiel Olea and Pflueger's effective F with one endogenous regressor (now also for
+  wrapped estimators with several instruments, and for GMM), and Stock and Yogo's critical values for the design
+  (maximal size for 2SLS and LIML, relative bias for 2SLS, 1 to 30 instruments). GMM finds its endogenous regressors
+  and excluded instruments by comparing the regressors with the instruments. LP-IV's table adds each horizon's
+  effective and Kleibergen-Paap F; shift-share IV's summary gives the first stage's classic (Cragg-Donald), robust,
+  exposure-robust (AKM or BHJ) and Kleibergen-Paap F's; a proxy SVAR's gives the HAC-robust F of the target's residual
+  on the proxy (`first_stage_robust`) beside the classic one. The statistics are checked against linearmodels'
+  `cragg_donald_f` and `kleibergen_paap_f` and by hand (`estimation.weak_iv`).
+- **Weak-instrument cautions name the statistic, the threshold and the standard errors.** LP-IV results (naming the
+  weak horizons), shift-share IV (the F that goes with the chosen standard error) and proxy SVARs (Montiel Olea, Stock
+  and Watson's weak-proxy warning) now carry a "Weak instruments: ..." caution, as IV fits do, in their summary,
+  window, Problems and reports.
+- **News figure by figure for bridge equations and MIDAS, and revisions by series.** `FittedBridge.news(low, high,
+  previous_low, previous_high)` and `FittedMIDAS.news(...)` split the change in a nowcast between two data sets into
+  each new figure's impact, with the parameters held fixed: the revisions first (each series' together), then each
+  figure in the order it was published (by `calendar=`, a `ReleaseCalendar`, when given, else each series'
+  publication lag) is added to the earlier data, its impact the change in the nowcast it makes, its expected value the
+  indicator's autoregressive forecast; the parts add up to the change exactly. The result is the same `News` a factor
+  model gives, with each figure's release and release day, and records the order in `order` and its provenance. A
+  factor model's `News` now shows each revised figure's impact (statsmodels' detailed revision impacts:
+  `revision_details`, `revisions_by_series`, a Revisions tab), which add up to `revisions`.
+- **Order-free news for bridge equations and MIDAS.** `news(..., shapley=True)` adds, beside the figure-by-figure
+  impacts in publication order, each release's and each series' revisions' Shapley value: its impact averaged over
+  every order the releases and revisions could have come in, each series' figures kept in period order (a month never
+  added before the month ahead of it). It is exact while the sets of releases those orders reach are at most
+  `nowcast_news.SHAPLEY_EXACT` (256; a nowcast each), otherwise averaged over `draws` orders drawn uniformly with a
+  `seed`, with a standard error; `shapley="figure"` takes each figure on its own. `News.shapley` holds the values with
+  the ordered impacts of the same figures, `News.shapley_table()` and the window's **Order-free** tab show them, and
+  the summary and provenance say how they were found. Checked against a brute-force average over all 10,080 orders.
+  With a linear bridge equation the series do not interact, so the two splits agree except where a series' revisions
+  and new figures do (its fill autoregression is re-estimated on them).
+- **ALFRED's vintages cached, several series in one call.** `read_vintages` keeps ALFRED's answer on disk
+  (`~/.pymetrix/cache/alfred`, or under `$PYMETRIX_HOME`; only the observations and the request without its key,
+  never the key): a copy of every vintage is used for a day (`CACHE_DAYS`), one of vintages all in the past for good.
+  `refresh=True` asks ALFRED again, `cache=False` neither reads nor writes a copy, and
+  `connectors.configure_cache(enabled=False)` turns it off for the session. A table read from a copy says when the
+  copy was fetched (`cached`, `retrieved`), and so does the provenance of a revision analysis or real-time backtest
+  made from it. `read_vintages(["GDPC1", "PAYEMS"])` reads several series in turn, with a pause between requests
+  (`PAUSE`), and gives `{"gdpc1": ..., "payems": ...}`. Vintages from ALFRED… has Read ALFRED afresh under Advanced.
+- **Housekeeping for the ALFRED vintage cache.** `vintage_cache_info()` lists the copies kept (series, real-time
+  window, when fetched, whether final, observations, size), `clear_vintage_cache(older_than=30, series="GDPC1")`
+  forgets all, one series' or old copies, and `configure_vintage_cache(max_mb=200)` keeps the cache under a size
+  limit for the session, removing the copies fetched longest ago (never the one just written).
+- **Release calendars from FRED and from rules.** `ReleaseCalendar.from_fred(series)` reads FRED's release calendar:
+  each series' release (`fred/series/release`) and its days (`fred/release/dates`, scheduled days to come included).
+  FRED gives the days, not the period each publishes, so each day is taken to publish the latest period ended before
+  it, less the series' own delay (read from its latest figure), and a period keeps its first day (later days are
+  revised estimates). It needs a FRED API key, read as `read_vintages` reads it and never kept.
+  `ReleaseCalendar.from_rules({"pmi": "first business day", "emp": "first Friday"}, start, end)` gives days by weekday,
+  business-day and day-of-month rules ("about the 13th"), skipping weekends and US federal holidays (or `holidays=`), for releases FRED does
+  not list. Estimate → Mixed frequency → Release calendar from FRED… and Release calendar from rules… make them.
+- **UK and euro-area holidays in release rules.** `ReleaseCalendar.from_rules(..., holidays="UK")` skips bank holidays
+  in England and Wales (substitute days, the moved May holidays of 1995, 2002, 2012, 2020 and 2022 and the one-off
+  royal occasions included); `holidays="TARGET"` skips the euro area's TARGET2 closing days. Both checked year by year
+  against the published lists.
+- **Estimation samples for backtests.** A backtest's window has an Estimation samples tab, which a report can include:
+  for each origin, the first and last period of its refit and the rows it used, a different count from the forecasts
+  scored. Its notes give the row condition every refit kept (inherited from the dataset's active sample, or none
+  because the fit's own span overrode it) and the window (expanding from the fit's start, or rolling over the last N
+  periods). `Backtest.estimation_samples()` gives the table from `Backtest.samples`, and the provenance appendix's
+  sample for a backtest now names the row condition (", rows where eligible == 1").
 
 ### Changed
 
@@ -103,7 +123,6 @@
   on, as the session recorded it, and says "Estimated on: release" under the model; other data chosen are said under
   **Data** ("Backtest uses data; model estimated on release"), not refused. Where the estimation data are not
   recorded, **Data** stays as it was (the one dataset with the model's series, when there is only one).
-
 - **A classic-covariance IV fit is judged by Stock and Yogo, not by 10.** Its weak-instrument caution compares the
   Cragg-Donald F (with one endogenous regressor, the first-stage F) with Stock and Yogo's critical value for 10%
   maximal size: 16.38 with one regressor and one instrument, higher with more instruments (19.93 with two), LIML's own
@@ -113,7 +132,6 @@
   regressor's F, so a fit whose individual F's all pass can be cautioned for weak joint identification, and the
   reverse. A proxy SVAR's summary no longer calls a proxy weak by its classic F below 10: the caution reads the
   HAC-robust F against 23.1.
-
 - **Compare rounds… picks the rounds from the store.** The dialog asks for the **Round store** first, then lists its
   rounds under **Earlier round** and **Later round**, each with when it was made and its last observed period
   ("Committee sign-off · made 2026-02-20 09:00 · data to 2024Q4"), instead of two text fields for names recalled
@@ -203,92 +221,70 @@
   records (the first or latest release, or a common outturn given), or say that none is recorded, and say that its
   count, n, is that backtest's own: the forecasts it scored, not a sample shared with other backtests. The notes go with the table into Excel and other reports without the provenance appendix.
 
-### Added
+### Fixed
 
-- **Order-free news for bridge equations and MIDAS.** `news(..., shapley=True)` adds, beside the figure-by-figure
-  impacts in publication order, each release's and each series' revisions' Shapley value: its impact averaged over
-  every order the releases and revisions could have come in, each series' figures kept in period order (a month never
-  added before the month ahead of it). It is exact while the sets of releases those orders reach are at most
-  `nowcast_news.SHAPLEY_EXACT` (256; a nowcast each), otherwise averaged over `draws` orders drawn uniformly with a
-  `seed`, with a standard error; `shapley="figure"` takes each figure on its own. `News.shapley` holds the values with
-  the ordered impacts of the same figures, `News.shapley_table()` and the window's **Order-free** tab show them, and
-  the summary and provenance say how they were found. Checked against a brute-force average over all 10,080 orders.
-  With a linear bridge equation the series do not interact, so the two splits agree except where a series' revisions
-  and new figures do (its fill autoregression is re-estimated on them).
-- **Housekeeping for the ALFRED vintage cache.** `vintage_cache_info()` lists the copies kept (series, real-time
-  window, when fetched, whether final, observations, size), `clear_vintage_cache(older_than=30, series="GDPC1")`
-  forgets all, one series' or old copies, and `configure_vintage_cache(max_mb=200)` keeps the cache under a size
-  limit for the session, removing the copies fetched longest ago (never the one just written).
-- **UK and euro-area holidays in release rules.** `ReleaseCalendar.from_rules(..., holidays="UK")` skips bank holidays
-  in England and Wales (substitute days, the moved May holidays of 1995, 2002, 2012, 2020 and 2022 and the one-off
-  royal occasions included); `holidays="TARGET"` skips the euro area's TARGET2 closing days. Both checked year by year
-  against the published lists.
-- **Lab Book: Verify workfile and Verify submission… in the app.** The Lab book panel has two new buttons: **Verify
-  workfile** runs `verify` on the project as last saved (saying so when the session has unsaved changes), and
-  **Verify submission…** asks for a deposit's folder and runs `verify_submission` on it; each shows the report the
-  command line prints, with Copy.
-- **Lab Book: `declare-environment` and `declare-branches` at the command line.** `pymetrix-labbook
-  declare-environment study.pymx --lock prep/requirements.txt --python 3.12.14 --package numpy==2.5.5 --note ...`
-  (`--stage`, default `preparation`) and `pymetrix-labbook declare-branches study.pymx study-r2.pymx study-k7.pymx`
-  record the declarations of `declare_environment` and `declare_branches` and save the project in place, as
-  `handover` does (with `--author`, `--note` and `--trust`); a save over a project saved meanwhile is refused, with
-  exit code 1.
-- **Verify submission checks every recorded cell, not only coefficients, standard errors and N.** A publication
-  table's t statistics, p-values and confidence intervals (by term, as the fit's coefficient table gives them) and the
-  fit's statistics (R², adjusted R², the regression's standard error, the residual sum of squares, the
-  log-likelihood, AIC, BIC, Hannan-Quinn, the residual degrees of freedom and Durbin-Watson) are read from its
-  columns (`t_stat`, `p_value`, `ci_low`, `ci_high`, `r2`, `adj_r2`, `aic`...; `--column` maps others) and checked
-  against the replay; a pymetrix export is inventoried with every one its results have. Without a replay, the lab
-  book's record gives the t statistic too; the others are listed as not checked.
-- **Weak-instrument diagnostics for every IV-type estimator.** 2SLS, LIML, IV-GMM and linear GMM fits report, in the
-  summary, the Statistics table (`fit.stats`, so `Results.stats("cragg_donald_f", "kleibergen_paap_f")`) and
-  `fit.test("first_stage").details`: the Cragg-Donald Wald F, the Kleibergen-Paap rk Wald F with a robust, HAC or
-  one-way clustered covariance, Montiel Olea and Pflueger's effective F with one endogenous regressor (now also for
-  wrapped estimators with several instruments, and for GMM), and Stock and Yogo's critical values for the design
-  (maximal size for 2SLS and LIML, relative bias for 2SLS, 1 to 30 instruments). GMM finds its endogenous regressors
-  and excluded instruments by comparing the regressors with the instruments. LP-IV's table adds each horizon's
-  effective and Kleibergen-Paap F; shift-share IV's summary gives the first stage's classic (Cragg-Donald), robust,
-  exposure-robust (AKM or BHJ) and Kleibergen-Paap F's; a proxy SVAR's gives the HAC-robust F of the target's residual
-  on the proxy (`first_stage_robust`) beside the classic one. The statistics are checked against linearmodels'
-  `cragg_donald_f` and `kleibergen_paap_f` and by hand (`estimation.weak_iv`).
-- **Weak-instrument cautions name the statistic, the threshold and the standard errors.** LP-IV results (naming the
-  weak horizons), shift-share IV (the F that goes with the chosen standard error) and proxy SVARs (Montiel Olea, Stock
-  and Watson's weak-proxy warning) now carry a "Weak instruments: ..." caution, as IV fits do, in their summary,
-  window, Problems and reports.
-- **ALFRED's vintages cached, several series in one call.** `read_vintages` keeps ALFRED's answer on disk
-  (`~/.pymetrix/cache/alfred`, or under `$PYMETRIX_HOME`; only the observations and the request without its key,
-  never the key): a copy of every vintage is used for a day (`CACHE_DAYS`), one of vintages all in the past for good.
-  `refresh=True` asks ALFRED again, `cache=False` neither reads nor writes a copy, and
-  `connectors.configure_cache(enabled=False)` turns it off for the session. A table read from a copy says when the
-  copy was fetched (`cached`, `retrieved`), and so does the provenance of a revision analysis or real-time backtest
-  made from it. `read_vintages(["GDPC1", "PAYEMS"])` reads several series in turn, with a pause between requests
-  (`PAUSE`), and gives `{"gdpc1": ..., "payems": ...}`. Vintages from ALFRED… has Read ALFRED afresh under Advanced.
-- **Release calendars from FRED and from rules.** `ReleaseCalendar.from_fred(series)` reads FRED's release calendar:
-  each series' release (`fred/series/release`) and its days (`fred/release/dates`, scheduled days to come included).
-  FRED gives the days, not the period each publishes, so each day is taken to publish the latest period ended before
-  it, less the series' own delay (read from its latest figure), and a period keeps its first day (later days are
-  revised estimates). It needs a FRED API key, read as `read_vintages` reads it and never kept.
-  `ReleaseCalendar.from_rules({"pmi": "first business day", "emp": "first Friday"}, start, end)` gives days by weekday,
-  business-day and day-of-month rules ("about the 13th"), skipping weekends and US federal holidays (or `holidays=`), for releases FRED does
-  not list. Estimate → Mixed frequency → Release calendar from FRED… and Release calendar from rules… make them.
-- **News figure by figure for bridge equations and MIDAS, and revisions by series.** `FittedBridge.news(low, high,
-  previous_low, previous_high)` and `FittedMIDAS.news(...)` split the change in a nowcast between two data sets into
-  each new figure's impact, with the parameters held fixed: the revisions first (each series' together), then each
-  figure in the order it was published (by `calendar=`, a `ReleaseCalendar`, when given, else each series'
-  publication lag) is added to the earlier data, its impact the change in the nowcast it makes, its expected value the
-  indicator's autoregressive forecast; the parts add up to the change exactly. The result is the same `News` a factor
-  model gives, with each figure's release and release day, and records the order in `order` and its provenance. A
-  factor model's `News` now shows each revised figure's impact (statsmodels' detailed revision impacts:
-  `revision_details`, `revisions_by_series`, a Revisions tab), which add up to `revisions`.
-- **Estimation samples for backtests.** A backtest's window has an Estimation samples tab, which a report can include:
-  for each origin, the first and last period of its refit and the rows it used, a different count from the forecasts
-  scored. Its notes give the row condition every refit kept (inherited from the dataset's active sample, or none
-  because the fit's own span overrode it) and the window (expanding from the fit's start, or rolling over the last N
-  periods). `Backtest.estimation_samples()` gives the table from `Backtest.samples`, and the provenance appendix's
-  sample for a backtest now names the row condition (", rows where eligible == 1").
+- **Next → Forecast… forecasts from the data the model was estimated on.** From a fit, the Forecast dialog filled in
+  the model but left **Data** on the dataset called `data`, so with two releases of the same series a fit on the
+  newer one was forecast silently from the older. **Data** now follows the model chosen: the dataset the step that made it read, as the session recorded
+  it, said under **Estimated model** as "Estimated on: release". Another dataset can still be chosen; that is said
+  under **Data** before the step runs and in the forecast itself ("Forecast uses data; model estimated on release":
+  the window's banner, its first table's notes, Problems; `metadata.result_cautions`). Where nothing records the
+  estimation data (a fit placed in the session) and several datasets have the model's series, **Data** starts empty
+  and OK waits for a choice. `Forecast(..., data="")` names the estimation data when the step is recorded. Forecast →
+  Conditional forecast… starts on its VAR's data and says other data in the same way. A saved step reopened keeps its
+  own data.
+- **Make forecast round… records the cutoff of the data the forecast used.** Its **Data** also started on `data`, so
+  a round of a current-release forecast recorded the previous release's last observed period (2024Q3 for 2024Q4).
+  **Data used for this forecast** now starts on the dataset the forecast was made from, and **Forecast variable** on
+  an equation's forecast's target; both follow when another forecast is chosen, until changed by hand. The preview
+  names the cutoff ("Last observed gdp: 2024Q4") and follows the forecast, the data and the variable. For a model
+  solution or a forecast placed in the session, whose data are not recorded, **Data** starts empty and says so: a
+  round made so records its cutoff as not known rather than another release's. The notes box starts three lines high,
+  last, under **Notes and sign-off**, so the preview stays in view.
+- **A received workfile's held steps are no longer called failed.** The status bar said "Last step ✗ failed" for a
+  report export held when the project was opened; it now says what the export waits for ("Report export waiting for
+  comparison"), then offers **Export report…** once it can run.
+- **A session that has fallen behind its project file can no longer overwrite another session's save.** Two windows,
+  processes or people who opened the same `.pymx` could each save, and the later save silently replaced the earlier
+  one whole: the first author's steps, series, fits and Lab Book entries disappeared, and the Lab Book of the surviving
+  file still verified, because the lost save was simply outside its chain. A session now remembers the revision of its
+  file as it opened or last saved it (the SHA-256 of the file's bytes), and saving to that file checks, under a short
+  per-file lock (`.<name>.lock` beside it, created exclusively, the same on Windows, macOS and Linux, and taken over
+  if a crashed process left it), that the file is still that revision. If it changed, the save is refused and the file
+  is left byte for byte as it was; the session keeps its unsaved work. In code, `save_project` raises
+  `ProjectChangedOnDisk` (`pymetrix.errors`, a `PyMetrixError`): save to another path, open the file again, or pass
+  `overwrite=True` to replace it regardless. In the app, File → Save project says "This workfile changed on disk.
+  Save your changes to a copy or reopen the latest version." with **Save a copy…** and **Reopen the latest
+  version…** (which asks first about the unsaved changes). A new project, Save as to another file, a file deleted
+  since it was opened, sessions without a known revision, and autosave and feedback copies (`as_copy=True`) save as
+  before; an autosave copy now records the project's revision, so recovered work is refused in the same way if the
+  project was saved after the crash. Saving checks before the Lab Book records the save, so a refused save leaves no
+  "saved" entry behind; a save refused or failing later, under the lock (another session saved while the archive was
+  being written), puts the session's attachments back as they were, and the Lab Book takes back its entry. Opening
+  reads the file once more, to take its digest. Nothing is merged. The help topic *Reading and writing projects from
+  programs* and the how-to *Save, reopen and share a project* describe the revision check, `ProjectChangedOnDisk`,
+  **Save a copy…** / **Reopen the latest version…** and the lock file.
+- **The Superior predictive ability dialog has an Outturn field.** `Backtest.spa` took `outturn=` but its dialog
+  did not, so backtests scored against different releases could not be tested from the app: the test was refused,
+  naming the conflicting period, with no way to choose the common outturn. Forecast → Superior predictive ability now
+  has the Outturn dataset field (advanced) that Compare backtests, Combine forecasts and Compare many forecasts have,
+  recorded in the generated code as `outturn=`, and the result's details say which outturn the losses use.
+- **A report's appendix says "data vintages" throughout.** A real-time backtest's row read "y: 12 vintages, ... ; the
+  vintage differs by forecast origin" under the column "data vintages (release dates)", and a real-time study's data
+  type said "from the vintages published"; both now say data vintages, as the column and the Reports help topic do.
+- **A fan chart says what it leaves out.** A fan drawn over fewer dates than it covers (`span`) or a narrower range
+  of values (`ylim`, or a panel's `set(ylim=...)`) lost periods or the ends of its bands without a word. The footnote
+  now adds, when it happens, "Clipped: the fan's periods 2025Q1 to 2025Q2 are outside the dates shown; the value axis
+  cuts off the fan's bands above 4." (in the drawn figure, its alt text and its matplotlib code; the figure's data are
+  unchanged). `FanChart.plot` also says how much probability lies outside the widest band ("Bands of 10% to 90%: the
+  outer 10% of the probability is not drawn.").
 
 ### Plugins
 
+- **pymetrix-assistant: `open_ask_draft(topic_id, question)` and `open_connect()` on the panel.** The first shows the
+  Ask tab with the question in the box, or, where a question is already being written, offers it on a button
+  instead of replacing it; the second shows the Connect tab. Neither sends anything, chooses a provider or starts
+  the server.
 - **pymetrix-labbook writes a review bundle for a referee.** `export_review_bundle(project, path)` and
   `pymetrix-labbook review-bundle study.pymx [-o FILE] [--deposit DIR] [--no-replay] [--trust]` write one zip a
   reviewer can check offline: the workfile, its lab book (`labbook.jsonl`), the deposit's `SUBMISSION.json` and the
@@ -315,52 +311,39 @@
   are missing, an inventory it would refuse to replace or the hand declarations replacing it drops, exports that
   failed or carry no numbers, a session's unsaved changes), and write nothing. The Lab book panel has a **Preview
   submission…** button beside Verify workfile and Verify submission…, showing the same text with Copy.
-- **pymetrix-text, phase 2: topic models and conceptual complexity** (docs/design/text-plugin.md, section 14; from a
-  clone, `pip install -e packages/pymetrix-text`).
-  - `TopicModel(topics=8, seed=20261208).fit(corpus.terms(min_df=2, max_df=0.9))` fits latent Dirichlet allocation
-    to counts: scikit-learn's variational Bayes (batch, the base install) or, with `engine="gibbs"`, tomotopy's
-    collapsed Gibbs sampler (the new optional `[gibbs]` extra; without it the dialog and the error say how to install
-    it). A seed is required and one worker is used, so a fit repeats exactly; provenance records the engine and its
-    version, every setting with the defaults applied, the vocabulary's fingerprint and the iterations run.
-  - `FittedTopicModel` keeps its own numbers (the topic-term matrix, vocabulary, shares and variational parameters;
-    no library object), so a saved project reopens with the same topics, and `transform` still works there. It has
-    `top_terms`, `label({0: "inflation"})`, `shares()` (a `TopicShares` measure by document for `to_series`; from a
-    fit to sentences, by sentence or averaged within each document, by number or by words), `transform(dtm)` (other
-    documents at the fitted topics), `coherence()` (UMass, equal to gensim's), `perplexity()`, `statistics()` and
-    `match(other)` (topics paired by the Hungarian assignment on the Hellinger distance).
-    `TopicModel.compare(dtm, topics=(5, 10, 15))` reports mean coherence and held-out perplexity by number of topics.
-  - `conceptual_complexity(corpus, jargon)` adjusts the jargon share for how jargon spreads over the terms of each
-    topic and over topics (the jargon list's categories), with its components (jargon share, dispersed share, coverage
-    weight, topics covered) and a By topic view. It is published under this neutral name, from the user's own jargon
-    list, until the authors of the working paper it follows agree to its being named after them.
-  - In the app: Text → Conceptual complexity…, Topic model…, Label topics…, Topic shares… and Compare numbers of
-    topics…; views of the fit (Summary, Top terms, a heat map of shares by year, Statistics, Coherence), its shares
-    and the comparison; the help topic `text-topic-models`, and conceptual complexity in `text-complexity`.
-  - A task page, *Measure central bank communication and use it in a regression* (Help → How do I…, number 25):
-    from the example corpus to tone, topic shares and conceptual complexity, monthly series beside the economy's,
-    an equation for the 10-year yield and a local projection, with the numbers to expect.
-  - Checks: the same seed gives identical topics twice, in a second process and after a project is saved and
-    reopened; on a corpus simulated from ten known topics, scikit-learn's and tomotopy's topics are each within a
-    Hellinger distance of 0.2 of the truth and of each other, and gensim's within 0.35; coherence equals gensim's
-    `CoherenceModel(coherence="u_mass")` to 1e-10; conceptual complexity's components match a toy corpus worked by
-    hand, and the index ranks the example corpus's 2022 statements (planted jargon) first.
-  - `DocumentTermMatrix` gains `words` and `level` (each document's words, and whether the rows are documents or
-    sentences); a matrix saved before reads back as documents without word counts. tomotopy joins the plugin's
-    `[test]` extra.
-
-- **Dynare files that include others open on every system too.** pymetrix-macro: `@#include` and `@#includepath`
-  are found from the model file's path read as the system that recorded it wrote it (a Windows path, with a drive
-  or backslashes, or a POSIX one), not as the opening system would: on Linux, the folder of `D:\a\model.mod` was
-  taken to be `.`, so a project saved on Windows looked for its included files in the wrong place and both import
-  steps stayed pending. Every included file is kept under its own full path (two `valeurs.inc` in different folders
-  stay distinct), and each import step still reads the versions it read when it ran. An include's path may use either
-  separator; one that is absolute on any system, or goes up out of the model file's folder, is refused as before.
-- **pymetrix-finance uses pymetrix's trading calendar** (`pymetrix.extension`'s `holiday_dates`, `trading_calendar`,
-  `on_trading_calendar` and `next_trading_days`, extension API 1.15) instead of its own copy, which it kept while its
-  floor was pymetrix 0.1.0a25. The two were the same code, so the HAR's days, holidays and forecast dates are
-  unchanged.
-- **pymetrix-labbook opens projects only through `pymetrix.extension.open_archive`** (extension API 1.15); its own
-  copy of the checks, for pymetrix 0.1.0a25, is gone. The same files are refused with the same messages.
+- **pymetrix-labbook verifies a publication deposit: Verify submission.** A deposit's tables, figures and point
+  index sat beside the workfile with nothing to check them, so a figure left over from an earlier submission passed
+  whenever the workfile did. A submission inventory (`SUBMISSION.json`) now ties each file to the workfile's SHA-256
+  and Lab Book head, the results and lab-book entries it comes from, its own SHA-256, and the numbers behind it (a
+  table's cells; a figure's points, from its point index, with their source fits). Each item is scoped to its archive:
+  it cites the workfile digest and chain head, and each fit entry by its hash and the term used, so two forks' entry 8
+  named `headline` are told apart ("Table 1 cites another workfile."). `pymetrix-labbook submission`
+  (`export_submission`) writes it and runs the workfile's held exports into the deposit, inventoried automatically;
+  `pymetrix-labbook declare` (`declare_output`) adds a file made by another renderer, reading a CSV's numbers from
+  its columns. `pymetrix-labbook verify-submission` (`verify_submission`; the audit tools' `verify_submission`)
+  reports the workfile replay, the numerical output (recomputed from the replay, within a tolerance) and the
+  publication files apart, and names what does not match: "Workfile verified. Figure 1 does not match the revised
+  submission.", with `results/curve.png` in the details. It exits 1 on a mismatch, a missing file or no inventory,
+  and with `--strict` 2 when something was not checked; it never writes into the deposit. A pymetrix export whose
+  bytes differ is run again into a scratch folder first. `Verification.publication` lists each file's status, and
+  `strict_problems` each mismatch.
+- **pymetrix-labbook's Verify submission checks every recorded cell, not only coefficients, standard errors and N.** A publication
+  table's t statistics, p-values and confidence intervals (by term, as the fit's coefficient table gives them) and the
+  fit's statistics (R², adjusted R², the regression's standard error, the residual sum of squares, the
+  log-likelihood, AIC, BIC, Hannan-Quinn, the residual degrees of freedom and Durbin-Watson) are read from its
+  columns (`t_stat`, `p_value`, `ci_low`, `ci_high`, `r2`, `adj_r2`, `aic`...; `--column` maps others) and checked
+  against the replay; a pymetrix export is inventoried with every one its results have. Without a replay, the lab
+  book's record gives the t statistic too; the others are listed as not checked.
+- **pymetrix-labbook: Verify workfile and Verify submission… in the app.** The Lab book panel has two new buttons: **Verify
+  workfile** runs `verify` on the project as last saved (saying so when the session has unsaved changes), and
+  **Verify submission…** asks for a deposit's folder and runs `verify_submission` on it; each shows the report the
+  command line prints, with Copy.
+- **pymetrix-labbook: `declare-environment` and `declare-branches` at the command line.** `pymetrix-labbook
+  declare-environment study.pymx --lock prep/requirements.txt --python 3.12.14 --package numpy==2.5.5 --note ...`
+  (`--stage`, default `preparation`) and `pymetrix-labbook declare-branches study.pymx study-r2.pymx study-k7.pymx`
+  record the declarations of `declare_environment` and `declare_branches` and save the project in place, as
+  `handover` does (with `--author`, `--note` and `--trust`); a save over a project saved meanwhile is refused, with
+  exit code 1.
 - **pymetrix-labbook's fingerprints cover a fit's uncertainty and sample.** A fit was fingerprinted on its
   coefficients alone, so the same regression on the same sample with HAC standard errors (0.086) and with classical
   ones (0.123) had the same fingerprint, and a replay that changed only the covariance passed. A fit's fingerprints
@@ -395,22 +378,6 @@
   "person agent (python)" (the login, read as a person). It is now "Python script · local account agent · actor role
   unspecified". The README shows `acting(session, Actor("agent", name, "python"))` for scripts that say who ran
   them, and says the label is self-reported.
-- **pymetrix-labbook verifies a publication deposit: Verify submission.** A deposit's tables, figures and point
-  index sat beside the workfile with nothing to check them, so a figure left over from an earlier submission passed
-  whenever the workfile did. A submission inventory (`SUBMISSION.json`) now ties each file to the workfile's SHA-256
-  and Lab Book head, the results and lab-book entries it comes from, its own SHA-256, and the numbers behind it (a
-  table's cells; a figure's points, from its point index, with their source fits). Each item is scoped to its archive:
-  it cites the workfile digest and chain head, and each fit entry by its hash and the term used, so two forks' entry 8
-  named `headline` are told apart ("Table 1 cites another workfile."). `pymetrix-labbook submission`
-  (`export_submission`) writes it and runs the workfile's held exports into the deposit, inventoried automatically;
-  `pymetrix-labbook declare` (`declare_output`) adds a file made by another renderer, reading a CSV's numbers from
-  its columns. `pymetrix-labbook verify-submission` (`verify_submission`; the audit tools' `verify_submission`)
-  reports the workfile replay, the numerical output (recomputed from the replay, within a tolerance) and the
-  publication files apart, and names what does not match: "Workfile verified. Figure 1 does not match the revised
-  submission.", with `results/curve.png` in the details. It exits 1 on a mismatch, a missing file or no inventory,
-  and with `--strict` 2 when something was not checked; it never writes into the deposit. A pymetrix export whose
-  bytes differ is run again into a scratch folder first. `Verification.publication` lists each file's status, and
-  `strict_problems` each mismatch.
 - **pymetrix-labbook records the environment of each session.** A replay in a later environment could not be told
   from one in the original, because nothing recorded Python, the platform or NumPy's version: two authors with
   different NumPy wheels left identical save rows. Each `opened` and `saved` entry now holds a session identifier and
@@ -455,12 +422,67 @@
   tolerance; …". The command exits 0, and with `--strict` 1 when a shared fit's sample, terms, coefficients or
   standard errors differ beyond the tolerance. The audit tools add `compare_submission(other)`. Nothing is written
   into either deposit.
+- **pymetrix-labbook opens projects only through `pymetrix.extension.open_archive`** (extension API 1.15); its own
+  copy of the checks, for pymetrix 0.1.0a25, is gone. The same files are refused with the same messages.
+- **pymetrix-text, phase 2: topic models and conceptual complexity** (docs/design/text-plugin.md, section 14; from a
+  clone, `pip install -e packages/pymetrix-text`).
+  - `TopicModel(topics=8, seed=20261208).fit(corpus.terms(min_df=2, max_df=0.9))` fits latent Dirichlet allocation
+    to counts: scikit-learn's variational Bayes (batch, the base install) or, with `engine="gibbs"`, tomotopy's
+    collapsed Gibbs sampler (the new optional `[gibbs]` extra; without it the dialog and the error say how to install
+    it). A seed is required and one worker is used, so a fit repeats exactly; provenance records the engine and its
+    version, every setting with the defaults applied, the vocabulary's fingerprint and the iterations run.
+  - `FittedTopicModel` keeps its own numbers (the topic-term matrix, vocabulary, shares and variational parameters;
+    no library object), so a saved project reopens with the same topics, and `transform` still works there. It has
+    `top_terms`, `label({0: "inflation"})`, `shares()` (a `TopicShares` measure by document for `to_series`; from a
+    fit to sentences, by sentence or averaged within each document, by number or by words), `transform(dtm)` (other
+    documents at the fitted topics), `coherence()` (UMass, equal to gensim's), `perplexity()`, `statistics()` and
+    `match(other)` (topics paired by the Hungarian assignment on the Hellinger distance).
+    `TopicModel.compare(dtm, topics=(5, 10, 15))` reports mean coherence and held-out perplexity by number of topics.
+  - `conceptual_complexity(corpus, jargon)` adjusts the jargon share for how jargon spreads over the terms of each
+    topic and over topics (the jargon list's categories), with its components (jargon share, dispersed share, coverage
+    weight, topics covered) and a By topic view. It is published under this neutral name, from the user's own jargon
+    list, until the authors of the working paper it follows agree to its being named after them.
+  - In the app: Text → Conceptual complexity…, Topic model…, Label topics…, Topic shares… and Compare numbers of
+    topics…; views of the fit (Summary, Top terms, a heat map of shares by year, Statistics, Coherence), its shares
+    and the comparison; the help topic `text-topic-models`, and conceptual complexity in `text-complexity`.
+  - A task page, *Measure central bank communication and use it in a regression* (Help → How do I…, number 25):
+    from the example corpus to tone, topic shares and conceptual complexity, monthly series beside the economy's,
+    an equation for the 10-year yield and a local projection, with the numbers to expect.
+  - Checks: the same seed gives identical topics twice, in a second process and after a project is saved and
+    reopened; on a corpus simulated from ten known topics, scikit-learn's and tomotopy's topics are each within a
+    Hellinger distance of 0.2 of the truth and of each other, and gensim's within 0.35; coherence equals gensim's
+    `CoherenceModel(coherence="u_mass")` to 1e-10; conceptual complexity's components match a toy corpus worked by
+    hand, and the index ranks the example corpus's 2022 statements (planted jargon) first.
+  - `DocumentTermMatrix` gains `words` and `level` (each document's words, and whether the rows are documents or
+    sentences); a matrix saved before reads back as documents without word counts. tomotopy joins the plugin's
+    `[test]` extra.
+- **pymetrix-text counts "ratio" and "households" right.** The rule-based syllable counter gave "ratio" (and "patio",
+  "ratios") 2 syllables, taking its "-tio" for the one-syllable "-tion", and "households" 3, sounding the e of
+  "house". A word ending in "-tio(s)" now counts the i and o apart, and the silent e ending the first part of a
+  compound before "hold", "holder" or "work" ("households", "shareholders", "framework") is not counted; "nation",
+  "rework" and "network" are unchanged. The 200 hand-counted words now all match. Readability scores computed with
+  `syllables="rules"` on text containing such words change slightly.
+- **Dynare files that include others open on every system too.** pymetrix-macro: `@#include` and `@#includepath`
+  are found from the model file's path read as the system that recorded it wrote it (a Windows path, with a drive
+  or backslashes, or a POSIX one), not as the opening system would: on Linux, the folder of `D:\a\model.mod` was
+  taken to be `.`, so a project saved on Windows looked for its included files in the wrong place and both import
+  steps stayed pending. Every included file is kept under its own full path (two `valeurs.inc` in different folders
+  stay distinct), and each import step still reads the versions it read when it ran. An include's path may use either
+  separator; one that is absolute on any system, or goes up out of the model file's folder, is refused as before.
+- **pymetrix-finance uses pymetrix's trading calendar** (`pymetrix.extension`'s `holiday_dates`, `trading_calendar`,
+  `on_trading_calendar` and `next_trading_days`, extension API 1.15) instead of its own copy, which it kept while its
+  floor was pymetrix 0.1.0a25. The two were the same code, so the HAR's days, holidays and forecast dates are
+  unchanged.
 
 ### Development
 
 - **The plugin-floors job runs pymetrix-macro's and pymetrix-ha's tests**, now that their floor, pymetrix 0.1.0a26,
   is on PyPI: it copies the core tests' conftest, whose fixtures pymetrix-macro's tests use, and installs the
   first-party plugins a plugin's `[test]` extra names (pymetrix-ha's representative-agent check needs pymetrix-macro).
+- **The weak-instrument cut-off is checked against Montiel Olea and Pflueger.** Tests now pin 23.1 to their simplified
+  critical value (the 95% quantile of a noncentral chi-squared with one degree of freedom and noncentrality 10:
+  23.1085), and the effective F with several instruments under a robust covariance to its definition; the behaviour
+  is unchanged.
 
 ## 0.1.0a26: DSGE models as a plugin, the multivariate filter, classifiers and safer projects (9 December 2026)
 

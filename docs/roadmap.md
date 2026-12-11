@@ -4,10 +4,10 @@ Draft roadmap for discussion, October 2026.
 
 This roadmap is founder-led until the project has active maintainers beyond the project lead. It is intended to make early review more concrete, not to lock the project into a fixed public plan.
 
-> **Where things stand (9 December 2026): Stage 0 done; the repository is public and open source (BSD-3-Clause);
-> the development build 0.1.0a26 is on PyPI as a pre-release (`pip install --pre pymetrix`), with eight first-party
-> plugins (pymetrix-finance 0.1.0a3, pymetrix-eviews 0.1.0a2; pymetrix-seasonal, pymetrix-guide, pymetrix-labbook,
-> pymetrix-assistant, pymetrix-fiscal and pymetrix-macro 0.1.0a1). The first demos have not been scheduled yet.** The three demos, built from a wheel into
+> **Where things stand (11 December 2026): Stage 0 done; the repository is public and open source (BSD-3-Clause);
+> the development build 0.1.0a27 is on PyPI as a pre-release (`pip install --pre pymetrix`), with eight first-party
+> plugins (pymetrix-finance and pymetrix-eviews 0.1.0a3; pymetrix-guide, pymetrix-labbook, pymetrix-assistant and
+> pymetrix-macro 0.1.0a2; pymetrix-seasonal and pymetrix-fiscal 0.1.0a1). The first demos have not been scheduled yet.** The three demos, built from a wheel into
 > a clean environment, run end to end as notebooks and in the app, and the modelling side is checked against Dynare
 > 6.0 (fs2000, Smets-Wouters). The documentation is published as a site, [docs.pymetrix.org](https://docs.pymetrix.org),
 > with a [design principles](principles.md) page, How do I walkthroughs, API pages by area and a validation register.
@@ -22,6 +22,10 @@ This roadmap is founder-led until the project has active maintainers beyond the 
 > - **0.1.0a26** moved the DSGE layer into its own plugin, pymetrix-macro, and added the multivariate filter and
 >   real-time output gaps, machine-learning classifiers, safer project opening, and two plugins not yet on PyPI:
 >   pymetrix-text (text as data) and pymetrix-official-stats (price indices and quarterly national accounts).
+> - **0.1.0a27** added a welcome tour in the Start window, weak-instrument diagnostics for every IV-type estimator,
+>   news figure by figure for bridge equations and MIDAS, forecasts that start on the data their model was estimated
+>   on, a refused save over another session's newer save, and a lab book that verifies and compares publication
+>   deposits for referees; pymetrix-text gained topic models.
 >
 > The [changelog](../CHANGELOG.md) has the detail. Decisions already taken are recorded in
 > [GOVERNANCE.md](../GOVERNANCE.md#decided); this page marks them below.

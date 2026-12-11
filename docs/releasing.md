@@ -164,8 +164,8 @@ PyPI, released when it changes, by the same `release` workflow:
    PyPI. The plugin-floors job (scope `release`, `scripts/check_plugin_floors.py`) installs each plugin's wheel with
    that release from PyPI and runs its tests outside the checkout, with the other first-party plugins its `[test]`
    extra names (pymetrix-ha's names pymetrix-macro), built from the checkout. Its `PENDING` names a plugin that already needs the
-   next pymetrix, which waits for that release (none now: pymetrix-macro, for extension API 1.16 and the core's
-   `model_layer` registry, and pymetrix-text, for extension API 1.16, left it at 0.1.0a26). pymetrix-macro is released with the pymetrix it needs, the two in step while the extension
+   next pymetrix, which waits for that release (none now; pymetrix-macro and pymetrix-text, for extension API 1.16,
+   left it at 0.1.0a26). pymetrix-macro is released with the pymetrix it needs, the two in step while the extension
    API changes.
 2. Commit, wait for CI, and tag the commit `<plugin>-v<version>` (`pymetrix-seasonal-v0.1.0`, say), as in step 5.
 3. Actions → release → Run workflow, on that tag, with the plugin chosen as the package. It checks that the tag and
@@ -209,7 +209,7 @@ the package's name, owner GeoffHeenan, repository pymetrix, workflow `release.ym
 (`datasets/dsa_example.parquet` and `.csv`), and add it to `[all]` once it is published; the same for
 pymetrix-official-stats, whose example data are `datasets/cpi_quotes_example.parquet` and the two `.csv` files, and for
 pymetrix-text, whose example data are `datasets/fictional_mpc.jsonl`, `hawkish_dovish.csv`, `jargon.csv` and
-`fictional_mpc_macro.parquet` (its first release needs pymetrix 0.1.0a26 on PyPI). Before tagging pymetrix-ha,
+`fictional_mpc_macro.parquet` (its first release needs pymetrix 0.1.0a27 on PyPI, its floor). Before tagging pymetrix-ha,
 also check that:
 - the plugin-floors job passed for it (see step 1);
 - `python -m build packages/pymetrix-ha` gives an sdist and a wheel with `LICENSE` and `THIRD-PARTY-NOTICES.md`, and
