@@ -46,8 +46,10 @@ _GROUPS = {
                 "Corpus"),  # the text plugin's (pymetrix-text)
     "series": ("Series", "Variable", "Selection", "SeasonallyAdjusted", "Filtered",
                "PriceIndex", "QNAResult",  # the official-statistics plugin's (pymetrix-official-stats)
-               "ToneResult", "ComplexityResult", "SimilarityResult"),  # the text plugin's (pymetrix-text)
-    "equation": ("Equation", "FittedEquation", "FittedBayesEquation", "FittedBayesARMA", "RollingFit", "Results", "OrderSelection"),
+               "ToneResult", "ComplexityResult", "SimilarityResult", "ConceptualComplexityResult",
+               "TopicShares"),  # the text plugin's (pymetrix-text)
+    "equation": ("Equation", "FittedEquation", "FittedBayesEquation", "FittedBayesARMA", "RollingFit", "Results", "OrderSelection",
+                 "TopicModel", "FittedTopicModel"),  # the text plugin's (pymetrix-text)
     "system": ("System", "FittedSystem", "VAR", "FittedVAR", "FittedBVAR", "FittedBVARSV", "FittedVECM", "FittedVARMA",
                "FittedPanelVAR", "FittedQuantileVAR", "FittedTVPVAR", "FittedThresholdVAR", "FittedMSVAR", "FittedFAVAR",
                "FittedDSGEVAR", "FittedDynamicFactor", "FittedMixedFrequencyBVAR", "FittedComponentBridge", "FittedFactorModel", "FittedLocalProjection",
@@ -68,7 +70,7 @@ _GROUPS = {
     "table": ("Table", "DataFrame", "ndarray", "Matrix", "PivotTable", "ReleaseCalendar", "KMeansClusters", "KMeansChoice", "LearnerTuning",
               "CycleDating", "ShapleyR2", "SelectionStability", "RoundingDiagnostics",
               "Classification", "WeightSet", "QualityAdjustment", "QNARound",  # the official-statistics plugin's (pymetrix-official-stats)
-              "DocumentTermMatrix", "Dictionary"),  # the text plugin's (pymetrix-text)
+              "DocumentTermMatrix", "Dictionary", "TopicComparison"),  # the text plugin's (pymetrix-text)
 }
 CLASS_KINDS: dict[str, str] = {name: kind for kind, names in _GROUPS.items() for name in names}
 """Class name -> kind, for the classes named outright; a class takes the kind of the first of its classes (its own,

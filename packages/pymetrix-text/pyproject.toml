@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "pymetrix-text"
 dynamic = ["version"]
-description = "Text as data for pymetrix: corpora with dates and metadata, document-term matrices, tf-idf and similarity, dictionary tone, readability and jargon, and the measures as time series, with provenance"
+description = "Text as data for pymetrix: corpora with dates and metadata, document-term matrices, tf-idf and similarity, dictionary tone, readability and jargon, topic models and conceptual complexity, and the measures as time series, with provenance"
 readme = "README.md"
 license = "BSD-3-Clause"
 license-files = ["LICENSE"]  # in the sdist and the wheel (*.dist-info/licenses/)
@@ -26,9 +26,12 @@ Changelog = "https://github.com/GeoffHeenan/pymetrix/blob/main/CHANGELOG.md"
 # hyphenation-based syllable counts, as textstat counts with pyphen (taken under MPL-1.1, one of its three licences);
 # the default counter is the plugin's own
 readability = ["pyphen>=0.14"]
+# LDA by collapsed Gibbs sampling (TopicModel(engine="gibbs")): tomotopy (MIT), NumPy only, wheels for Linux, macOS and
+# Windows; the variational engine (scikit-learn) needs nothing more
+gibbs = ["tomotopy>=0.14"]
 # the references the tests compare with, never imported by the package: textstat (MIT) for readability and gensim
-# (LGPL-2.1, docs/design/text-plugin.md, decision 2) for tf-idf
-test = ["pytest>=9.0.3", "pyphen>=0.14", "textstat>=0.7.13", "gensim>=4.4"]
+# (LGPL-2.1, docs/design/text-plugin.md, decision 2) for tf-idf, LDA and coherence; tomotopy for the Gibbs engine
+test = ["pytest>=9.0.3", "pyphen>=0.14", "textstat>=0.7.13", "gensim>=4.4", "tomotopy>=0.14"]
 
 # importing the package registers everything: its help topics, recorded calls, dialogs (the Text menu), views,
 # workspace and example data; one entry point per group it extends

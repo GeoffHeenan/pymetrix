@@ -1946,6 +1946,11 @@ _KINDS = {
     "ToneResult": "Tone",
     "ComplexityResult": "Readability",
     "SimilarityResult": "Text similarity",
+    "ConceptualComplexityResult": "Conceptual complexity",
+    "TopicModel": "Topic model settings",
+    "FittedTopicModel": "Topic model",
+    "TopicShares": "Topic shares",
+    "TopicComparison": "Topic models compared",
     "PriceIndex": "Price index",  # pymetrix-official-stats's results
     "Classification": "Classification",
     "WeightSet": "Weight set",

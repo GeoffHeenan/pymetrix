@@ -115,6 +115,8 @@ class DocumentTermMatrix:
     meta: tuple[Mapping[str, Any], ...] = ()
     corpus: str = ""
     provenance: Any = field(default=None, repr=False)
+    words: tuple[int, ...] = ()  # each document's words as written (a topic model's shares weighted by them)
+    level: str = "document"  # "sentence" for a sentence-level corpus's terms
 
     stage: ClassVar[str] = "results"
 
@@ -219,7 +221,8 @@ def document_terms(corpus: Corpus, terms: Terms) -> DocumentTermMatrix:
                         "cleaning": corpus.cleaning.describe() if corpus.cleaning else "none",
                         "backend": _sklearn()}, inputs=[corpus], wraps="sklearn.feature_extraction.text.CountVectorizer")
     return DocumentTermMatrix(counts, vocabulary, tuple(corpus.ids), tuple(d.date for d in corpus.documents), terms,
-                              meta=tuple(dict(d.meta) for d in corpus.documents), corpus=corpus.name, provenance=prov)
+                              meta=tuple(dict(d.meta) for d in corpus.documents), corpus=corpus.name, provenance=prov,
+                              words=tuple(corpus.word_count(d) for d in corpus.documents), level=corpus.level)
 
 
 def _sklearn() -> str:

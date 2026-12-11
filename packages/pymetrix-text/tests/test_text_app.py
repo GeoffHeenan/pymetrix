@@ -14,12 +14,16 @@ from pymetrix.commands.project import load_project, save_project
 from pymetrix.plugins import registry
 from pymetrix.testing import check_form, check_help, check_result
 from pymetrix.views import view_sections
-from pymetrix_text import PLUGIN, ComplexityResult, Corpus, CorpusChanged, DocumentTermMatrix, ToneResult
+from pymetrix_text import (PLUGIN, ComplexityResult, ConceptualComplexityResult, Corpus, CorpusChanged, DocumentTermMatrix,
+                           FittedTopicModel, TopicShares, ToneResult)
 from pymetrix_text.app import (DIALOGS, CleanCorpus, LoadCorpus, LoadExampleCorpus, PseudonymiseCorpus, SelectDocuments,
-                               SplitSentences, TextComplexity, TextDocumentTerms, TextSimilarity, TextTone, TextToSeries)
+                               SplitSentences, TextCompareTopics, TextComplexity, TextConceptualComplexity,
+                               TextDocumentTerms, TextLabelTopics, TextSimilarity, TextTone, TextTopicModel, TextTopicShares,
+                               TextToSeries)
 
 ALL = [LoadCorpus, LoadExampleCorpus, CleanCorpus, SelectDocuments, SplitSentences, PseudonymiseCorpus, TextDocumentTerms,
-       TextTone, TextComplexity, TextSimilarity, TextToSeries]
+       TextTone, TextComplexity, TextConceptualComplexity, TextSimilarity, TextTopicModel, TextLabelTopics, TextTopicShares,
+       TextCompareTopics, TextToSeries]
 
 
 @pytest.fixture(scope="module")
@@ -34,9 +38,15 @@ def session():
     s.run(TextSimilarity())
     s.run(SplitSentences(corpus="statements"))
     s.run(PseudonymiseCorpus(fields="speaker, outlet", name="anonymous"))
+    s.run(TextConceptualComplexity(corpus="statements"))
+    s.run(TextTopicModel(corpus="clean", n_topics=4, iterations=50))
+    s.run(TextLabelTopics(labels="0=first; 3=fourth"))
+    s.run(TextTopicShares())
+    s.run(TextCompareTopics(corpus="clean", numbers="2, 3", iterations=20))
     s.run(LoadExample(dataset="fictional_mpc_macro", name="macro"))
     s.run(TextToSeries(measures="tone_index", onto="macro", name="data"))
     s.run(TextToSeries(measures="readability", columns="flesch_kincaid", prefix="fk_", carry=True, onto="data", name="data"))
+    s.run(TextToSeries(measures="topic_shares", columns="topic_0", carry=True, onto="data", name="data", prefix="lda_"))
     s.run_code("eq = Equation('d(yield_10y) ~ net + d(bank_rate)').fit(data)\n"
                "lp = LocalProjection(response='yield_10y', shock='fk_flesch_kincaid', horizons=4, controls=('bank_rate',)).fit(data)")
     return s
@@ -52,7 +62,7 @@ def test_the_plugin_registers_through_the_extension_api():
     assert registry("workspaces").get("text").obj.title == "Text"
     from pymetrix import help as hp
 
-    assert {"text-as-data", "text-tone-and-dictionaries", "text-complexity"} <= set(hp._TOPICS)
+    assert {"text-as-data", "text-tone-and-dictionaries", "text-complexity", "text-topic-models"} <= set(hp._TOPICS)
 
 
 @pytest.mark.parametrize("cls", ALL)
@@ -68,7 +78,7 @@ def test_the_dialogs_forms_and_help(cls):
                             "replayed from its recorded calls in a script and a saved project", tol="1e-12 (replays)")
 def test_into_the_core_and_replayed(session, tmp_path):
     data, eq, lp = session.objects["data"], session.objects["eq"], session.objects["lp"]
-    assert {"net", "hawkish", "dovish", "n_docs", "fk_flesch_kincaid", "fk_n_docs", "yield_10y"} <= set(data.names)
+    assert {"net", "hawkish", "dovish", "n_docs", "fk_flesch_kincaid", "fk_n_docs", "yield_10y", "lda_topic_0"} <= set(data.names)
     assert str(data.frame.index[0]) == "2015-01" and data.frame["n_docs"].sum() == 60
     assert data.variables["net"].source.startswith("pymetrix-text")
     estimate = dict(zip(eq.params.names, eq.params.values))
@@ -86,6 +96,12 @@ def test_into_the_core_and_replayed(session, tmp_path):
     np.testing.assert_allclose(opened.objects["eq"].params.values, eq.params.values, rtol=0, atol=1e-12)
     np.testing.assert_allclose(opened.objects["dtm"].matrix.toarray(), session.objects["dtm"].matrix.toarray(), rtol=0, atol=0)
     assert opened.objects["tone_index"].frame.equals(session.objects["tone_index"].frame)
+    np.testing.assert_array_equal(opened.objects["topics"].topic_term, session.objects["topics"].topic_term)
+    assert opened.objects["topics"].labels == {0: "first", 3: "fourth"}
+    assert opened.objects["conceptual"].frame.equals(session.objects["conceptual"].frame)
+    np.testing.assert_array_equal(ns["topic_shares"].frame.iloc[:, 1:].to_numpy(dtype=float),
+                                  session.objects["topic_shares"].frame.iloc[:, 1:].to_numpy(dtype=float))
+    assert "topics = TopicModel(topics=4, iterations=50, seed=20261208).fit(clean.terms(min_df=2.0, max_df=0.9))" in script
 
 
 def test_the_views(session):
@@ -95,6 +111,10 @@ def test_the_views(session):
         "tone_index": ["Summary", "Graph", "Table", "Matches", "Provenance"],
         "readability": ["Summary", "Graph", "Table", "Provenance"],
         "qa_similarity": ["Summary", "Graph", "Table", "Provenance"],
+        "conceptual": ["Summary", "Graph", "Table", "By topic", "Provenance"],
+        "topics": ["Summary", "Top terms", "Graph", "Statistics", "Coherence", "Provenance"],
+        "topic_shares": ["Summary", "Graph", "Table", "Provenance"],
+        "topic_comparison": ["Summary", "Graph", "Provenance"],
     }
     for key, tabs in expected.items():
         assert [t for t, _ in view_sections(session.objects[key])] == tabs, key
@@ -104,6 +124,8 @@ def test_the_views(session):
     assert [t for t, _ in view_sections(Dictionary.example())] == ["Summary", "Entries", "Provenance"]
     assert isinstance(session.objects["tone_index"], ToneResult) and isinstance(session.objects["dtm"], DocumentTermMatrix)
     assert isinstance(session.objects["readability"], ComplexityResult) and session.objects["sentences"].level == "sentence"
+    assert isinstance(session.objects["conceptual"], ConceptualComplexityResult)
+    assert isinstance(session.objects["topics"], FittedTopicModel) and isinstance(session.objects["topic_shares"], TopicShares)
     anonymous, corpus = session.objects["anonymous"], session.objects["corpus"]
     names = {d.meta["speaker"] for d in corpus} | {d.meta["outlet"] for d in corpus if d.meta["outlet"]}
     assert {d.meta["speaker"] for d in anonymous} <= {f"Speaker {i}" for i in range(1, len(names) + 1)}
@@ -114,7 +136,7 @@ def test_the_views(session):
 def test_a_result_saved_and_read_back(session, tmp_path):
     from pymetrix import load_result, save_result
 
-    for key in ("tone_index", "readability", "corpus"):
+    for key in ("tone_index", "readability", "corpus", "topics", "topic_shares", "conceptual"):
         saved = load_result(save_result(session.objects[key], tmp_path / key))
         assert [t for t, _ in view_sections(saved)][:-1] == [t for t, _ in view_sections(session.objects[key])]
 
@@ -185,3 +207,8 @@ def test_the_dialogs_validate():
                                                                                       "(speaker, outlet)"]
     assert TextSimilarity(left_conditions="role answer").validate(s)
     assert CleanCorpus(corpus="", strip_boilerplate="(").validate(s)
+    assert TextLabelTopics(labels="inflation").validate(s)[-1].startswith("write each name as number=name")
+    assert TextLabelTopics(labels=" ").validate(s)[-1] == "give at least one name: number=name"
+    assert TextCompareTopics(numbers="5, ten").validate(s)[-1].startswith("numbers of topics are whole numbers")
+    assert TextTopicModel(n_topics=1).validate(s)[-1].startswith("topics is a whole number")
+    assert TextConceptualComplexity(jargon="A file").validate(s) == ["no object named 'corpus'", "choose the jargon list's file"]
