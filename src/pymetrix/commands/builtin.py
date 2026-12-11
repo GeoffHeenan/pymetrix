@@ -3066,9 +3066,10 @@ def _data_of_fit(session: Session, values: Mapping[str, Any], allow_empty: bool 
     return {"data": ""} if len(candidates) > 1 and allow_empty else {}
 
 
-def _fit_data_notes(session: Session, values: Mapping[str, Any], allow_empty: bool) -> dict[str, tuple[str, str]]:
+def _fit_data_notes(session: Session, values: Mapping[str, Any], allow_empty: bool, what: str = "Forecast") -> dict[str, tuple[str, str]]:
     """The lines under a forecast dialog's model and data: where the model was estimated, other data chosen than
-    that, or (not recorded, several datasets with its series) the choice to make, which holds OK."""
+    that ("``what`` uses data; model estimated on release"), or (not recorded, several datasets with its series) the
+    choice to make, which holds OK."""
     from .sources import data_mismatch, datasets_with, made_from
 
     fit, data = values.get("fit") or "", values.get("data") or ""
@@ -3079,7 +3080,7 @@ def _fit_data_notes(session: Session, values: Mapping[str, Any], allow_empty: bo
     if source:
         notes["fit"] = (f"Estimated on: {source}", "note")
         if data and data != source:
-            notes["data"] = (data_mismatch(data, source), "warning")
+            notes["data"] = (data_mismatch(data, source, what), "warning")
     elif allow_empty and not data:
         candidates = datasets_with(session, forecast_series(session.objects[fit]))
         which = f" ({', '.join(candidates)} have its series)" if len(candidates) > 1 else ""

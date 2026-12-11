@@ -17,9 +17,9 @@ if TYPE_CHECKING:
 DATA_MISMATCH = "Forecast uses {data}; model estimated on {source}"
 
 
-def data_mismatch(data: str, source: str) -> str:
-    """"Forecast uses data; model estimated on release"."""
-    return DATA_MISMATCH.format(data=data, source=source)
+def data_mismatch(data: str, source: str, what: str = "Forecast") -> str:
+    """"Forecast uses data; model estimated on release" (``what``: "Backtest" for a backtest's)."""
+    return DATA_MISMATCH.format(data=data, source=source).replace("Forecast", what, 1)
 
 
 def _is_data(obj: Any) -> bool:

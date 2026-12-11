@@ -556,13 +556,33 @@ class RunBacktest(Command):
     fit: Annotated[str, Widget("object", source="FittedEquation,FittedVAR,FittedExponentialSmoothing,FittedSARIMA,FittedTheta,FittedSTLForecast,FittedBMA,FittedThresholdAR,FittedLearner", help="the estimate to re-estimate at each origin")]
     start: Annotated[str, Widget("period", help="first period at which the model is re-estimated and forecasts made; leave enough data before it")]
     end: Annotated[str, Widget("period", help="last forecast origin; forecasts whose targets lie beyond the data have no error")]
-    data: Annotated[str, Widget("object", source="Dataset")] = "data"
+    data: Annotated[str, Widget("object", source="Dataset",
+                                help="the data the model is re-estimated on and its forecasts scored against: the data it was "
+                                     "estimated on, unless you choose other data (said beside the field)")] = "data"
     horizon: Annotated[int, Widget("number", min=1, max=40, help="longest horizon forecast at each origin; every horizon from 1 up to it is kept")] = 8
     window: Annotated[int, Widget("number", min=0, max=1000, advanced=True,
                                   help="estimate on the last N periods to each origin (a rolling window); 0 = all of them (expanding)")] = 0
     name: str = "backtest_result"
     vintages: Annotated[str, Widget("text", advanced=True, help="real time: origin=dataset for every origin, e.g. 2015Q1=v2015q1, 2015Q2=v2015q2 "
                                                  "(the data as they were then); empty = the latest data throughout")] = ""
+
+    note_fields: ClassVar[tuple[str, ...]] = ("fit", "data")  # the dialog's lines under these fields (form_notes)
+
+    @staticmethod
+    def follows(session: Session, values: Mapping[str, Any]) -> dict[str, Any]:
+        """Data follows the model chosen, as Forecast's: the dataset it was estimated on, as the session recorded it;
+        when that is not recorded, the one dataset with the series it reads (several: the field is left as it is)."""
+        from .builtin import _data_of_fit
+
+        return _data_of_fit(session, values, allow_empty=False)
+
+    @staticmethod
+    def form_notes(session: Session, values: Mapping[str, Any]) -> dict[str, tuple[str, str]]:
+        """"Estimated on: release" under the model; other data chosen than that, said under Data ("Backtest uses data;
+        model estimated on release")."""
+        from .builtin import _fit_data_notes
+
+        return _fit_data_notes(session, values, allow_empty=False, what="Backtest")
 
     def validate(self, session: Session) -> list[str]:
         missing = [n for n in (self.fit, self.data) if n not in session.objects]
