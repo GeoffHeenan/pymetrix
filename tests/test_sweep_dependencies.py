@@ -492,3 +492,120 @@ def test_a_project_saved_before_load_snapshots_opens_as_it_did(data, tmp_path):
     pd.testing.assert_frame_equal(reopened["data"].frame, s["data"].frame)
     fresh = Equation("y ~ x").fit(s["data"])  # the one copy of the data it kept, as before
     np.testing.assert_allclose(reopened["fit"].params.values, fresh.params.values)
+
+
+def _flows(tmp_path, mode="manual"):
+    """A panel loaded from a file, aggregated into ``em``, which a later step changes in place, and the panel spread
+    wide with a heatmap on it: the steps of the capital inflows demo."""
+    from pymetrix.commands.data_tools import AggregateEntities
+    from pymetrix.commands.panel import ToWide
+    from pymetrix.commands.surveillance import MakeSurveillanceHeatmap
+
+    source = tmp_path / "flows.parquet"
+    Dataset.example("grunfeld").write(str(source))
+    s = Session()
+    s.set_mode(mode)
+    s.run(LoadData(str(source), name="flows"))
+    s.run(AggregateEntities("flows", by="year", how="sum", name="em"))
+    s.run(GenerateSeries("double", "invest * 2", data="em"))  # changes em in place
+    s.run(ToWide("flows", "invest", name="wide"))
+    s.run(MakeSurveillanceHeatmap(", ".join(s["wide"].names[:3]), data="wide", name="hm"))
+    return s, source
+
+
+def _revise(source, bump=1000.0):
+    revised = Dataset.example("grunfeld")
+    revised.frame.iloc[0, revised.names.index("invest")] += bump
+    revised.write(str(source))
+    return revised
+
+
+@pytest.mark.parametrize("mode", ["manual", "automatic"])
+def test_a_dataset_made_from_refreshed_data_and_changed_in_place_is_recomputed_whole(tmp_path, mode):
+    s, source = _flows(tmp_path, mode)
+    revised = _revise(source)
+    s.refresh("flows")
+    if mode == "manual":
+        stale = s.stale()
+        assert {"em", "wide", "hm"} <= set(stale)
+        assert "flows" in stale["em"]  # the input of the step that made it, behind the step that changed it in place
+        done = s.recompute()
+        made = [type(r.command).__name__ for r in done]
+        assert made.index("AggregateEntities") + 1 == made.index("GenerateSeries")  # the in-place step right after
+    assert not s.stale()
+    expected = revised.frame.groupby(level="year")["invest"].sum()
+    np.testing.assert_allclose(s["em"].frame["invest"].to_numpy(), expected.to_numpy())
+    np.testing.assert_allclose(s["em"].frame["double"].to_numpy(), 2 * expected.to_numpy())  # the series generated, again
+
+
+def test_recalculating_a_named_result_changed_in_place_runs_its_steps_in_order(tmp_path):
+    s, source = _flows(tmp_path)
+    _revise(source)
+    s.refresh("flows")
+    done = s.recompute(["em"])
+    assert [type(r.command).__name__ for r in done] == ["AggregateEntities", "GenerateSeries"]
+    assert "em" not in s.stale() and "double" in s["em"].names
+    assert set(s.stale()) == {"wide", "hm"}  # not asked for
+
+
+def test_an_unchanged_source_leaves_a_dataset_changed_in_place_current(tmp_path):
+    s, _ = _flows(tmp_path)
+    s.refresh("flows")  # the file as it was
+    assert not s.stale()
+    assert s.recompute() == []
+
+
+def test_a_setting_that_equals_an_objects_name_is_not_a_read(tmp_path):
+    """A heatmap ordered by group, beside a dataset named ``group``: the choice is a setting, not the dataset."""
+    from pymetrix.commands.surveillance import MakeSurveillanceHeatmap
+
+    s, _ = _flows(tmp_path)
+    s.objects["group"] = Dataset.example("grunfeld")
+    series = s["wide"].names[:3]
+    s.run(MakeSurveillanceHeatmap(", ".join(series), data="wide", groups=f"a: {series[0]} {series[1]}; b: {series[2]}",
+                                  order="group", name="ordered"))
+    assert set(s.history[-1].reads) == {"wide"}
+    s.objects["group"] = Dataset.example("grunfeld").derive(extra="invest * 2")
+    assert "ordered" not in s.stale()
+
+
+def test_object_fields_are_the_reads_a_dialog_names():
+    from pymetrix.commands.data_tools import AggregateEntities
+    from pymetrix.commands.figures import UseHouseStyle
+    from pymetrix.commands.session import _object_fields
+    from pymetrix.commands.surveillance import MakeSurveillanceHeatmap
+
+    assert _object_fields(AggregateEntities) == ("data",)
+    assert {"data", "clusters", "more_data"} <= set(_object_fields(MakeSurveillanceHeatmap))
+    assert not {"order", "groups", "normalise", "series"} & set(_object_fields(MakeSurveillanceHeatmap))
+    s = Session()
+    s.objects["chart"] = object()
+    assert UseHouseStyle("chart").reads(s, {"chart": 1}) == {"chart"}  # a figure named in a text field
+    assert UseHouseStyle(stop=True).reads(s, {"chart": 1}) == set()
+
+
+def test_a_fits_residuals_added_to_its_data_do_not_make_the_data_out_of_date_when_the_data_change(data):
+    """Residuals of a fit added to the data it was estimated on, then the data edited in place by a dialog: the fit is
+    out of date, but the data are not (that the fit is follows from the data's own change), nor what else uses them."""
+    from pymetrix.commands import AddToDataset, Filter
+
+    s = Session()
+    s.objects["data"] = data
+    s.run(FitEquation("y ~ x", name="fit"))
+    s.run(AddToDataset("fit", "resid", series_name="u"))
+    s.run(Filter("x", name="cycles", keep_updated=False))
+    _edit(s, ("y", ("2014Q1",), 42.0))
+    assert set(s.stale()) == {"fit"}
+
+
+def test_typed_code_that_changed_a_dataset_in_place_is_not_run_again(tmp_path):
+    from pymetrix.commands import RunCode
+
+    s, source = _flows(tmp_path)
+    s.run(RunCode("em = em.with_series(invest=em['invest'] * 1.01)"))
+    _revise(source)
+    s.refresh("flows")
+    assert "em" not in s.stale()  # what typed code made is taken as it is
+    done = s.recompute()
+    assert "RunCode" not in {type(r.command).__name__ for r in done}
+    assert {"AggregateEntities", "GenerateSeries"}.isdisjoint(type(r.command).__name__ for r in done)

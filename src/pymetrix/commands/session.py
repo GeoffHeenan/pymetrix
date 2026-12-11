@@ -27,18 +27,55 @@ _MISSING = object()
 
 
 def _named_objects(cmd: Command, session: Session) -> set[str]:
-    """The workspace objects a dialog command names in its fields (e.g. data="data", fit="fit"); its ``name``
-    field is where the result goes, not an input."""
-    from dataclasses import fields as dc_fields
-
+    """The workspace objects a dialog command names in its fields (e.g. data="data", fit="fit"): those of its
+    object fields (see ``_object_fields``); its ``name`` field is where the result goes, not an input. Text that only
+    happens to equal an object's name (a heatmap's ``order="group"`` with a dataset ``group``) is not a read."""
     names: set[str] = set()
-    for f in dc_fields(cmd):  # type: ignore[arg-type]
-        if f.name == "name":
-            continue
-        value = getattr(cmd, f.name)
+    for f in _object_fields(type(cmd)):
+        value = getattr(cmd, f, None)
         if isinstance(value, str):
             names |= {part.strip() for part in value.split(",") if part.strip() in session.objects}
     return names
+
+
+_OBJECT_FIELDS: dict[type, tuple[str, ...]] = {}
+
+
+def _object_fields(cls: type) -> tuple[str, ...]:
+    """The fields of a command class that name workspace objects: those whose form widget picks an object
+    (``Widget("object", source=...)``), and plain ``str`` fields with no widget at all (a command that does not say
+    what its fields are, read as before). Choices, series, periods, text and the like are settings, not objects."""
+    if cls in _OBJECT_FIELDS:
+        return _OBJECT_FIELDS[cls]
+    from dataclasses import fields as dc_fields
+    from dataclasses import is_dataclass
+    from typing import Annotated, get_args, get_origin, get_type_hints
+
+    from ..forms import Widget
+
+    found: list[str] = []
+    if is_dataclass(cls):
+        try:
+            hints = get_type_hints(cls, include_extras=True)
+        except Exception:  # noqa: BLE001 - annotations that cannot be resolved: every field, as before
+            hints = {}
+        for f in dc_fields(cls):
+            if f.name == "name":
+                continue
+            hint = hints.get(f.name, str)
+            if get_origin(hint) is Annotated:
+                widget = next((e for e in get_args(hint)[1:] if isinstance(e, Widget)), None)
+                if widget is None:
+                    hint = get_args(hint)[0]
+                elif widget.kind == "object":
+                    found.append(f.name)
+                    continue
+                else:
+                    continue
+            if hint is str:
+                found.append(f.name)
+    _OBJECT_FIELDS[cls] = tuple(found)
+    return _OBJECT_FIELDS[cls]
 
 
 def _without_secrets(cmd: Command, code: str, error: str | None, recorder: Any) -> tuple[Command, str, str | None]:
@@ -1798,37 +1835,91 @@ class Session:
         version = self._snapshot().get(name)
         return next((r for r in reversed(self.history) if r.ok and r.writes.get(name) == version), None)
 
+    def producers(self, name: str) -> list[CommandRecord]:
+        """The steps that made the current version of ``name``, in history order: the step that made it, then each
+        later step that changed it in place (Generate series in a dataset made by Aggregate entities). The last is
+        ``producer(name)``; one step alone when it did not change ``name`` in place (empty for objects placed
+        directly). The steps before typed code that changed it in place are not among them: typed code is not run
+        again, so the result is taken from it as it is, as File > Refresh data… refuses to run it again."""
+        version = self._snapshot().get(name)
+        chain: list[CommandRecord] = []
+        for i in range(len(self.history) - 1, -1, -1):
+            record = self.history[i]
+            if version is None:
+                break
+            if not record.ok or record.writes.get(name) != version:
+                continue
+            chain.append(record)
+            if name not in record.reads or record.typed:
+                break  # made it, from other inputs; or typed code changed it, which is not run again (as when refreshing)
+            version = record.reads[name]  # changed it in place: the step that made the version it changed
+        return chain[::-1]
+
     def stale(self, frozen: bool = False) -> dict[str, str]:
         """Objects computed from inputs that have changed since: name -> reason. Frozen results count as up to
         date (so nothing is recomputed because of them); ``frozen=True`` lists instead the frozen results whose
-        inputs have changed."""
-        versions = self._snapshot()
-        memo: dict[str, str | None] = {}
+        inputs have changed. A result changed in place by later steps (a series generated in a dataset made by
+        Aggregate entities) is out of date when the inputs of any of those steps have changed."""
+        return {n: why for n, (why, _) in self._out_of_date(frozen).items()}
 
-        def reason(name: str, seen: frozenset[str]) -> str | None:
+    def _out_of_date(self, frozen: bool = False) -> dict[str, tuple[str, int]]:
+        """``stale``'s results, each with the place in ``producers(name)`` of the first step whose inputs changed."""
+        versions = self._snapshot()
+        memo: dict[str, tuple[str, int] | None] = {}
+
+        def reason(name: str, seen: frozenset[str]) -> tuple[str, int] | None:
             if name in self.frozen and seen:
                 return None  # a frozen input is taken as it is (before the memo, which holds its own warning)
             if name in memo:
                 return memo[name]
-            record = self.producer(name)
-            why = None
-            if record is not None:
-                for used, version in record.reads.items():
-                    if used in record.writes:
-                        continue  # updated by the same step, e.g. adding a series to data
-                    if versions.get(used) != version:
-                        why = self._change(used, version, versions.get(used), name, record.series.get(used),
-                                           used in record.schema)
-                        if why:
-                            break
-                    if used not in seen and reason(used, seen | {name}):
-                        why = f"it depends on {used}, which is out of date"
-                        break
-            memo[name] = why
-            return why
+            found = None
+            chain = self.producers(name)
+            for at, record in enumerate(chain):
+                why = self._step_reason(record, name, versions, seen, reason, self._made_from(name) if len(chain) > 1 else ())
+                if why:
+                    found = (why, at)
+                    break
+            memo[name] = found
+            return found
 
-        found = {n: r for n in self.objects if (r := reason(n, frozenset()))}
-        return {n: r for n, r in found.items() if (n in self.frozen) == frozen}
+        out = {n: r for n in self.objects if (r := reason(n, frozenset()))}
+        return {n: r for n, r in out.items() if (n in self.frozen) == frozen}
+
+    def _step_reason(self, record: CommandRecord, name: str, versions: dict[str, int], seen: frozenset[str],
+                     reason: Any, cycle: Any = ()) -> str | None:
+        """Why the step that made (or changed) ``name`` is out of date: an input of its own has changed, or is out
+        of date itself (None: neither). An input in ``cycle`` was made from ``name`` (a fit's residuals added to the
+        dataset it was estimated on): that it is out of date follows from ``name``'s own change, so only a new version
+        of it counts."""
+        for used, version in record.reads.items():
+            if used in record.writes:
+                continue  # updated by the same step, e.g. adding a series to data
+            if versions.get(used) != version:
+                why = self._change(used, version, versions.get(used), name, record.series.get(used),
+                                   used in record.schema)
+                if why:
+                    return why
+            if used not in seen and used not in cycle and reason(used, seen | {name}):
+                return f"it depends on {used}, which is out of date"
+        return None
+
+    def _made_from(self, name: str) -> set[str]:
+        """The objects made, back through their inputs, from ``name``: those whose steps read it or read one of
+        them."""
+        made: set[str] = set()
+        queue = [n for n in self.objects if n != name]
+        uses: dict[str, set[str]] = {}
+        for n in queue:
+            record = self.producer(n)
+            uses[n] = set(record.reads) - set(record.writes) if record is not None else set()
+        changed = True
+        while changed:
+            changed = False
+            for n, used in uses.items():
+                if n not in made and (name in used or used & made):
+                    made.add(n)
+                    changed = True
+        return made
 
     def _change(self, used: str, then: int, now: int | None, name: str, only: frozenset[str] | None = None,
                 whole: bool = False) -> str | None:
@@ -1873,22 +1964,35 @@ class Session:
     def _recompute_steps(self, wanted: set[str] | None, done: list[CommandRecord]) -> list[CommandRecord]:
         rerun: set[str] = set()  # results recomputed already: each once (one still out of date is not retried)
         for _ in range(len(self.history) + 1):
-            stale = self.stale()
-            chosen = stale if wanted is None else self._prerequisites(wanted, stale)
-            targets = [n for n in stale if n in chosen and n not in rerun]
-            producers = [r for n in targets if (r := self.producer(n)) is not None]
-            if not producers:
+            stale = self._out_of_date()
+            chosen = stale if wanted is None else self._prerequisites(wanted, set(stale))
+            plans: dict[str, list[CommandRecord]] = {}
+            for n in stale:
+                if n not in chosen or n in rerun:
+                    continue
+                # the first step out of date, and the later steps that changed the result in place, in order: those
+                # are run again together, as File > Refresh data runs a load and its generated series
+                steps = self.producers(n)[stale[n][1]:]
+                if steps:
+                    plans[n] = steps
+            if not plans:
                 break
-            first = min(producers, key=self.history.index)
-            rerun |= set(first.writes) | set(first.outputs)
-            with _generator_of(first):  # the generator the result was first made with
-                self.run(first.command)
-            done.append(self.history[-1])
+            # a result whose steps read another result still to be recomputed waits for it (a series generated in
+            # place from a fit made after the dataset); history order otherwise, upstream first
+            ready = [steps for n, steps in plans.items()
+                     if not any(u in plans and u != n and u not in r.writes for r in steps for u in r.reads)]
+            first = min(ready or list(plans.values()), key=lambda steps: self.history.index(steps[0]))
+            for record in first:
+                rerun |= set(record.writes) | set(record.outputs)
+            for record in first:
+                with _generator_of(record):  # the generator the result was first made with
+                    self.run(record.command)
+                done.append(self.history[-1])
         return done
 
-    def _prerequisites(self, names: set[str], stale: dict[str, str]) -> set[str]:
-        """The named results and the out-of-date results they depend on, back through their inputs (not through a
-        frozen result, which is taken as it is)."""
+    def _prerequisites(self, names: set[str], stale: Any) -> set[str]:
+        """The named results and the out-of-date results they depend on, back through their inputs (those of the
+        steps that changed a result in place too; not through a frozen result, which is taken as it is)."""
         need: set[str] = set()
         queue = list(names)
         while queue:
@@ -1896,10 +2000,8 @@ class Session:
             if name in need:
                 continue
             need.add(name)
-            record = self.producer(name)
-            if record is None:
-                continue
-            queue += [u for u in record.reads if u in stale and u not in self.frozen and u not in record.writes]
+            for record in self.producers(name):
+                queue += [u for u in record.reads if u in stale and u not in self.frozen and u not in record.writes]
         return need
 
     def script(self) -> str:

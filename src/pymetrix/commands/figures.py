@@ -1409,6 +1409,10 @@ class UseHouseStyle(Command):
             return [str(exc)]
         return []
 
+    def reads(self, session: Session, versions: dict[str, int]) -> set[str]:
+        """The figure (or result) whose style it takes: its source is typed, not picked, so it is said here."""
+        return set() if self.stop else {self.source} & set(versions)
+
     def run(self, session: Session) -> Any:
         from ..figures import set_house_style
         from ..views import figure_of

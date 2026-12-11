@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **A dataset changed in place goes out of date with the inputs of the step that made it.** With `em` made by
+  Aggregate entities from `flows` and then given a series by Generate series, refreshing `flows` recomputed what else
+  used it but left `em` with its old values, and Out of date did not list it: staleness looked only at the last step
+  that wrote `em`, which reads `em` itself. It now follows the steps that changed a result in place back to the one
+  that made it (`Session.producers`), and recalculating runs that step again with the in-place steps after it, in
+  order, as File → Refresh data… does for a loaded dataset. A step that reads another result still to be recalculated
+  waits for it. Typed code that changed the dataset is not run again: the dataset is taken from it as it is. A fit
+  whose residuals were added to the data it was estimated on does not make those data out of date when they change.
+- **A setting that equals an object's name is not a read.** A dialog's fields counted as reads whenever their text
+  matched an object's name, so a surveillance heatmap ordered by group (`order="group"`) depended on a dataset named
+  `group` and went out of date when it changed. Only object fields (picked from the workspace, or plain text fields of
+  commands that do not describe them) are reads now; Use as house style says it reads the figure it names.
+
 ## 0.1.0a27: a welcome tour, weak-instrument diagnostics, news for bridge equations and a Lab Book for referees (11 December 2026)
 
 The main additions, each detailed in its section below:
