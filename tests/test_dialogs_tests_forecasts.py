@@ -287,7 +287,12 @@ def test_the_new_forms_offscreen(iv):
     form.editors["test"].set("c_test")
     assert form.row_visible("suspect") and not form.row_visible("value")
     form.editors["test"].set("anderson_rubin_set")
-    assert form.row_visible("grid") and form.row_visible("alpha")
+    assert form.row_visible("grid") and form.row_visible("alpha") and form.row_visible("cov")
+    form.editors["test"].set("conditional_lr_set")  # Moreira's CLR: homoskedastic, so no covariance to choose
+    assert form.row_visible("alpha") and form.row_visible("endog") and not form.row_visible("cov")
+    assert not form.row_visible("grid") and not form.row_visible("value")
+    form.editors["test"].set("conditional_lr")
+    assert form.row_visible("value") and not form.row_visible("alpha")
     assert form.on_advanced_tab("instruments")
     panel = command_dialog(FitPanelMeanGroup, _panel_session())
     assert panel.row_visible("trend") and not panel.row_visible("lags")
