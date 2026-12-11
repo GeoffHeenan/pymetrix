@@ -1,5 +1,48 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Order-free news in nowcast tracking, the refresh store and Track a nowcast.** `nowcast_tracking(...,
+  shapley=True)` (or `"figure"`, with `draws` and `seed`, 0 by default) splits each day's change of a bridge
+  equation's or MIDAS model's nowcast into each release's and each revised series' Shapley value, its impact averaged
+  over every order the releases could have come in, as `news(..., shapley=True)` does between two data sets. The
+  contributions, news flow, waterfall and contributions table then use the Shapley values; `track.shapley` and
+  `shapley_table()` (the window's **Order-free** tab) list them beside the impacts in the order published; the
+  summary, provenance (`news order`) and method say which split was used. A factor model's news is all the figures at
+  once, so asking changes nothing there and the provenance says so. The refresh store takes `shapley = true` (or
+  `"figure"`, with `draws` and `seed`) in its specification, `shapley=` in `nowcast_refresh` or `--shapley` on the
+  command line: its `news` and `revisions` are then the Shapley values' totals, a new `news order` column says which
+  split made each row (`as released`, `order-free (...)`, or a factor model's `all at once`), the values go to
+  `<store>_shapley.csv`, and the report adds them. **Estimate → Mixed frequency → Update and evaluate → Track a
+  nowcast (news by indicator)…** has **Order of releases** under Advanced: as released (the default) or order-free
+  (Shapley); the script gains `shapley=True`.
+- **Nowcast bands from past errors.** `NowcastDensity.with_past_errors(errors, days=None)` makes a nowcast's band
+  from the model's own past errors instead of a normal density: the nowcast plus the k_lo-th and k_hi-th smallest of
+  n errors, k_hi = ceil((n + 1)(1 + coverage) / 2) and k_lo = n + 1 - k_hi, split conformal's ranks for each tail,
+  so it covers at least the coverage if past and future errors are exchangeable, whatever their distribution
+  (fat-tailed, skewed). `errors` is a nowcast backtest (its errors at `days` from the quarter's end, the nearest
+  horizon it has: `NowcastBacktest.errors(days)`), a list of errors (actual less nowcast) or one per period. A 90%
+  band needs 19 errors and is refused with fewer. The summary's first note, the figure's title, the repr and the
+  provenance (`bands`) say which method made the band; `crps`, `pit` and `log_score` use the errors' empirical
+  distribution (the log score through a kernel density). Code only for now; normal stays the default. Why this and
+  not a Student t, and what is left (a dialog, the refresh store's own record): docs/design/nowcast-bands.md.
+
+### Changed
+
+- **Release calendar from rules… offers UK and euro-area holidays.** **Estimate → Mixed frequency → Release calendar
+  from rules…** has **Skip holidays** (US federal, the default; England and Wales; euro area (TARGET); none) in place
+  of the Skip US federal holidays checkbox, and the script shows `holidays='UK'`, `holidays='TARGET'` or
+  `holidays=None`. Steps saved before open with the same choice (the dialog's schema is 2: the checkbox on is US
+  federal, off is none).
+- **The refresh store's report and summary say how the bands were made** (normal, from each model's standard error).
+
+### Fixed
+
+- **`news(..., shapley=True)` no longer fails when nothing changed** between the two data sets (no new figures and no
+  revisions); the order-free split is then empty and says so.
+
 ## 0.1.0a27: a welcome tour, weak-instrument diagnostics, news for bridge equations and a Lab Book for referees (11 December 2026)
 
 The main additions, each detailed in its section below:

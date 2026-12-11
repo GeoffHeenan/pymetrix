@@ -253,7 +253,8 @@ class NowcastRefresh:
         frame = self.rows.set_index("model")[["variable", "quarter", "nowcast", "se", "lower", "upper", "previous", "change", "news",
                                               "revisions", "other"]]
         notes = [f"Nowcasts on {self.day}, added to {self.store}" + (f"; report {self.report}" if self.report else ""),
-                 "change: since the store's previous nowcast of the quarter = news + revisions + other (re-estimation)"]
+                 "change: since the store's previous nowcast of the quarter = news + revisions + other (re-estimation)",
+                 "lower, upper: normal bands, the nowcast plus and minus the normal quantile times se"]
         orders = [str(o) for o in dict.fromkeys(self.rows.get("news order", pd.Series(dtype=str)).dropna()) if str(o)]
         if orders:
             notes.append("News: " + "; ".join(orders))
@@ -302,6 +303,8 @@ def _report(path: Path, result: NowcastRefresh) -> None:
         change = "" if pd.isna(r.change) else f"{r.change:+.2f}"
         parts = ["" if pd.isna(v) else f"{v:+.2f}" for v in (r.news, r.revisions, r.other)]
         lines.append(f"| {r.model} | {r.variable} | {r.quarter} | {r.nowcast:.2f} | {band} | {change} | {' | '.join(parts)} |")
+    lines += ["", "Bands: normal, the nowcast plus and minus the normal quantile times its standard error (each model's "
+              "nowcast_density)."]
     if len(result.news):
         lines += ["", "## News since the previous refresh", "", "| model | release | series | period | observed | expected | impact |",
                   "|---|---|---|---|---|---|---|"]

@@ -164,3 +164,10 @@ def test_the_rules_dialog_offers_uk_and_target_holidays(tmp_path):
                                                             "releases": "", "name": "calendar"})["holidays"] == "none"
     assert upgrade(ReleaseCalendarFromRules.command_id, 1, {"rules": rules, "start": "2024-01", "end": "2025-12", "us_holidays": True,
                                                             "releases": "", "name": "calendar"})["holidays"] == "US federal"
+
+
+def test_order_free_news_with_nothing_new(growth):
+    quarterly, monthly = growth
+    lo, hi = quarterly.as_of("2025-02-15"), monthly.as_of("2025-02-15")
+    news = Bridge("gy ~ gr + pmi").fit(lo, hi).news(lo, hi, lo, hi, shapley=True)
+    assert len(news.shapley) == 0 and news.shapley_method.startswith("none") and news.after == pytest.approx(news.before)

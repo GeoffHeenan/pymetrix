@@ -1530,6 +1530,13 @@ add_topic("nowcasting", "Nowcasting and the ragged edge", """
     window shows it under Nowcast); the bridge's adds the uncertainty of the months
     filled by autoregressions to the equation's own. Neither counts the error in the
     estimated parameters, so out of sample the nowcast errs by more than the band says.
+    These bands are normal; nowcast errors are not (a recession quarter's is many
+    standard errors). density.with_past_errors(backtest, days=-30) makes the band from
+    the model's own past errors at that horizon instead (a nowcast backtest's): the
+    nowcast plus the k-th smallest and largest errors, split conformal's ranks for each
+    tail, so it covers at least 90% if past and future errors are alike, needs 19
+    errors for a 90% band, and is as asymmetric as the record. The summary says which
+    method made the band.
 
     The dynamic factor model can have factor blocks (Factor blocks, e.g. Global: gr,
     gip, pmi, gy; Real: gr, gip, gy; Soft: pmi): a global factor on every series and
@@ -1574,6 +1581,10 @@ add_topic("nowcast-evaluation", "Nowcast backtests and tracking", """
     shapley=True) adds an order-free split beside it (the Order-free tab): each release's and each series'
     revisions' impact averaged over every order they could have come in (each series' figures kept in period order),
     exact for a few releases and otherwise averaged over orders drawn at random with a seed, with its standard error.
+    Track a nowcast does the same each day with Order of releases: order-free (Shapley) under Advanced
+    (nowcast_tracking(..., shapley=True)); the news flow, waterfall and contributions then show the Shapley values
+    and the Order-free tab lists them beside the impacts in the order published. The refresh store takes shapley =
+    true in its specification (or --shapley) and records the order in its news order column.
 
     The window's News flow is the chart central banks publish with their nowcasts: the nowcast as a step line, one
     step on each day the data changed, over bars of each day's change by group (each series alone when no group

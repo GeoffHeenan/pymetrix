@@ -446,8 +446,21 @@ class NowcastDensity:
         density = dfm.nowcast_density("gy")         # or bridge.nowcast_density(q, m), midas.nowcast_density(q, m)
         density.to_frame()                          # forecast, se, lower, upper (the ``coverage`` interval)
         density.crps(outturn), density.log_score(outturn)   # once the figure is out (a Series, or one number)
+        wide = density.with_past_errors(backtest, days=-30)  # bands from past nowcast errors instead (no normality)
 
     ``forecast`` equals the model's ``nowcast``. How ``se`` is made depends on the model and is in ``source``.
+
+    **Bands from past errors** (``with_past_errors``; ``bands`` "past errors"): nowcast errors are often fat-tailed
+    (a recession quarter's error is many standard errors), so a normal band can be too narrow where it matters. Given
+    the errors of earlier nowcasts made as far from their quarter's end (a ``nowcast_backtest``'s, or any errors,
+    actual less nowcast), the band runs from the nowcast plus the k_lo-th smallest error to the nowcast plus the
+    k_hi-th smallest, k_hi = ceil((n + 1)(1 + coverage) / 2) and k_lo = n + 1 - k_hi: the split-conformal ranks
+    (``conformal``) for each tail. If the errors and the next one are exchangeable, each tail then holds at most
+    (1 - coverage) / 2, so the band covers at least ``coverage``, whatever the errors' distribution; it needs n of
+    at least 2 / (1 - coverage) - 1 errors (19 for 90%). It is asymmetric when the errors are (and so carries their
+    mean, a bias), and no wider than the largest error seen. Errors over time are not truly exchangeable (a break, a
+    calmer or wilder period), so the guarantee is a guide. ``se`` stays the model's; the scores then use the errors'
+    empirical distribution (CRPS and PIT exactly, the log score from a kernel density).
     """
 
     variable: str
@@ -456,6 +469,9 @@ class NowcastDensity:
     coverage: float = 0.9
     source: str = ""  # how the standard error was computed
     provenance: Any = field(default=None, repr=False)  # the model's, with how the density was made
+    bands: str = "normal"  # how the band is made: "normal" (forecast +- z se) or "past errors" (with_past_errors)
+    past_errors: Mapping[str, tuple[float, ...]] = field(default_factory=dict, repr=False)  # by period: errors (actual less nowcast)
+    errors_source: str = ""  # where the past errors come from, in words
 
     level = deprecated_alias("coverage", "level", since="0.1.0a23", why="level is its old name")
 
@@ -468,14 +484,86 @@ class NowcastDensity:
     def __post_init__(self) -> None:
         if not 0 < self.coverage < 1:
             raise SpecificationError(f"coverage is a probability between 0 and 1, e.g. 0.9 for 90%; got {self.coverage}")
+        if self.bands not in BANDS:
+            raise SpecificationError(f"bands is {' or '.join(map(repr, BANDS))}, not {self.bands!r}")
+        if self.bands == PAST_ERRORS:
+            missing = [str(p) for p in self.forecast.index if str(p) not in self.past_errors]
+            if missing:
+                raise SpecificationError(f"bands from past errors need errors for every period; none for {', '.join(missing)}")
+            for period in self.forecast.index:  # enough errors for the density's own coverage
+                error_band(self.past_errors[str(period)], self.coverage)
 
     @renamed_arguments(level="coverage")
     def interval(self, coverage: float | None = None) -> pd.DataFrame:
-        """The central interval with probability ``coverage`` (default the density's own): columns lower and upper."""
+        """The central interval with probability ``coverage`` (default the density's own): columns lower and upper.
+        Normal (forecast plus and minus the normal quantile times ``se``), or from past errors (``with_past_errors``)."""
+        c = self.coverage if coverage is None else float(coverage)
+        if self.bands == PAST_ERRORS:
+            bounds = [error_band(self.past_errors[str(p)], c) for p in self.forecast.index]
+            return pd.DataFrame({"lower": self.forecast + np.array([b[0] for b in bounds]),
+                                 "upper": self.forecast + np.array([b[1] for b in bounds])}, index=self.forecast.index)
         from scipy import stats
 
-        z = float(stats.norm.ppf(0.5 + (self.coverage if coverage is None else coverage) / 2))
+        z = float(stats.norm.ppf(0.5 + c / 2))
         return pd.DataFrame({"lower": self.forecast - z * self.se, "upper": self.forecast + z * self.se})
+
+    @api("pymetrix:nowcast_density.with_past_errors")
+    def with_past_errors(self, errors: Any, days: Any = None) -> NowcastDensity:
+        """The same nowcast with bands from past nowcast errors instead of a normal density (see the class's
+        documentation): ``errors`` a ``NowcastBacktest`` (its errors at ``days`` from the quarter's end, the nearest
+        horizon it has: an int, or {period: days} for each period nowcast), errors as a sequence or Series (actual less
+        nowcast; used for every period), or {period: errors}. Says in its summary, provenance and window how the band
+        was made."""
+        from ._capture import derived_provenance
+
+        periods = [str(p) for p in self.forecast.index]
+        found: dict[str, tuple[float, ...]] = {}
+        words: list[str] = []
+        if hasattr(errors, "errors") and hasattr(errors, "nowcasts"):  # a NowcastBacktest
+            if days is None:
+                horizons = sorted({int(d) for d in errors._scored()["days"]})
+                if len(horizons) != 1:
+                    raise SpecificationError("say which horizon's errors to use: days= (days from the quarter's end, negative "
+                                             f"before it ends; this backtest has {', '.join(map(str, horizons))})")
+                days = horizons[0]
+            by_period = {p: days.get(p, days.get(pd.Period(p))) for p in periods} if isinstance(days, Mapping) else dict.fromkeys(periods, days)
+            for p, d in by_period.items():
+                if d is None:
+                    raise SpecificationError(f"days gives no horizon for {p}")
+                e = errors.errors(int(d))
+                found[p] = tuple(float(x) for x in e)
+                label = getattr(errors, "label", "") or getattr(errors, "variable", "")
+                words.append(f"{p}: {len(e)} errors of the backtest{' (' + label + ')' if label else ''} at {int(e.attrs['days']):+d} days "
+                             f"from the quarter's end ({' to '.join(e.index.astype(str)[[0, -1]])})"
+                             + (f", the nearest to {int(d):+d}" if int(e.attrs["days"]) != int(d) else ""))
+        elif isinstance(errors, Mapping) and not isinstance(errors, pd.Series):
+            keyed = {str(k): v for k, v in errors.items()}
+            for p in periods:
+                if p not in keyed:
+                    raise SpecificationError(f"no errors given for {p}")
+                found[p] = tuple(float(x) for x in np.asarray(keyed[p], float) if np.isfinite(x))
+                words.append(f"{p}: {len(found[p])} errors given")
+        else:
+            values = tuple(float(x) for x in np.asarray(errors, float).ravel() if np.isfinite(x))
+            found = dict.fromkeys(periods, values)
+            words.append(f"{len(values)} errors given, for every period")
+        source = "; ".join(words)
+        prov = derived_provenance(self.provenance, bands={"method": "past errors: split-conformal ranks of each tail",
+                                                          "errors": source}) if self.provenance is not None else None
+        return replace(self, bands=PAST_ERRORS, past_errors=found, errors_source=source, provenance=prov)
+
+    def bands_text(self) -> str:
+        """How the band was made, in words (the summary's and the window's note)."""
+        pct = f"{100 * self.coverage:g}%"
+        if self.bands != PAST_ERRORS:
+            return f"Normal density; {pct} interval: the nowcast plus and minus {_z_text(self.coverage)} standard errors"
+        ranks = []
+        for p in self.forecast.index:
+            e = self.past_errors[str(p)]
+            k = error_ranks(len(e), self.coverage)
+            ranks.append(f"{p}: the {_ordinal(k[0])} and {_ordinal(k[1])} smallest of {len(e)} errors")
+        return (f"{pct} band from past nowcast errors (no normal assumption): the nowcast plus {'; '.join(ranks)}, at least "
+                f"{pct} coverage if the errors are exchangeable. Errors: {self.errors_source}")
 
     @property
     def lower(self) -> pd.Series:
@@ -511,24 +599,39 @@ class NowcastDensity:
             raise SpecificationError(f"no outturn for any period nowcast ({', '.join(map(str, index))})")
         return y[ok], self.forecast[ok], self.se[ok]
 
-    def log_score(self, outturn: Any) -> pd.Series:
-        """The log of the predictive density at each outturn (higher is better); periods without one left out."""
-        from .stats.density import log_score_normal
+    def _by_errors(self, outturn: Any, score: Any, name: str) -> pd.Series:
+        """A score of the past errors' empirical distribution (nowcast plus each error) at each outturn."""
+        y, m, _ = self._outturn(outturn)
+        return pd.Series([score(float(y[p]), float(m[p]) + np.asarray(self.past_errors[str(p)], float)) for p in y.index],
+                         index=y.index, name=name)
 
+    def log_score(self, outturn: Any) -> pd.Series:
+        """The log of the predictive density at each outturn (higher is better); periods without one left out. With
+        bands from past errors, of a Gaussian kernel density of the nowcast plus each error."""
+        from .stats.density import log_score_normal, log_score_sample
+
+        if self.bands == PAST_ERRORS:
+            return self._by_errors(outturn, log_score_sample, "log score")
         y, m, s = self._outturn(outturn)
         return pd.Series(log_score_normal(y, m, s), index=y.index, name="log score")
 
     def crps(self, outturn: Any) -> pd.Series:
-        """The continuous ranked probability score at each outturn, in the units of the variable (lower is better)."""
-        from .stats.density import crps_normal
+        """The continuous ranked probability score at each outturn, in the units of the variable (lower is better).
+        With bands from past errors, of their empirical distribution."""
+        from .stats.density import crps_normal, crps_sample
 
+        if self.bands == PAST_ERRORS:
+            return self._by_errors(outturn, crps_sample, "CRPS")
         y, m, s = self._outturn(outturn)
         return pd.Series(crps_normal(y, m, s), index=y.index, name="CRPS")
 
     def pit(self, outturn: Any) -> pd.Series:
-        """The predictive probability of a value at or below each outturn."""
-        from .stats.density import pit_normal
+        """The predictive probability of a value at or below each outturn (with bands from past errors, the share of
+        the nowcast plus each error below it, ties half)."""
+        from .stats.density import pit_normal, pit_sample
 
+        if self.bands == PAST_ERRORS:
+            return self._by_errors(outturn, pit_sample, "PIT")
         y, m, s = self._outturn(outturn)
         return pd.Series(pit_normal(y, m, s), index=y.index, name="PIT")
 
@@ -542,7 +645,7 @@ class NowcastDensity:
         pct = f"{100 * self.coverage:g}%"
         frame = self.to_frame().rename(columns={"lower": f"lower {pct}", "upper": f"upper {pct}"})
         frame.index = frame.index.astype(str)
-        notes = [f"Normal density; {pct} interval"] + ([f"Standard error: {self.source}"] if self.source else [])
+        notes = [self.bands_text()] + ([f"Standard error: {self.source}"] if self.source else [])
         cut = cutoff_text(getattr(self.provenance, "vintage_request", None))
         if cut:
             target = ", ".join(map(str, self.forecast.index))
@@ -553,16 +656,59 @@ class NowcastDensity:
         from .figures import Fan, Figure, Panel
 
         coverages = tuple(sorted({0.3, 0.6, round(self.coverage, 4)}))
+        if self.bands == PAST_ERRORS:  # the bands the errors can give (each no wider than the density's own)
+            cov = tuple(sorted((c for c in coverages if c <= self.coverage), reverse=True))
+            bands = [self.interval(c) for c in cov]
+            fan = Fan(self.forecast, tuple(b["lower"] for b in bands), tuple(b["upper"] for b in bands), cov, label=self.variable)
+            return Figure((Panel((fan,), title=f"Nowcast of {self.variable}: bands from past errors"),))
         return Figure((Panel((Fan.normal(self.forecast, self.se, coverages, label=self.variable),), title=f"Nowcast of {self.variable}"),))
 
     def __repr__(self) -> str:
-        return f"<NowcastDensity {self.variable}: {len(self.forecast)} period(s), {100 * self.coverage:g}% interval>"
+        how = ", from past errors" if self.bands == PAST_ERRORS else ""
+        return f"<NowcastDensity {self.variable}: {len(self.forecast)} period(s), {100 * self.coverage:g}% interval{how}>"
 
     def _repr_html_(self) -> str:
         return self.summary()._repr_html_()
 
 
 NowcastDensity.__init__ = renamed_arguments(level="coverage")(NowcastDensity.__init__)  # type: ignore[method-assign]
+
+NORMAL, PAST_ERRORS = "normal", "past errors"
+BANDS = (NORMAL, PAST_ERRORS)  # how a nowcast's band is made
+
+
+def error_ranks(n: int, coverage: float) -> tuple[int, int]:
+    """The ranks (1 = smallest) of the past errors that bound a ``coverage`` band: k_hi = ceil((n + 1)(1 + coverage)
+    / 2), the split-conformal rank for the upper tail's (1 - coverage) / 2, and k_lo = n + 1 - k_hi for the lower."""
+    import math
+
+    k_hi = math.ceil((n + 1) * (1 + coverage) / 2 - 1e-12)  # the tolerance keeps an exact product (19.000000000000004) at 19
+    return n + 1 - k_hi, k_hi
+
+
+def error_band(errors: Sequence[float], coverage: float) -> tuple[float, float]:
+    """The lower and upper ends of a ``coverage`` band from past errors (actual less nowcast), to add to the nowcast:
+    the k_lo-th and k_hi-th smallest errors (``error_ranks``). Refused when there are too few errors for the tails."""
+    import math
+
+    e = np.sort(np.asarray(errors, float))
+    n = len(e)
+    lo, hi = error_ranks(n, coverage)
+    if lo < 1:
+        need = math.ceil(2 / (1 - coverage) - 1 - 1e-9)
+        raise SpecificationError(f"a {100 * coverage:g}% band from past errors needs at least {need} errors (each tail's "
+                                 f"{100 * (1 - coverage) / 2:g}% beyond the errors seen); there are {n}")
+    return float(e[lo - 1]), float(e[hi - 1])
+
+
+def _ordinal(k: int) -> str:
+    return f"{k}{'th' if 10 <= k % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(k % 10, 'th')}"
+
+
+def _z_text(coverage: float) -> str:
+    from scipy import stats
+
+    return f"{float(stats.norm.ppf(0.5 + coverage / 2)):.3g}"
 
 
 # ---------------------------------------------------------------------------------------------
