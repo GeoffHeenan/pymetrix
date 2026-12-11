@@ -21,6 +21,7 @@ pymetrix-labbook show study.pymx                # list its entries
 pymetrix-labbook sessions study.pymx            # each session: account label, declared author, environment
 pymetrix-labbook handover study.pymx --author "Ana" --note "taking over the endpoint check"
 pymetrix-labbook verify-submission deposit/     # check a publication deposit (see "Verify submission")
+pymetrix-labbook compare-submissions original/ revised.zip   # compare two deposits (see "Comparing two submissions")
 ```
 
 ```python
@@ -102,8 +103,8 @@ Desktop, VS Code and other MCP clients), for a reviewer, journal or funder:
 ```
 
 The tools: `summary`, `entries` (by kind, outcome or range), `brief`, `deviations` (against the brief and plan),
-`specifications` (each fit of an outcome), `verify_report` and `verify_submission` (the deposit beside the
-project, against its `SUBMISSION.json`). They read the project file and never write it. The
+`specifications` (each fit of an outcome), `verify_report`, `verify_submission` (the deposit beside the
+project, against its `SUBMISSION.json`) and `compare_submission` (that deposit against another). They read the project file and never write it. The
 assistant is told to cite entries, to flag patterns for a person to judge, and never to give a verdict. It is
 separate from the researcher's own assistant, so the auditor is independent of the audited. Needs
 `pip install "pymetrix-labbook[audit]"`.
@@ -347,8 +348,20 @@ Nothing is recorded unless you ask.
 
 **Scope.** A verification covers one workfile: the report says "This workfile only" and counts the fits recorded in
 it ("2 fits recorded in this workfile"). If coauthors work on copies, name them with
-`declare_branches(session, ["study-r2.pymx", "study-k7.pymx"])`, and `verify` lists which are present beside the
-project and which are missing; it does not compare them.
+`declare_branches(session, ["study-r2.pymx", "study-k7.pymx"])`, and `verify` compares each one present beside the
+project with it, and lists the rest as missing:
+
+```
+Scope: This workfile only · 1 fit recorded in this workfile · declared branches: study-k7.pymx: different sample
+(2000Q1, 2000Q2 dropped), different results (1 shared fit; 1 only there); study-r2.pymx: same sample, identical
+results (1 shared fit); missing study-gone.pymx
+```
+
+Each verdict is `compare_runs` on the fits both workfiles have, worded as its summary, with the fits in only one
+counted ("1 only here", "1 only there"). With the replay, the branch is opened too, which runs its steps in memory;
+without it (`--no-replay`), both are compared from their lab books' records ("from the lab book records"), as is a
+branch that cannot be replayed (the verdict says why). A branch is only read, never written. A file that is not a
+workfile with a lab book is "not compared (why)". The comparison is context: it never fails the verification.
 
 ## Comparing two runs
 
@@ -372,6 +385,42 @@ compare_runs(run_of(original, "author"), run_of("study.pymx", "editor")).summary
 
 `run_of(..., stages={"preparation": error})` words an exception as the stage's reason (`blocked_reason`:
 `ModuleNotFoundError` for pandas is "Pandas missing").
+
+## Comparing two submissions
+
+`compare_submissions(a, b, tolerance=1e-8)`, or `pymetrix-labbook compare-submissions A B`, compares two publication
+deposits: an original and a revised submission, or two coauthors' forks. Each is a deposit folder, its
+`SUBMISSION.json`, or a zip archive of the deposit (unpacked into a scratch folder, checked as pymetrix checks the
+archives it opens, and removed afterwards). It keeps apart:
+
+| Criterion | What it reports |
+|---|---|
+| Fits | the fits in only one workfile |
+| Citations | by publication file (its label) and result: a result cited in only one, or with other terms |
+| Shared fits | sample membership ("2000Q1, 2000Q2 dropped (N 100 → 98)"); coefficients and standard errors, each beyond the absolute tolerance listed and counted; the fingerprint scheme, when one lab book recorded coefficients only (scheme 1) |
+| Publication files | each file's bytes by SHA-256, by label (a file moved to another path is still matched by its label) |
+| Environment | what differs between the environments the workfiles were last saved in: context, never a failure |
+| Workfile replay | each deposit's own `verify_submission` status: verified, incomplete, not verified, ... |
+
+The fits are the replayed results when both workfiles replay, else (`replay=False`, `--no-replay`) the estimates the
+lab books recorded (8 significant digits). The headline puts it in one line:
+
+```
+Same fits and numbers; Figure 1 bytes differ
+Revised submission adds 1 fit; sample changed in classic; 2 coefficients changed beyond tolerance; 4 standard errors changed beyond tolerance; Table 1 bytes differ; citations differ in Table 1
+Same fits and numbers; same publication files
+```
+
+A deposit is named by its stage ("revised submission") when its inventory has one, else by its folder or archive.
+
+```bash
+pymetrix-labbook compare-submissions original/ revised/ --tolerance 1e-6 --strict
+```
+
+It exits 0; with `--strict`, 1 when a shared fit's sample, terms, coefficients or standard errors differ beyond the
+tolerance (`SubmissionComparison.numerical_differences`). Fits added or dropped, citations and file bytes are
+reported, and are in the headline, but are not numerical differences. Nothing is written into either deposit, and
+exports are not run again.
 
 ## Limits
 

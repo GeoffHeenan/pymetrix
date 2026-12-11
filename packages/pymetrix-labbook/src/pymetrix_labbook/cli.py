@@ -8,6 +8,9 @@ supplied or approved source file differs from the one imported or is unavailable
 the deposit; ``declare`` adds a file made outside pymetrix; ``verify-submission`` checks the deposit. It exits 0 when
 the workfile verifies and every publication file and its numbers match, 1 when something does not (the headline names
 it), and with ``--strict`` 2 when nothing failed but something was not checked (the replay, or some numbers).
+``compare-submissions A B`` compares two deposits (folders, inventories or zip archives) criterion by criterion; it
+exits 0, and with ``--strict`` 1 when a shared fit's sample, terms, coefficients or standard errors differ beyond the
+tolerance (``--tolerance``, absolute, default 1e-8).
 
 ``pymetrix-labbook handover`` opens a project, records an acknowledged handover (and, with ``--author``, the declared
 author), and saves it in place: the one command here that writes the project. Opening a project and not saving it
@@ -68,6 +71,17 @@ def main(argv: list[str] | None = None) -> int:
     vsub.add_argument("--trust", action="store_true", help="as for verify")
     vsub.add_argument("--no-rerun", action="store_true", help="do not run a pymetrix export again when its bytes differ")
     vsub.add_argument("--strict", action="store_true", help="exit 2 unless everything was checked: for editorial automation")
+    csub = sub.add_parser("compare-submissions", help="compare two deposits: the fits and citations in only one, the "
+                          "shared fits' samples and numbers, the publication files' bytes, the environments (context) "
+                          "and each workfile's replay")
+    csub.add_argument("a", help="the first deposit: its folder, SUBMISSION.json or a zip archive of it")
+    csub.add_argument("b", help="the second deposit (the revised one), as for A")
+    csub.add_argument("--tolerance", type=float, default=1e-8, help="absolute numerical tolerance (default 1e-8)")
+    csub.add_argument("--no-replay", action="store_true", help="compare the lab books' records, without replaying "
+                      "the workfiles")
+    csub.add_argument("--trust", action="store_true", help="as for verify, for both replays")
+    csub.add_argument("--strict", action="store_true", help="exit 1 when a shared fit's sample, terms, coefficients or "
+                      "standard errors differ beyond the tolerance")
     show = sub.add_parser("show", help="list the lab book's entries")
     show.add_argument("project")
     listing = sub.add_parser("sessions", help="list the lab book's sessions: who, declared author, environment")
@@ -86,7 +100,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         return _run(args)
     except SpecificationError as exc:  # a project file refused (damaged, hostile, not a project): say why, no traceback
-        print(f"{getattr(args, 'project', None) or getattr(args, 'target', None) or args.inventory}: {exc}", file=sys.stderr)
+        where = next((getattr(args, k) for k in ("project", "target", "inventory") if getattr(args, k, None)),
+                     f"pymetrix-labbook {args.action}")
+        print(f"{where}: {exc}", file=sys.stderr)
         return 1
     except (FileExistsError, ValueError) as exc:  # an inventory refused, or a file not in the deposit
         print(f"pymetrix-labbook {args.action}: {exc}", file=sys.stderr)
@@ -185,6 +201,17 @@ def _run(args: argparse.Namespace) -> int:
         if args.strict and not checked.complete:
             print("\nStrict: not complete: " + "; ".join(checked.strict_problems))
             return 2
+        return 0
+
+    if args.action == "compare-submissions":
+        from .submission_compare import compare_submissions
+
+        compared = compare_submissions(args.a, args.b, args.tolerance, replay=not args.no_replay,
+                                       trust=True if args.trust else None)
+        print(compared)
+        if args.strict and compared.numerical_differences:
+            print("\nStrict: numerical differences beyond the tolerance")
+            return 1
         return 0
 
     from ._archive import open_project

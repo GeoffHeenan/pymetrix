@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-__all__ = ["ARCHIVED", "Comparison", "Run", "blocked_reason", "compare_runs", "run_of"]
+__all__ = ["ARCHIVED", "Comparison", "Run", "blocked_reason", "branch_verdict", "compare_runs", "recorded_run", "run_of"]
 
 ARCHIVED = "replayed from the archived design"
 _NAMES = {"numpy": "NumPy", "pandas": "Pandas", "scipy": "SciPy", "statsmodels": "statsmodels", "pymetrix": "pymetrix"}
@@ -146,6 +146,143 @@ def run_of(source: Any, label: str = "", stages: Mapping[str, Any] | None = None
         run.stages[stage] = f"blocked: {blocked_reason(what)}" if isinstance(what, BaseException) else str(what)
     run.environment = current_environment(distributions=False)
     return run
+
+
+def _expand(rows: Any) -> list[str] | None:
+    """The periods of recorded runs of periods ([["1960Q1", "1980Q4"], …]), expanded; None when not periods."""
+    from types import SimpleNamespace
+
+    return _periods(SimpleNamespace(provenance=SimpleNamespace(rows=rows))) if isinstance(rows, list) else None
+
+
+def _recorded_parts(write: Mapping[str, Any]) -> tuple[dict[str, str], int]:
+    """A fit's fingerprint parts as the lab book recorded them, and their scheme (1: coefficients only; 2: with
+    uncertainty and sample)."""
+    from .recorder import COEFFICIENTS
+
+    checks = write.get("checks")
+    parts = {COEFFICIENTS: str(write.get("fingerprint", ""))}
+    if not isinstance(checks, Mapping):
+        return parts, 1
+    parts.update({str(k): str(v) for k, v in checks.items() if k != "scheme"})
+    return parts, int(checks.get("scheme", 2)) if isinstance(checks.get("scheme", 2), int) else 2
+
+
+def _combined(parts: Mapping[str, str]) -> str:
+    """One fingerprint from its parts, as ``recorder.fingerprint`` makes it (the coefficients' alone for scheme 1)."""
+    from .recorder import COEFFICIENTS, _hash
+
+    if len(parts) == 1:
+        return parts.get(COEFFICIENTS, "")
+    return _hash(*(f"{k}={v}" for k, v in sorted(parts.items())))
+
+
+def recorded_fits(chain: Any) -> dict[str, dict[str, Any]]:
+    """The current fits of a lab book, as ``Run.fits`` holds them, from its record alone (no step is run): terms,
+    coefficients and standard errors (to the 8 significant digits recorded, the first 30 terms), N, the periods used
+    (from the recorded runs of periods), the recorded fingerprint parts, and ``scheme`` and ``entry``."""
+    from .verify import _current_writes
+
+    out: dict[str, dict[str, Any]] = {}
+    for name, write in _current_writes(chain).items():
+        estimates = write.get("estimates")
+        if not isinstance(estimates, Mapping) or not write.get("fingerprint"):
+            continue
+        terms = [str(t) for t in estimates]
+        pairs = [v if isinstance(v, list) and len(v) == 2 else [None, None] for v in estimates.values()]
+        parts, scheme = _recorded_parts(write)
+        fit: dict[str, Any] = {"terms": terms, "coef": [float("nan") if p[0] is None else float(p[0]) for p in pairs],
+                               "parts": parts, "fingerprint": _combined(parts), "scheme": scheme,
+                               "nobs": write.get("nobs"), "periods": _expand(write.get("rows")),
+                               "entry": write.get("seq"), "source": "recorded"}
+        if all(isinstance(p[1], (int, float)) for p in pairs):
+            fit["se"] = [float(p[1]) for p in pairs]
+        out[name] = fit
+    return out
+
+
+def recorded_run(chain: Any, label: str) -> Run:
+    """A ``Run`` from a lab book's record alone (``recorded_fits``; no step is run), with the inputs' SHA-256 recorded
+    at import when the lab book holds them, and the environment of its last recorded session."""
+    from .environment import sessions
+
+    run = Run(label, fits=recorded_fits(chain))
+    envs = [s["environment"] for s in sessions(chain) if s.get("environment")]
+    run.environment = envs[-1] if envs else None
+    return run
+
+
+def merged_fits(session: Any, chain: Any) -> dict[str, dict[str, Any]]:
+    """The fits of a replayed session at full precision (``source`` "replayed"), each with the fingerprint parts,
+    scheme and entry the lab book recorded for it; fits the replay did not compute, from the record."""
+    recorded = recorded_fits(chain) if chain is not None else {}
+    out = dict(recorded)
+    pending = set(session.pending()) if hasattr(session, "pending") else set()
+    for name, obj in session.objects.items():
+        if name in pending:
+            continue
+        fit = _fit(obj)
+        if fit is None:
+            continue
+        fit["source"] = "replayed"
+        if name in recorded:
+            fit.update({k: recorded[name][k] for k in ("parts", "fingerprint", "scheme", "entry")})
+        else:
+            fit["scheme"] = 2
+        out[name] = fit
+    return out
+
+
+def align_precision(a: Run, b: Run) -> None:
+    """Where one run has a fit from the lab book's record (8 significant digits) and the other replayed it (full
+    precision), round the replayed one's coefficients and standard errors as the record does, and drop its covariance,
+    so the comparison is not of the rounding. In place."""
+    for name in set(a.fits) & set(b.fits):
+        fa, fb = a.fits[name], b.fits[name]
+        if (fa.get("source") == "recorded") == (fb.get("source") == "recorded"):
+            continue
+        replayed = fb if fa.get("source") == "recorded" else fa
+        replayed["coef"] = [float(f"{v:.8g}") for v in replayed["coef"]]
+        if "se" in replayed:
+            replayed["se"] = [float(f"{float(v):.8g}") for v in replayed["se"]]
+        replayed.pop("cov", None)
+        recorded = fa if replayed is fb else fb
+        if len(recorded["terms"]) < len(replayed["terms"]):  # the record keeps the first 30 terms
+            n = len(recorded["terms"])
+            replayed["terms"], replayed["coef"] = replayed["terms"][:n], replayed["coef"][:n]
+            if "se" in replayed:
+                replayed["se"] = replayed["se"][:n]
+
+
+def scheme_note(fa: Mapping[str, Any], fb: Mapping[str, Any]) -> str:
+    """"" when two fits' fingerprints were recorded under the same scheme; otherwise what can be compared."""
+    from .recorder import COEFFICIENTS
+
+    sa, sb = fa.get("scheme", 2), fb.get("scheme", 2)
+    if sa == sb:
+        return ""
+    same = fa.get("parts", {}).get(COEFFICIENTS) == fb.get("parts", {}).get(COEFFICIENTS)
+    return (f"fingerprint scheme {sa} → {sb} (scheme 1 recorded coefficients only): coefficient fingerprints "
+            f"{'same' if same else 'differ'}; uncertainty and sample not comparable by fingerprint")
+
+
+def branch_verdict(comparison: Comparison, how: str = "") -> str:
+    """A declared branch's comparison in a few words, for ``verify``'s Scope line: "same sample, identical results
+    (2 shared fits)"; "different sample (1960Q2 dropped), different results (1 shared fit; 1 only here)"; "no fits in
+    common". ``how``: how the fits were obtained, added in the parentheses ("from the lab book records")."""
+    shared = len(comparison.estimates)
+    here = sum(1 for v in comparison.fingerprints.values() if v == f"only in {comparison.a}")
+    there = sum(1 for v in comparison.fingerprints.values() if v == f"only in {comparison.b}")
+    extra = ([f"{here} only here"] if here else []) + ([f"{there} only there"] if there else []) + ([how] if how else [])
+    if not shared:
+        return "no fits in common" + (f" ({'; '.join(extra)})" if extra else "")
+    saved = comparison.files, comparison.archived
+    comparison.files, comparison.archived = {}, []  # the verdict is about the fits
+    try:
+        line = comparison.summary
+    finally:
+        comparison.files, comparison.archived = saved
+    return f"{line} ({shared} shared fit{'' if shared == 1 else 's'}" + "".join(f"; {x}" for x in extra) + ")"
 
 
 def _membership(a: list[str] | None, b: list[str] | None, na: Any, nb: Any) -> tuple[bool | None, str]:
