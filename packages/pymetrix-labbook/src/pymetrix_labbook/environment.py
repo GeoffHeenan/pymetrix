@@ -27,7 +27,8 @@ AI agent's client. A name the author declares (``open_project(path, author=...)`
 
 ``declare_environment`` records an environment run outside PyMetrix, such as the one that prepared the data, with
 its lock file's SHA-256; ``acknowledge_handover`` records that the person now working took over the work, saved with
-the project; ``declare_branches`` names sibling workfiles, so ``verify`` lists which are present.
+the project; ``declare_branches`` names sibling workfiles, so ``verify`` compares each one present beside it (read
+only) and lists those missing.
 """
 
 from __future__ import annotations
@@ -299,8 +300,9 @@ def declare_environment(session: Any, stage: str = "preparation", lock: str | Pa
 
 def declare_branches(session: Any, files: Iterable[str | Path], note: str = "") -> dict[str, Any]:
     """Name the workfiles that are branches of this one (sibling copies other authors worked on), so ``verify`` can say
-    which are present beside it. Relative paths are kept as given (from the project's folder); absolute ones by
-    file name only. A declaration, not a comparison. Returns the entry."""
+    which are present beside it and compare each with this one (``compare_runs`` on the fits both have; the branch is
+    only read). Relative paths are kept as given (from the project's folder); absolute ones by file name only.
+    Returns the entry."""
     from .recorder import lab_book
 
     names = [str(p) if not Path(p).is_absolute() else Path(p).name for p in files]

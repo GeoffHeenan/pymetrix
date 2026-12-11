@@ -279,13 +279,30 @@
   which read "person geoff (app)"). `acknowledge_handover(session, note=...)` and `pymetrix-labbook handover` record
   a handover naming the save it acknowledges; opening without saving still records nothing, and the report says so.
 - **pymetrix-labbook says the scope of a verification.** The report reads "Scope: This workfile only · 2 fits recorded
-  in this workfile"; `declare_branches(session, [...])` names sibling workfiles, and `verify` lists which are present
-  beside the project and which are missing (it does not compare them).
+  in this workfile"; `declare_branches(session, [...])` names sibling workfiles, and `verify` compares each one present
+  beside the project with it (`compare_runs` on the fits both have: the branch replayed in memory when the project is,
+  else both from their lab books' records; a branch is only read, never written) and lists the rest as missing:
+  "declared branches: study-k7.pymx: different sample (2000Q1, 2000Q2 dropped), different results (1 shared fit; 1
+  only there); study-r2.pymx: same sample, identical results (1 shared fit); missing study-gone.pymx". A branch that
+  cannot be read is "not compared (why)", and one that cannot be replayed is compared from its record, which the
+  verdict says.
 - **pymetrix-labbook compares two runs criterion by criterion.** `compare_runs(a, b, tolerance=1e-8)` keeps apart the
   internal fingerprints, the exact sample membership, the coefficients and uncertainty, the bytes of the files read,
   the stages that ran and the environment, and sums them up: "same sample, numerically equivalent results, different
   input bytes"; "different sample (1960Q2 dropped), …"; "Preparation blocked: Pandas missing; estimation from raw did
   not run"; "…; editor replayed from the archived design". Fits now record the runs of periods they used (`rows`).
+- **pymetrix-labbook compares two publication deposits.** `compare_submissions(a, b, tolerance=1e-8)` and
+  `pymetrix-labbook compare-submissions A B [--tolerance] [--no-replay] [--trust] [--strict]` take two deposits (a
+  folder, its `SUBMISSION.json`, or a zip archive of it, unpacked into a scratch folder) and keep apart the fits in only
+  one workfile, the citations of each publication file (by label and result) in only one or with other terms, the
+  shared fits' sample membership, coefficients and standard errors beyond the absolute tolerance (each counted), a
+  fingerprint scheme that differs, the publication files' bytes by SHA-256, the environments the workfiles were last
+  saved in (context, never a failure) and each deposit's own workfile replay status (`verify_submission`). The fits are
+  the replayed results when both replay, else the lab books' records. The headline reads "Same fits and numbers;
+  Figure 1 bytes differ" or "Revised submission adds 1 fit; sample changed in classic; 2 coefficients changed beyond
+  tolerance; …". The command exits 0, and with `--strict` 1 when a shared fit's sample, terms, coefficients or
+  standard errors differ beyond the tolerance. The audit tools add `compare_submission(other)`. Nothing is written
+  into either deposit.
 
 ### Development
 

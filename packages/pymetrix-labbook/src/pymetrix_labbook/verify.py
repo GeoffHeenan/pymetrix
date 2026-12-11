@@ -28,7 +28,10 @@ Beside these, and never counted as a failure:
   unspecified" (lab books from before environments were recorded); each session's account label, declared author,
   interface and environment (``Verification.sessions``).
 - **The scope** (``Verification.scope``): "This workfile only", with the fits recorded in this workfile, and the sibling
-  workfiles the author declared (``environment.declare_branches``), present beside it or missing.
+  workfiles the author declared (``environment.declare_branches``): each present beside it is compared with it
+  (``compare_runs`` on the fits both have; the branch replayed in memory when this workfile is, else both from their
+  lab books' records; never written), in a few words ("study-r2.pymx: same sample, identical results (2 shared
+  fits)"); the rest are listed as missing.
 
 What the replay cannot check is listed object by object rather than passed over: typed code not run because it is not
 trusted, steps whose plugin is missing, results not computed because their source is unavailable, exports (which are
@@ -138,6 +141,7 @@ class Verification:
     scope: str = SCOPE
     fits: int = 0  # the fits recorded in this workfile's lab book (kept or not)
     branches: dict[str, str] = field(default_factory=dict)  # declared sibling workfile -> "present" or "missing"
+    branch_verdicts: dict[str, str] = field(default_factory=dict)  # present branch -> its comparison, in a few words
 
     @property
     def environment_line(self) -> str:
@@ -154,13 +158,14 @@ class Verification:
 
     @property
     def scope_line(self) -> str:
-        """"This workfile only · 2 fits recorded in this workfile", with the declared branches present or missing."""
+        """"This workfile only · 2 fits recorded in this workfile", with each declared branch present beside it and how
+        it compares ("study-r2.pymx: same sample, identical results (2 shared fits)"), and those missing."""
         line = f"{self.scope} · {self.fits} fit{'' if self.fits == 1 else 's'} recorded in this workfile"
         if self.branches:
-            present = [n for n, s in self.branches.items() if s == "present"]
+            present = [f"{n}: {self.branch_verdicts.get(n, 'present, not compared')}"
+                       for n, s in self.branches.items() if s == "present"]
             missing = [n for n, s in self.branches.items() if s != "present"]
-            line += (f" · declared branches: present {', '.join(present) or 'none'}; missing {', '.join(missing) or 'none'}"
-                     " (not compared)")
+            line += f" · declared branches: {'; '.join(present) or 'none present'}; missing {', '.join(missing) or 'none'}"
         return line
 
     @property
@@ -604,6 +609,7 @@ def _verify(path: str | Path, replay: bool = True, trust: bool | None = None,
                              "was replaced")
     if not replay:
         result.notes.append("the replay was not run (replay=False): steps and results not checked")
+        _compare_branches(result, chain, path, None, trust)
         return result, None
     from pymetrix.commands import load_project
     from pymetrix.errors import DataError
@@ -629,6 +635,7 @@ def _verify(path: str | Path, replay: bool = True, trust: bool | None = None,
             result.replay = "refused"
             result.errors.append(f"the replay was refused: {exc}")
         _blocked_note(result)
+        _compare_branches(result, chain, path, None, trust)
         return result, None
     expected = last.get("data", {}).get("history_fingerprint")
     if expected and saved_history_fingerprint(session.history) != expected:
@@ -663,6 +670,7 @@ def _verify(path: str | Path, replay: bool = True, trust: bool | None = None,
         result.replay = "complete"
         _boundary(result, chain, session)
     _blocked_note(result)
+    _compare_branches(result, chain, path, session, trust)
     return result, session
 
 
@@ -680,6 +688,44 @@ def _context(result: Verification, chain: Chain, path: Path, replay: bool) -> No
     if declared:
         for name in declared[-1].get("data", {}).get("files", []):
             result.branches[str(name)] = "present" if (path.parent / str(name)).is_file() else "missing"
+
+
+def _compare_branches(result: Verification, chain: Chain, path: Path, session: Any, trust: bool | None) -> None:
+    """Compare this workfile with each declared branch present beside it (``compare_runs`` on the fits both have):
+    replayed, when this workfile was (the branch is opened, which runs its steps in memory; it is never written), else
+    from the two lab books' records. Context for the Scope line, never an error."""
+    present = [n for n, s in result.branches.items() if s == "present"]
+    if not present:
+        return
+    from .audit import read_lab_book
+    from .compare import Run, align_precision, branch_verdict, compare_runs, merged_fits, recorded_fits
+
+    for name in present:
+        file = path.parent / name
+        try:
+            other = read_lab_book(file)
+        except Exception as exc:  # noqa: BLE001 - a branch that cannot be read is reported, not raised
+            result.branch_verdicts[name] = f"not compared ({str(exc).strip().splitlines()[0] if str(exc).strip() else type(exc).__name__})"
+            continue
+        how = ""
+        if session is not None:
+            here = Run("this workfile", merged_fits(session, chain))
+            try:
+                from pymetrix.commands import load_project
+
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore")
+                    there = Run(name, merged_fits(load_project(file, trust=trust), other))
+            except Exception as exc:  # noqa: BLE001 - a branch that cannot be replayed is compared from its record
+                from .compare import blocked_reason
+
+                here, there = Run("this workfile", recorded_fits(chain)), Run(name, recorded_fits(other))
+                how = f"from the lab book records, the branch not replayed: {blocked_reason(exc)}"
+        else:
+            here, there = Run("this workfile", recorded_fits(chain)), Run(name, recorded_fits(other))
+            how = "from the lab book records"
+        align_precision(here, there)
+        result.branch_verdicts[name] = branch_verdict(compare_runs(here, there), how)
 
 
 def _blocked_note(result: Verification) -> None:
