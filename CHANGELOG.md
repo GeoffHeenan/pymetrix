@@ -7,6 +7,14 @@
 - **`pymetrix[all]` asks for the plugins released with 0.1.0a27, now that they are on PyPI:** pymetrix-macro,
   pymetrix-labbook, pymetrix-guide and pymetrix-assistant 0.1.0a2 and pymetrix-eviews 0.1.0a3, or later.
 
+### Plugins
+
+- **pymetrix-eviews checks a model's text only with `pymetrix.extension.check_eviews`** (extension API 1.16); its
+  fallback to the core's `ModelSource`, for a pymetrix older than 0.1.0a26, is gone, as its floor is 0.1.0a27. The same
+  models are read and refused with the same messages.
+- **pymetrix-labbook catches `ProjectChangedOnDisk` directly**, without the check it kept while pymetrix 0.1.0a27 was
+  not on PyPI; a save over a newer project file is refused as before.
+
 ## 0.1.0a27: a welcome tour, weak-instrument diagnostics, news for bridge equations and a Lab Book for referees (11 December 2026)
 
 The main additions, each detailed in its section below:

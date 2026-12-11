@@ -42,7 +42,7 @@ from ._version import __version__
 PLUGIN = PluginInfo(
     name="pymetrix-eviews",
     version=__version__,
-    api="1.13",  # the oldest it works with: register_reader and eviews_functions (1.13)
+    api="1.16",  # the oldest it works with: register_reader and eviews_functions (1.13), check_eviews (1.16)
     license="BSD-3-Clause",
     maintainer="Geoffrey Heenan",
     description="EViews workfiles into pymetrix through a bundle the (experimental) export program writes: pages, "
