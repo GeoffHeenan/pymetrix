@@ -9,7 +9,9 @@
   flag a surge: Forbes and Warnock (2012), the year-on-year change in 4-quarter inflows more than two standard
   deviations above its 5-year mean; Ghosh, Qureshi, Kim and Zalduendo (2014), inflows as % of GDP in the top 30% of
   both the country's and all 20's readings, and in the highest of three k-means clusters of the country's readings;
-  and Hamilton's (2018) regression filter, inflows more than one standard deviation above its trend. Behind it, a heatmap of each country's inflows (4-quarter sum, % of GDP) as a z-score against its
+  and Hamilton's (2018) regression filter, inflows more than one standard deviation above its trend. A second
+  heatmap counts sudden stops by the same rules read at the other end (Forbes and Warnock's stops, Ghosh et al.'s
+  outflows, the Hamilton cycle more than one standard deviation below trend). Behind it, a heatmap of each country's inflows (4-quarter sum, % of GDP) as a z-score against its
   own 2008Q4-2019Q4 history, by region with a composite, and one of the group's inflows by type. Built from the app's
   own dialogs (Load example, Generate series, Aggregate over entities, Filter, Panel to wide, Surveillance heatmap),
   with the k-means rule as a step in code (clustering each country separately); its script shows the live IMF SDMX

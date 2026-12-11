@@ -24,7 +24,8 @@ _DEMOS = {
     "policy_and_nonlinear": "The zero lower bound (OccBin), optimal policy under commitment and discretion, the best simple rule, "
                             "a parameter sweep, and a growth model at second order.",
     "capital_inflows": "Surveillance of gross capital inflows to 20 emerging markets (IMF balance of payments, 2000Q1-2026Q2): "
-                       "how many of four published surge rules flag each country, a heatmap of each country's inflows "
+                       "how many of four published surge rules flag each country, and how many of their mirror images flag a sudden "
+                       "stop, a heatmap of each country's inflows "
                        "against its own history, by region, and one of the group's inflows by type.",
 }
 
@@ -37,9 +38,9 @@ _HEADLINES = {  # the windows the app opens with a demo, the last on top, each o
                       "the posterior is open (the mode behind it); identification and contributions are in Objects"),
     "policy_and_nonlinear": ((("commitment", "Graph"), ("zlb_episode", "Graph")),
                              "the zero-lower-bound episode is open (optimal policy behind it); the rest is in Objects"),
-    "capital_inflows": ((("types_heatmap", "Graph"), ("inflows_heatmap", "Graph"), ("surges_heatmap", "Graph")),
-                        ("the surge heatmap is open: how many of four published rules flag a surge (the inflows heatmaps "
-                         "behind it); Latest shows where each country stands now")),
+    "capital_inflows": ((("inflows_heatmap", "Graph"), ("stops_heatmap", "Graph"), ("surges_heatmap", "Graph")),
+                        ("the surge heatmap is open: how many of four published rules flag a surge (sudden stops and the "
+                         "inflows heatmap behind it; inflows by type in Objects); Latest shows where each country stands now")),
 }
 
 _TITLES = {  # each demo's name for people (the Start window's Demos task); the id is what code uses
@@ -72,15 +73,16 @@ _IMF_LIVE = f'''# The data are a snapshot of the IMF's balance of payments (BPM6
 #   gdp = Dataset.read("sdmx://IMF/IMF.RES,WEO/{'+'.join(sorted(' '.join(_EM.values()).split()))}.NGDPD.A?startPeriod=2000&entity=COUNTRY")'''
 _Z_AGAINST = ("2008Q4", "2019Q4")  # the reference span of the z-scores: the first full 4-quarter sum to the eve of COVID
 _GHOSH_CLUSTERS = '''# Ghosh, Qureshi, Kim and Zalduendo's cluster rule: each country's inflows (standardised) in three k-means clusters
-# (surges, normal flows, outflows); a reading in the cluster with the highest centre is a surge. A step in code: the
-# k-means dialog clusters one dataset at a time and shows its clusters rather than adding them as a series
+# (surges, normal flows, outflows); a reading in the cluster with the highest centre is a surge, in the lowest a stop.
+# A step in code: the k-means dialog clusters one dataset at a time and shows its clusters rather than adding them as a series
 from pymetrix import kmeans
-top = []
+top, bottom = [], []
 for country, own in flows["inflows"].dropna().groupby(level="country"):
     km = kmeans(own.droplevel("country").to_frame(), ["inflows"], k=3)
     top.append((km.labels == km.centres["inflows"].idxmax()).astype(float).rename(country))
-top = pd.concat(top, axis=1).stack().swaplevel().rename_axis(["country", "time"])
-flows = flows.with_series(ghosh_clusters=top.reindex(flows.frame.index))'''
+    bottom.append((km.labels == km.centres["inflows"].idxmin()).astype(float).rename(country))
+top, bottom = (pd.concat(x, axis=1).stack().swaplevel().rename_axis(["country", "time"]).reindex(flows.frame.index) for x in (top, bottom))
+flows = flows.with_series(ghosh_clusters=top, ghosh_clusters_stop=bottom)'''
 _SURGES_FROM = "2007Q1"  # the surge heatmap's first column: Forbes-Warnock's rule needs 27 quarters of history (from 2000Q1)
 
 
@@ -206,6 +208,12 @@ def _capital_inflows(s: Any) -> None:
     the data (the two of Ghosh et al. most of all), and a country with a short history has few readings to be unusual
     against.
 
+    The sudden-stop heatmap counts the same rules read at the other end: Forbes and Warnock's stops (the change more
+    than two standard deviations below its mean); Ghosh et al.'s outflows (the bottom 30% of both distributions, and
+    the lowest of the three clusters); and the Hamilton cycle more than one standard deviation below trend. Gross
+    inflows measure foreigners' flows, so these are stops in foreign financing (Forbes and Warnock's "stops"), not
+    the falls in net flows of the sudden-stop literature that follows Calvo; Ghosh et al. apply theirs to net flows.
+
     The two inflow heatmaps colour each reading by its z-score against the same series' own 2008Q4-2019Q4 mean and
     standard deviation: +2 is two of that period's standard deviations above its average, a level, not a change (as
     the surge rules' are), and not a probability (flows are fat-tailed). The heatmap counts higher as worse, so red
@@ -241,9 +249,16 @@ def _capital_inflows(s: Any) -> None:
     s.run(Filter("inflows", data="flows", method="Hamilton"))
     s.run(GenerateSeries("hamilton", "inflows_cycle > sd(inflows_cycle, country)", data="flows"))
     s.run(GenerateSeries("surges", "forbes_warnock + ghosh_threshold + ghosh_clusters + hamilton", data="flows"))
-    s.run(ToWide("flows", "surges", name="surge_count"))
-    groups = "; ".join(f"{region}: {' '.join(f'surges_{c}' for c in members.split())}" for region, members in _EM.items())
-    rows = ", ".join(f"surges_{c}" for members in _EM.values() for c in members.split())
-    s.run(MakeSurveillanceHeatmap(rows, data="surge_count", normalise="level", thresholds="0.5, 1.5, 2.5, 3.5", groups=groups,
-                                  order="group", composite="none", start=_SURGES_FROM, name="surges_heatmap",
-                                  title="Surges of gross capital inflows: how many of four published rules flag one (0 to 4)"))
+    # and their mirror images: sudden stops
+    s.run(GenerateSeries("forbes_warnock_stop", "movzscore(change, 20) < -2", data="flows"))
+    s.run(GenerateSeries("ghosh_threshold_stop", "(rank(inflows, country) <= 0.3*count(inflows, country)) and "
+                                                 "(rank(inflows) <= 0.3*count(inflows))", data="flows"))
+    s.run(GenerateSeries("hamilton_stop", "inflows_cycle < -sd(inflows_cycle, country)", data="flows"))
+    s.run(GenerateSeries("stops", "forbes_warnock_stop + ghosh_threshold_stop + ghosh_clusters_stop + hamilton_stop", data="flows"))
+    s.run(ToWide("flows", "surges, stops", name="counts"))
+    for what, title in (("stops", "Sudden stops of gross capital inflows: how many of four published rules flag one (0 to 4)"),
+                        ("surges", "Surges of gross capital inflows: how many of four published rules flag one (0 to 4)")):
+        groups = "; ".join(f"{region}: {' '.join(f'{what}_{c}' for c in members.split())}" for region, members in _EM.items())
+        rows = ", ".join(f"{what}_{c}" for members in _EM.values() for c in members.split())
+        s.run(MakeSurveillanceHeatmap(rows, data="counts", normalise="level", thresholds="0.5, 1.5, 2.5, 3.5", groups=groups,
+                                      order="group", composite="none", start=_SURGES_FROM, name=f"{what}_heatmap", title=title))

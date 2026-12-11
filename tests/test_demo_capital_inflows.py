@@ -42,7 +42,7 @@ def test_the_demo_builds_offline_with_the_numbers_it_shows(offline):
     types = s["types_heatmap"].to_frame()
     surges = s["surges_heatmap"].to_frame()
     assert countries.shape == (24, 71) and types.shape == (5, 71)  # 20 countries, 3 regions and the composite; 2008Q4-2026Q2
-    assert surges.shape == (23, 78)  # 20 countries and 3 regional averages; 2007Q1-2026Q2
+    assert surges.shape == s["stops_heatmap"].to_frame().shape == (23, 78)  # 20 countries and 3 regional averages; 2007Q1-2026Q2
     q = lambda p: pd.Period(p, "Q")
     em = s["em"].frame
     assert em.loc[q("2009Q2"), "total_gdp"] == pytest.approx(2.303, abs=1e-3)  # the 20's inflows, % of their GDP
@@ -56,6 +56,11 @@ def test_the_demo_builds_offline_with_the_numbers_it_shows(offline):
     assert count.loc[q("2007Q4")].mean() == pytest.approx(2.471, abs=1e-3)  # the pre-crisis boom: 17 countries with all four rules
     assert count.loc[q("2009Q2")].mean() == pytest.approx(0.389, abs=1e-3)  # after Lehman
     assert count["BRA"].loc[q("2007Q2"):q("2008Q2")].tolist() == [4, 4, 3, 3, 0]
+    stops = s["flows"].frame["stops"].unstack("country")
+    assert stops.loc[q("2007Q4")].mean() == 0  # no stops in the boom
+    assert stops.loc[q("2009Q2")].mean() == pytest.approx(2.0, abs=1e-3)  # after Lehman
+    assert stops.loc[q("2020Q2")].mean() == pytest.approx(1.05, abs=1e-3)  # COVID
+    assert stops["BRA"].loc[q("2008Q3"):q("2009Q4")].tolist() == [0, 0, 2, 2, 2, 0]
     assert {c: str(count[c].first_valid_index()) for c in ("CHN", "IND", "MYS")} == {"CHN": "2013Q3", "IND": "2014Q3", "MYS": "2008Q3"}
 
 
@@ -82,8 +87,8 @@ def test_its_headline_windows_open_on_views_they_have():
         assert view in [t for t, _ in view_sections(s[obj])]
 
 
-def test_the_surge_count_is_the_four_published_rules():
-    """Each rule recomputed by hand for Mexico (and the full sample for Ghosh et al.'s second percentile)."""
+def test_the_surge_and_stop_counts_are_the_four_published_rules():
+    """Each rule and its mirror image recomputed by hand for Mexico (and the full sample for Ghosh et al.'s second percentile)."""
     s = demo("capital_inflows")
     f = s["flows"].frame
     raw = Dataset.example("em_capital_flows").frame  # the demo replaced other with other - sdr
@@ -97,19 +102,28 @@ def test_the_surge_count_is_the_four_published_rules():
     z = (change - change.rolling(20).mean()) / change.rolling(20).std(ddof=1)  # Forbes and Warnock: 2 SD over 5 years
     fw = (z > 2).astype(float).where(z.notna())
     assert np.allclose(mex["forbes_warnock"], fw, equal_nan=True)
+    fw_stop = (z < -2).astype(float).where(z.notna())
+    assert np.allclose(mex["forbes_warnock_stop"], fw_stop, equal_nan=True)
 
     own = x.rank() > 0.7 * x.count()  # Ghosh et al.'s threshold: top 30% of the country's and of all 20's readings
     everyone = inflows.stack().rank() > 0.7 * inflows.stack().count()
     gh = (own & everyone.xs("MEX", level=1).reindex(x.index, fill_value=False)).astype(float).where(x.notna())
     assert np.allclose(mex["ghosh_threshold"], gh, equal_nan=True)
+    low = x.rank() <= 0.3 * x.count()  # and their outflows: the bottom 30% of both
+    low_all = inflows.stack().rank() <= 0.3 * inflows.stack().count()
+    gh_stop = (low & low_all.xs("MEX", level=1).reindex(x.index, fill_value=False)).astype(float).where(x.notna())
+    assert np.allclose(mex["ghosh_threshold_stop"], gh_stop, equal_nan=True)
 
     v = x.dropna().sort_values()  # Ghosh et al.'s clusters: the best split of the sorted readings into three runs
     a = v.to_numpy()
     ss = lambda lo, hi: ((a[lo:hi] - a[lo:hi].mean()) ** 2).sum()
-    _, j = min(((i, j) for i in range(1, len(a) - 1) for j in range(i + 1, len(a))), key=lambda c: ss(0, c[0]) + ss(*c) + ss(c[1], len(a)))
+    i, j = min(((i, j) for i in range(1, len(a) - 1) for j in range(i + 1, len(a))), key=lambda c: ss(0, c[0]) + ss(*c) + ss(c[1], len(a)))
     km = pd.Series(0.0, index=v.index)
     km.iloc[j:] = 1.0  # the highest cluster
     assert np.allclose(mex["ghosh_clusters"], km.reindex(x.index), equal_nan=True)
+    km_stop = pd.Series(0.0, index=v.index)
+    km_stop.iloc[:i] = 1.0  # the lowest
+    assert np.allclose(mex["ghosh_clusters_stop"], km_stop.reindex(x.index), equal_nan=True)
 
     y = x.dropna()  # Hamilton: y[t] on a constant and y[t-8] .. y[t-11]; a surge more than one SD above the fit
     lags = pd.concat({k: y.shift(k) for k in range(8, 12)}, axis=1).dropna()
@@ -118,6 +132,9 @@ def test_the_surge_count_is_the_four_published_rules():
     cycle = (y.loc[lags.index] - X @ beta).reindex(x.index)
     ham = (cycle > cycle.std(ddof=1)).astype(float).where(cycle.notna())
     assert np.allclose(mex["hamilton"], ham, equal_nan=True)
+    ham_stop = (cycle < -cycle.std(ddof=1)).astype(float).where(cycle.notna())
+    assert np.allclose(mex["hamilton_stop"], ham_stop, equal_nan=True)
 
     assert np.allclose(mex["surges"], fw + gh + km.reindex(x.index) + ham, equal_nan=True)
-    assert set(np.unique(f["surges"].dropna())) == {0, 1, 2, 3, 4}
+    assert np.allclose(mex["stops"], fw_stop + gh_stop + km_stop.reindex(x.index) + ham_stop, equal_nan=True)
+    assert set(np.unique(f["surges"].dropna())) == set(np.unique(f["stops"].dropna())) == {0, 1, 2, 3, 4}
