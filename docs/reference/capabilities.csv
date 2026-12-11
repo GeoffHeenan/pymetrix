@@ -173,6 +173,8 @@ Single equations & tests,TestEach,dialog,Test → Test each selected series…,
 "Systems, IV & GMM",anderson_rubin,function,pymetrix,yes
 "Systems, IV & GMM",anderson_rubin_set,function,pymetrix,yes
 "Systems, IV & GMM",c_test,function,pymetrix,yes
+"Systems, IV & GMM",conditional_lr,function,pymetrix,yes
+"Systems, IV & GMM",conditional_lr_set,function,pymetrix,yes
 "Systems, IV & GMM",efficient_method_of_moments,function,pymetrix,yes
 "Systems, IV & GMM",Endogeneity,class,tests registry (pymetrix),
 "Systems, IV & GMM",FIML,class,pymetrix,yes

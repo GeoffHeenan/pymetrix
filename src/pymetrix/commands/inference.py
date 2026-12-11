@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
 
 from ..errors import SpecificationError
-from .registry import Command, Widget, command, renamed_fields
+from .registry import Command, Widget, command, migration, renamed_fields
 
 if TYPE_CHECKING:
     from .session import Session
@@ -110,6 +110,7 @@ class InstrumentTests(Command):
     """
 
     maturity: ClassVar[str] = "beta"
+    schema_version: ClassVar[int] = 2  # 2: grid empty (the exact set) and cov "as fitted" by default
     example: ClassVar[str] = """
         from pymetrix import GMM, IV, Dataset, Equation, anderson_rubin, anderson_rubin_set, c_test, conditional_lr_set, stock_wright
 
@@ -270,6 +271,16 @@ class InstrumentTests(Command):
 
     def to_code(self) -> str:  # the code needs the fit's equation and method: Session writes to_call(session).to_code()
         return f"# {self.test} on {self.fit}: see the recorded call"
+
+
+@migration("pymetrix:instrument_tests", 1)
+def _instrument_tests_defaults(fields: dict[str, Any]) -> dict[str, Any]:
+    """Schema 2 (0.1.0a28): the Anderson-Rubin set is found exactly unless a grid is given, and the test uses the
+    fit's covariance unless one is chosen. A step saved before, with those fields left at their defaults then, keeps
+    the grid and the classic covariance it ran with."""
+    fields.setdefault("grid", "-1, 1, 81")
+    fields.setdefault("cov", "classic")
+    return fields
 
 
 # -- non-nested tests ------------------------------------------------------------------------------------------------
