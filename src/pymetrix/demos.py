@@ -23,9 +23,9 @@ _DEMOS = {
                      "and the contribution of each observed series.",
     "policy_and_nonlinear": "The zero lower bound (OccBin), optimal policy under commitment and discretion, the best simple rule, "
                             "a parameter sweep, and a growth model at second order.",
-    "capital_inflows": "Surveillance of gross capital inflows to 20 emerging markets (IMF balance of payments, 2008Q1-2026Q2): "
-                       "a heatmap of each country's inflows against its own history, by region, and one of the group's "
-                       "inflows by type.",
+    "capital_inflows": "Surveillance of gross capital inflows to 20 emerging markets (IMF balance of payments, 2000Q1-2026Q2): "
+                       "how many of three published surge rules flag each country, a heatmap of each country's inflows "
+                       "against its own history, by region, and one of the group's inflows by type.",
 }
 
 _HEADLINES = {  # the windows the app opens with a demo, the last on top, each on the view that shows the work; a note
@@ -37,8 +37,9 @@ _HEADLINES = {  # the windows the app opens with a demo, the last on top, each o
                       "the posterior is open (the mode behind it); identification and contributions are in Objects"),
     "policy_and_nonlinear": ((("commitment", "Graph"), ("zlb_episode", "Graph")),
                              "the zero-lower-bound episode is open (optimal policy behind it); the rest is in Objects"),
-    "capital_inflows": ((("types_heatmap", "Graph"), ("inflows_heatmap", "Graph")),
-                        "the countries' inflows heatmap is open (inflows by type behind it); Latest shows where each stands now"),
+    "capital_inflows": ((("types_heatmap", "Graph"), ("inflows_heatmap", "Graph"), ("surges_heatmap", "Graph")),
+                        ("the surge heatmap is open: how many of three published rules flag a surge (the inflows heatmaps "
+                         "behind it); Latest shows where each country stands now")),
 }
 
 _TITLES = {  # each demo's name for people (the Start window's Demos task); the id is what code uses
@@ -55,7 +56,7 @@ _NEEDS = {  # the dialogs (pymetrix.commands names) each demo's steps run: missi
     "nk_estimation": ("LoadTemplate", "EstimateModel", "RunMCMC", "CheckIdentification", "DataContributions"),
     "policy_and_nonlinear": ("LoadTemplate", "OccasionallyBinding", "SolveOptimalPolicy", "OptimalSimpleRule",
                              "ParameterSweep", "SolveSecondOrder"),
-    "capital_inflows": ("LoadExample", "GenerateSeries", "ToWide", "MakeSurveillanceHeatmap", "AggregateEntities"),
+    "capital_inflows": ("LoadExample", "GenerateSeries", "ToWide", "MakeSurveillanceHeatmap", "AggregateEntities", "Filter"),
 }
 
 _NK_DATA = '''nk_truth = nk.solve().simulate(120, nk.shock_sd, seed=11)
@@ -67,9 +68,10 @@ _EM = {"Latin America": "ARG BRA CHL COL MEX PER", "Asia": "CHN IDN IND MYS PAK 
 _IMF_LIVE = f'''# The data are a snapshot of the IMF's balance of payments (BPM6) and WEO GDP, installed with pymetrix so this demo
 # opens without the network (Dataset.example("em_capital_flows").meta says when it was read). Read live, as
 # scripts/make_em_capital_flows.py does (File > Load from connector..., provider sdmx):
-#   bop = Dataset.read("sdmx://IMF/IMF.STA,BOP/{'+'.join(sorted(' '.join(_EM.values()).split()))}.L_NIL_T.D_F+P_F3+P_F5+O_F.USD.Q?startPeriod=2008-Q1&entity=COUNTRY")
-#   gdp = Dataset.read("sdmx://IMF/IMF.RES,WEO/{'+'.join(sorted(' '.join(_EM.values()).split()))}.NGDPD.A?startPeriod=2008&entity=COUNTRY")'''
+#   bop = Dataset.read("sdmx://IMF/IMF.STA,BOP/{'+'.join(sorted(' '.join(_EM.values()).split()))}.L_NIL_T.D_F+P_F3+P_F5+O_F+O_F12_S1N.USD.Q?startPeriod=2000-Q1&entity=COUNTRY")
+#   gdp = Dataset.read("sdmx://IMF/IMF.RES,WEO/{'+'.join(sorted(' '.join(_EM.values()).split()))}.NGDPD.A?startPeriod=2000&entity=COUNTRY")'''
 _Z_AGAINST = ("2008Q4", "2019Q4")  # the reference span of the z-scores: the first full 4-quarter sum to the eve of COVID
+_SURGES_FROM = "2007Q1"  # the surge heatmap's first column: Forbes-Warnock's rule needs 27 quarters of history (from 2000Q1)
 
 
 def demos() -> dict[str, str]:
@@ -169,18 +171,42 @@ def _capital_inflows(s: Any) -> None:
     """Gross capital inflows to emerging markets: each step a dialog command, on the IMF snapshot.
 
     Inflows are non-residents' net incurrence of liabilities (direct, portfolio debt, portfolio equity and other
-    investment) summed over four quarters, as a percentage of GDP. The heatmaps colour each reading by its z-score
-    against the same series' own 2008Q4-2019Q4 mean and standard deviation: +2 is two of that period's standard
-    deviations above its average, a level, not a change (as Forbes and Warnock's surges and stops are), and not a
-    probability (flows are fat-tailed). The heatmap counts higher as worse, so red marks a surge of inflows (the risk of
-    overheating and credit booms) and blue a fall towards a sudden stop (the risk of a financing squeeze); both ends are
-    watched. Gross inflows are foreigners' flows only: residents' outflows, and so net flows, are not shown.
+    investment), less the IMF's SDR allocations of 2009 and 2021, which sit in other investment but are official, not
+    market flows. Gross inflows are foreigners' flows only: residents' outflows, and so net flows, are not shown.
+
+    The surge heatmap counts, for each country and quarter, how many of three published rules flag a surge, each
+    applied to the country's own data from 2000 (or its first unbroken quarter):
+
+    - Forbes and Warnock (2012, Journal of International Economics 88(2)): the year-on-year change in the 4-quarter sum
+      of inflows (US dollars) more than two standard deviations above its mean over the last 20 quarters (the quarter
+      itself included). Their episodes also take in the quarters either side above one standard deviation; this
+      flags only the core quarters;
+    - Ghosh, Ostry and Qureshi (2014, Journal of International Economics 92(2)): inflows as % of GDP in the top 30% of
+      both the country's own readings and those of all 20 countries. They use net flows, annually; this applies their
+      rule to gross flows, quarterly. The percentiles are over the whole sample, so a quarter's flag can change as
+      later data arrive;
+    - Hamilton's regression filter (2018, Review of Economics and Statistics 100(5)): inflows as % of GDP more than one
+      standard deviation (the country's) above the filter's trend, the part of the reading that could not be
+      predicted two years earlier. Hamilton proposes the filter, not this rule, which is the one the HP-filter
+      literature uses (a deviation from trend of more than one standard deviation).
+
+    The count is 0 to 3, blank until all three rules can be applied. Agreement is evidence, not proof: the rules share
+    the data, and a country with a short history has few readings to be unusual against.
+
+    The two inflow heatmaps colour each reading by its z-score against the same series' own 2008Q4-2019Q4 mean and
+    standard deviation: +2 is two of that period's standard deviations above its average, a level, not a change (as
+    the surge rules' are), and not a probability (flows are fat-tailed). The heatmap counts higher as worse, so red
+    marks a surge of inflows (the risk of overheating and credit booms) and blue a fall towards a sudden stop (the risk
+    of a financing squeeze); both ends are watched. Totals over the 20 start in 2008, the first year all 20 report.
     """
-    from .commands import AggregateEntities, GenerateSeries, LoadExample, MakeSurveillanceHeatmap, ToWide
+    from .commands import AggregateEntities, Filter, GenerateSeries, LoadExample, MakeSurveillanceHeatmap, ToWide
 
     s.run_code(_IMF_LIVE)
     s.run(LoadExample("em_capital_flows", name="flows"))
-    s.run(GenerateSeries("inflows", "100*movsum(fdi + pdebt + pequity + other, 4)/gdp", data="flows"))
+    s.run(GenerateSeries("other", "other - sdr", data="flows", replace=True))  # SDR allocations out
+    s.run(AggregateEntities("flows", by="time", how="sum", name="em"))
+    s.run(GenerateSeries("total", "fdi + pdebt + pequity + other", data="flows"))
+    s.run(GenerateSeries("inflows", "100*movsum(total, 4)/gdp", data="flows"))
     s.run(ToWide("flows", "inflows", name="by_country"))
     groups = "; ".join(f"{region}: {' '.join(f'inflows_{c}' for c in members.split())}" for region, members in _EM.items())
     rows = ", ".join(f"inflows_{c}" for members in _EM.values() for c in members.split())
@@ -188,9 +214,22 @@ def _capital_inflows(s: Any) -> None:
     s.run(MakeSurveillanceHeatmap(rows, data="by_country", normalise="zscore", groups=groups, order="group", reference_start=start,
                                   reference_end=end, start=start, name="inflows_heatmap",
                                   title=f"Gross capital inflows, 4-quarter sum, % of GDP: z-score against each country's {start}-{end}"))
-    s.run(AggregateEntities("flows", by="time", how="sum", name="em"))
-    s.run(GenerateSeries("{x}_gdp", "100*movsum({x}, 4)/gdp", data="em", for_each="fdi pdebt pequity other"))
+    s.run(GenerateSeries("{x}_gdp", "100*movsum({x}, 4)/gdp", data="em", for_each="fdi pdebt pequity other", start=start))
     s.run(GenerateSeries("total_gdp", "fdi_gdp + pdebt_gdp + pequity_gdp + other_gdp", data="em"))
     s.run(MakeSurveillanceHeatmap("total_gdp, fdi_gdp, pdebt_gdp, pequity_gdp, other_gdp", data="em", normalise="zscore",
                                   reference_start=start, reference_end=end, start=start, name="types_heatmap",
                                   title=f"Gross inflows to the 20 by type, 4-quarter sum, % of their GDP: z-score against {start}-{end}"))
+    # three published surge rules, each a 0/1 series per country (see the docstring), and how many agree
+    s.run(GenerateSeries("change", "movsum(total, 4) - movsum(total, 4)[-4]", data="flows"))
+    s.run(GenerateSeries("forbes_warnock", "movzscore(change, 20) > 2", data="flows"))
+    s.run(GenerateSeries("ghosh", "(rank(inflows, country) > 0.7*count(inflows, country)) and (rank(inflows) > 0.7*count(inflows))",
+                         data="flows"))
+    s.run(Filter("inflows", data="flows", method="Hamilton"))
+    s.run(GenerateSeries("hamilton", "inflows_cycle > sd(inflows_cycle, country)", data="flows"))
+    s.run(GenerateSeries("surges", "forbes_warnock + ghosh + hamilton", data="flows"))
+    s.run(ToWide("flows", "surges", name="surge_count"))
+    groups = "; ".join(f"{region}: {' '.join(f'surges_{c}' for c in members.split())}" for region, members in _EM.items())
+    rows = ", ".join(f"surges_{c}" for members in _EM.values() for c in members.split())
+    s.run(MakeSurveillanceHeatmap(rows, data="surge_count", normalise="level", thresholds="0.5, 1.5, 2.5", groups=groups,
+                                  order="group", composite="none", start=_SURGES_FROM, name="surges_heatmap",
+                                  title="Surges of gross capital inflows: how many of three published rules flag one (0 to 3)"))

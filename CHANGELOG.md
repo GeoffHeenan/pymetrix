@@ -3,16 +3,23 @@
 ## Unreleased
 
 - **Demo: capital inflows to emerging markets** (`pymetrix.demo("capital_inflows")`, File → Open demo project and the
-  Start window's Demos page): a surveillance heatmap of gross capital inflows (non-residents' net incurrence of
-  liabilities: direct, portfolio debt, portfolio equity and other investment, 4-quarter sum as % of GDP) to 20
-  emerging markets, each a z-score against its own 2008Q4-2019Q4 history, grouped by region with a composite, and a
-  second heatmap of the group's inflows by type. Built from the app's own dialogs (Load example, Generate series,
-  Panel to wide, Aggregate over entities, Surveillance heatmap); its script shows the live IMF SDMX calls.
+  Start window's Demos page): surveillance of gross capital inflows (non-residents' net incurrence of liabilities:
+  direct, portfolio debt, portfolio equity and other investment less the IMF's SDR allocations) to 20 emerging
+  markets. Its first window counts, for each country and quarter from 2007, how many of three published surge rules
+  flag a surge: Forbes and Warnock (2012), the year-on-year change in 4-quarter inflows more than two standard
+  deviations above its 5-year mean; Ghosh, Ostry and Qureshi (2014), inflows as % of GDP in the top 30% of both the
+  country's and all 20's readings; and Hamilton's (2018) regression filter, inflows more than one standard deviation
+  above its trend. Behind it, a heatmap of each country's inflows (4-quarter sum, % of GDP) as a z-score against its
+  own 2008Q4-2019Q4 history, by region with a composite, and one of the group's inflows by type. Built from the app's
+  own dialogs (Load example, Generate series, Aggregate over entities, Filter, Panel to wide, Surveillance heatmap);
+  its script shows the live IMF SDMX calls.
 - **Example dataset `em_capital_flows`:** a snapshot of the IMF's balance of payments (BPM6) and WEO GDP for those 20
-  economies, 2008Q1-2026Q2, read through the SDMX connector on 11 December 2026 and redistributed with attribution
-  under the IMF's terms for data (the source, changes and terms are in its metadata); `scripts/make_em_capital_flows.py`
-  rebuilds it. The countries are the 20 largest emerging market and developing economies (WEO group, 2019 US dollar
-  GDP) with all four inflow series complete over the period.
+  economies, 2000Q1-2026Q2 (balanced from 2008Q1; each country's unbroken run of quarters, China's from 2007Q1,
+  India's from 2008Q1, Malaysia's from 2002Q1), with the SDR allocations within other investment as their own series,
+  read through the SDMX connector on 11 December 2026 and redistributed with attribution under the IMF's terms for
+  data (the source, changes and terms are in its metadata); `scripts/make_em_capital_flows.py` rebuilds it. The
+  countries are the 20 largest emerging market and developing economies (WEO group, 2019 US dollar GDP) with all four
+  inflow series complete from 2008Q1.
 
 ## 0.1.0a27: a welcome tour, weak-instrument diagnostics, news for bridge equations and a Lab Book for referees (11 December 2026)
 
