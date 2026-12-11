@@ -1093,6 +1093,10 @@ def test_nowcast_gdp(ran):
     first = bnews.details.iloc[0]
     assert (first["series"], first["period"], first["released"], round(first["impact"], 2)) == ("pmi", "2025-02", "2025-03-01", -2.66)
     assert bnews.by_series.round(2).to_dict() == {"gr": -2.59, "pmi": -2.85} and "gr -2.59, pmi -2.85" in text
+    free = s["free"].shapley  # order-free: no revisions and no interaction between series, so the ordered impacts
+    np.testing.assert_allclose(free["shapley"], free["ordered"], atol=1e-10)
+    assert round(free["shapley"].iloc[0], 2) == -2.66 and "all 6 orders" in s["free"].shapley_method
+    assert "4 releases, all 6 orders: the same -2.66" in text
     masked = s["masked"]
     frame = masked.nowcast_density("gy").to_frame().round(2).iloc[0]
     assert (frame["forecast"], frame["se"]) == (8.55, 2.84) and "2025Q1: 8.55, standard error 2.84" in text

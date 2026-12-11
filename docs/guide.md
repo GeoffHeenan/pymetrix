@@ -823,7 +823,9 @@ dataset the model was estimated on, and says so under **Estimated model** ("Esti
 release"). Choosing another dataset is allowed and said, under **Data** before the step
 runs and in the forecast's window afterwards ("Forecast uses data; model estimated on
 release"); where nothing records the estimation data and several datasets have the
-model's series, **Data** starts empty and OK waits for a choice. **Make forecast round…**
+model's series, **Data** starts empty and OK waits for a choice. **Backtest…** does the same:
+**Data** starts on the model's estimation data, and other data chosen are said under it
+("Backtest uses data; model estimated on release"). **Make forecast round…**
 starts **Data used for this forecast** on the dataset the forecast was made from, and its
 preview's **Last observed** row (e.g. "Last observed gdp: 2024Q4") is the cutoff the round
 records; for a model solution or a forecast placed in the session, whose data are not
@@ -1778,6 +1780,7 @@ later = dfm.update(quarterly, monthly.as_of("2025-04-15"))        # same model, 
 later.news(dfm, "gy").by_series                                   # how each series' new figures moved it
 later.news(dfm, "gy").revisions_by_series                         # and each series' revised figures
 bridge.news(quarterly, monthly.as_of("2025-04-15"), quarterly, known)   # a bridge equation's news, figure by figure
+bridge.news(quarterly, monthly.as_of("2025-04-15"), quarterly, known, shapley=True).shapley_table()  # and order-free
 
 combine({"bridge": b, "dfm": d}, weights={"bridge": 1, "dfm": 2})  # weighted average of nowcasts
 PCA(["gr", "gip", "gemp", "pmi"], n=2).fit(monthly).scores         # principal components
@@ -1809,6 +1812,13 @@ together), then each new figure in the order it was published (a `calendar=`'s d
 added to the earlier data one at a time, each impact the change in the nowcast it makes, its expected value the
 indicator's autoregressive forecast; the parts add up to the change exactly, and as the missing months are forecast
 from those known, an impact depends on the figures added before it (the order is in `order` and the provenance).
+`shapley=True` adds an order-free split beside it (`News.shapley`, `shapley_table()`, the window's Order-free tab):
+each release's and each series' revisions' Shapley value, its impact averaged over every order they could have come
+in, each series' figures kept in period order (a month never before the month ahead of it). It is exact while the
+sets of releases those orders reach are at most `nowcast_news.SHAPLEY_EXACT` (256, one nowcast each), otherwise
+averaged over `draws` orders drawn uniformly with `seed`, with a standard error; `shapley="figure"` takes each figure
+on its own. With a linear model the series do not interact, so the two splits differ only where a series' revisions
+and its new figures do (the autoregression that fills its missing months is re-estimated on them).
 `factors` is a number of common factors or a dict of
 each series' blocks (statsmodels' convention); every series needs at least one. The
 sample starts when every monthly series has data; `full_sample=True` keeps each
@@ -1866,11 +1876,15 @@ cal = ReleaseCalendar.from_table("releases.csv", releases={"Employment situation
 monthly.as_of("2025-02-15", calendar=cal)     # what was known that day, by the actual release dates
 fred = ReleaseCalendar.from_fred({"emp": "PAYEMS", "gdpc1": "GDPC1"})   # FRED's release days, scheduled ones too
 rules = ReleaseCalendar.from_rules({"pmi": "first business day"}, "2024-01", "2026-12")   # releases FRED does not list
+uk = ReleaseCalendar.from_rules({"pmi": "first business day"}, "2024-01", "2026-12", holidays="UK")  # or "TARGET"
 cal = fred.merge(rules)
 track = nowcast_tracking(dfm.spec, quarterly, monthly, "gy", "2025Q1", step=0, calendar=cal)   # on release days, news by release
 
 gdp = read_vintages("GDPC1")                  # every ALFRED vintage (needs FRED_API_KEY); kept on disk a day
 tables = read_vintages(["GDPC1", "PAYEMS"], refresh=True)   # several series; ask ALFRED again (cache=False: no copy)
+vintage_cache_info()                          # the copies kept (pymetrix.vintages): series, window, fetched, size
+clear_vintage_cache(older_than=30)            # forget copies over 30 days old (series="GDPC1": one series')
+configure_vintage_cache(max_mb=200)           # a size limit for the session, the oldest copies going first
 revision_analysis(gdp.transform("400*dlog"))  # revisions by release; Mankiw-Shapiro news and noise tests
 bt = nowcast_backtest(Bridge("gy ~ gr + pmi"), quarterly, monthly, "gy", quarters=("2015Q1", "2019Q4"),
                       vintages={"gdpc1": gdp})  # real time: each day's vintage, recorded in bt.nowcasts["vintage"]
@@ -1892,11 +1906,14 @@ API key as `read_vintages` takes it): FRED gives the days, not the period each p
 publish the latest period ended before it, less the series' own delay (from its latest figure), and a period keeps its
 first day (later ones are revised estimates). `ReleaseCalendar.from_rules` gives days by rule ("first Friday", "third
 Wednesday", "last Thursday", "first business day", "10th business day", "about the 28th", ", 2 months after"), weekends
-and US federal holidays (or `holidays=`) skipped. `read_vintages` reads ALFRED through FRED's web service
+and US federal holidays skipped (`holidays="UK"`: bank holidays in England and Wales, substitute days, the moved May
+holidays and one-off royal occasions included; `"TARGET"`: the euro area's TARGET2 closing days; or a list of days). `read_vintages` reads ALFRED through FRED's web service
 (`realtime_start`, `realtime_end`, `output_type=1`), a list of series in turn with a pause between requests, and keeps
 ALFRED's answer on disk (`~/.pymetrix/cache/alfred`, never the key): a copy of every vintage for a day, one of vintages
 all in the past for good; `refresh=True` asks again, `cache=False` (or `connectors.configure_cache(enabled=False)`)
-uses none, and what is made from a cached copy says so in its provenance, with when the copy was fetched. A `VintageTable` gives each period's first, k-th and latest
+uses none, and what is made from a cached copy says so in its provenance, with when the copy was fetched.
+`vintage_cache_info()` lists the copies kept, `clear_vintage_cache(older_than=, series=)` forgets them and
+`configure_vintage_cache(max_mb=)` keeps the cache under a size limit for the session (none by default). A `VintageTable` gives each period's first, k-th and latest
 release; with `vintages=` a backtest uses on each day the vintage in force then, recomputing series derived from
 it, so the evaluation is in real time. The errors are measured against the latest data unless `outturn="first"` (or
 a release number k) scores them against each quarter's first (or k-th) release: from the target's own vintage table,

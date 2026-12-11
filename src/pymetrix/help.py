@@ -1552,7 +1552,10 @@ add_topic("nowcast-evaluation", "Nowcast backtests and tracking", """
     held fixed, the figures are added to the earlier data one at a time, in the order they were published (by the
     release calendar when one is given), each figure's impact the change in the nowcast it makes; its expected value
     is what the indicator's autoregression had filled in. As the months still missing are forecast from those known,
-    an impact depends on the figures added before it, so the order is recorded with the news.
+    an impact depends on the figures added before it, so the order is recorded with the news. news(...,
+    shapley=True) adds an order-free split beside it (the Order-free tab): each release's and each series'
+    revisions' impact averaged over every order they could have come in (each series' figures kept in period order),
+    exact for a few releases and otherwise averaged over orders drawn at random with a seed, with its standard error.
 
     The window's News flow is the chart central banks publish with their nowcasts: the nowcast as a step line, one
     step on each day the data changed, over bars of each day's change by group (each series alone when no group
@@ -1595,7 +1598,8 @@ add_topic("real-time-data", "Real-time data: masks, release calendars and vintag
     calendar (from_fred: each series' release and its days, scheduled days to come included; each day publishes the
     latest period ended before it, less the series' own delay, and a period keeps its first day), or from rules for
     releases no provider lists (from_rules: "first Friday", "first business day", "about the 28th", weekends and US
-    federal holidays skipped); merge() puts calendars together. as_of(...,
+    federal holidays skipped, or holidays="UK" for bank holidays in England and Wales, "TARGET" for the euro area's
+    TARGET2 closing days); merge() puts calendars together. as_of(...,
     calendar=), nowcast_backtest(..., calendar=) and nowcast_tracking(..., calendar=) then date each figure by its
     actual release, and tracking adds the news up by release.
 
