@@ -209,7 +209,7 @@ the package's name, owner GeoffHeenan, repository pymetrix, workflow `release.ym
 (`datasets/dsa_example.parquet` and `.csv`), and add it to `[all]` once it is published; the same for
 pymetrix-official-stats, whose example data are `datasets/cpi_quotes_example.parquet` and the two `.csv` files, and for
 pymetrix-text, whose example data are `datasets/fictional_mpc.jsonl`, `hawkish_dovish.csv`, `jargon.csv` and
-`fictional_mpc_macro.parquet` (its first release needs pymetrix 0.1.0a27 on PyPI, its floor). Before tagging pymetrix-ha,
+`fictional_mpc_macro.parquet`. Before tagging pymetrix-ha,
 also check that:
 - the plugin-floors job passed for it (see step 1);
 - `python -m build packages/pymetrix-ha` gives an sdist and a wheel with `LICENSE` and `THIRD-PARTY-NOTICES.md`, and
