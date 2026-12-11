@@ -66,7 +66,9 @@ without one, what needs it says how to install it.
   Each dialog is a recorded step. Views: a corpus's documents and years, top terms, a word list's entries, each
   measure's summary, graph over time and table, tone's matches, conceptual complexity by topic, a topic model's top
   terms, heat map of shares by year, statistics and coherence, and provenance.
-- **Help topics**: `text-as-data`, `text-tone-and-dictionaries`, `text-complexity` and `text-topic-models`.
+- **Help topics**: `text-as-data`, `text-tone-and-dictionaries`, `text-complexity` and `text-topic-models`, and the
+  task page *Measure central bank communication and use it in a regression* (Help → How do I…), which goes from the
+  example corpus to an equation and a local projection.
 
 ```python
 from pymetrix import Dataset, Equation
@@ -127,5 +129,6 @@ engine's tests.
 ## Not yet
 
 Temporal orientation, embeddings, text regression and PDF reading come in later phases (the design note, section
-14). Of phase 2, the how-to page and a refit-on-replay check against a saved topic model are still to come, and
-conceptual complexity has not been compared with the working paper's own numbers (none of its replication files has been published).
+14). Of phase 2, a replayed topic model is refitted, not compared with the topics a project saved, and conceptual
+complexity has not been compared with the working paper's own numbers (none of its replication files has been
+published).

@@ -191,6 +191,9 @@
   - In the app: Text → Conceptual complexity…, Topic model…, Label topics…, Topic shares… and Compare numbers of
     topics…; views of the fit (Summary, Top terms, a heat map of shares by year, Statistics, Coherence), its shares
     and the comparison; the help topic `text-topic-models`, and conceptual complexity in `text-complexity`.
+  - A task page, *Measure central bank communication and use it in a regression* (Help → How do I…, number 25):
+    from the example corpus to tone, topic shares and conceptual complexity, monthly series beside the economy's,
+    an equation for the 10-year yield and a local projection, with the numbers to expect.
   - Checks: the same seed gives identical topics twice, in a second process and after a project is saved and
     reopened; on a corpus simulated from ten known topics, scikit-learn's and tomotopy's topics are each within a
     Hellinger distance of 0.2 of the truth and of each other, and gensim's within 0.35; coherence equals gensim's

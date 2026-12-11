@@ -267,6 +267,8 @@ DEFAULTS = {("Save as", "dyn")}  # what a page leaves at its default, so does no
 SKIPPED: dict[str, str] = {
     "assess-debt-sustainability": "its dialogs are the pymetrix-fiscal plugin's own (Fiscal → Debt profile…, Debt "
                                   "sustainability…, Stress tests…), not core dialogs",
+    "measure-central-bank-communication": "its dialogs are the pymetrix-text plugin's own (Text → Tone…, Topic model…, "
+                                          "Conceptual complexity…, Text to time series…), not core dialogs",
     "load-data-with-browse-series": "its steps read from the data services (the ECB, FRED, the World Bank) over the "
                                     "network, and its first steps are in File → Browse series…, which is not a dialog "
                                     "with fields",

@@ -99,6 +99,10 @@ add_help_topic("text-as-data", "Text as data (pymetrix-text)", """
     value until the next; `weights="words"` weights by length; `onto=data` adds the series to a monthly dataset
     you have. `Dataset.to_freq` is not the tool here: it leaves a period missing when any day in it is.
 
+    **A whole task.** The How do I… page *Measure central bank communication and use it in a regression* goes from
+    the example corpus to tone, topic shares and conceptual complexity, puts them beside the economy's monthly series
+    and uses them in an equation for the bond yield and a local projection.
+
     **The example.** `Corpus.example("fictional_mpc")` is the statements and press conferences of the Bank of
     Meridia, a fictional central bank, 2015-2026, written for the plugin: a policy cycle (cuts, then rises), jargon
     planted in 2022, and answers that take up their question's words or do not. `Dataset.example("fictional_mpc_macro")`

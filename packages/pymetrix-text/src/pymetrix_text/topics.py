@@ -685,8 +685,13 @@ class TopicComparison:
 
     stage: ClassVar[str] = "results"
 
-    def to_frame(self) -> pd.DataFrame:
-        return self.frame.copy()
+    def to_frame(self, view: str | None = None) -> pd.DataFrame:
+        """The numbers, a row per number of topics; or one of the views as a frame."""
+        if view is None:
+            return self.frame.copy()
+        from pymetrix.extension import views_frame
+
+        return views_frame(self, view)
 
     def summary(self) -> Any:
         from pymetrix.output import Table

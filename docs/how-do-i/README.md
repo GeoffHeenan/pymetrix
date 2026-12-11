@@ -37,6 +37,7 @@ The tasks most readers meet first are at the top:
 - [Build a QPM forecast for a small open economy](../../src/pymetrix/howto/build-a-qpm-forecast.md) (the `pymetrix-macro` plugin)
 - [Estimate a policy effect with treated and comparison groups](../../src/pymetrix/howto/estimate-a-policy-effect-with-treated-and-comparison-groups.md)
 - [Take a multivariate filter's potential output into a QPM forecast round](../../src/pymetrix/howto/take-potential-output-into-a-qpm-round.md) (the `pymetrix-macro` plugin)
+- [Measure central bank communication and use it in a regression](../../src/pymetrix/howto/measure-central-bank-communication.md) (the `pymetrix-text` plugin)
 
 ## By audience
 
@@ -70,6 +71,7 @@ IRIS or Dynare), **code** (people who work in Python first), **forecasters** (fo
 | 22 | Build a QPM forecast for a small open economy (the `pymetrix-macro` plugin) | forecasters, IRIS/Dynare | Model → Template model… | written |
 | 23 | Estimate a policy effect with treated and comparison groups | policy analysts, applied economists | Estimate → Treatment effects → Difference-in-differences… | written |
 | 24 | Take a multivariate filter's potential output into a QPM forecast round (the `pymetrix-macro` plugin) | forecasters, IRIS/Dynare | Model → Template model… | written |
+| 25 | Measure central bank communication and use it in a regression (the `pymetrix-text` plugin) | central bank and policy economists, applied macroeconomists | Text → Load example corpus… | written |
 
 ## For contributors
 
@@ -78,6 +80,12 @@ lists above; `tests/test_how_do_i.py` checks that it does.
 
 ### Notes on the list
 
+- **Central bank communication (25) is added** with the text plugin's second phase, for central bank and policy
+  economists: statements become dated measures (dictionary tone, topic shares from a topic model, conceptual
+  complexity), the measures become monthly series beside the economy's, and the series go into an equation and a
+  local projection. Like the other plugin pages it lives here, names its plugin in its front matter, and is not a
+  walkthrough, since its dialogs are the plugin's. Its example corpus is written for the plugin, with a policy cycle
+  and jargon planted in 2022, so the numbers it quotes are known.
 - **A policy effect from a panel (23) is added** for policy analysts and applied economists, after an independent
   review found that the only policy page (17) models one series with no comparison group. It joins the panel's
   entity and time columns, the adoption date and cohorts, difference-in-differences, the event study and the

@@ -152,7 +152,7 @@ ORDER = ["estimate-and-test-an-equation", "load-data-with-browse-series", "estim
          "nowcast-gdp", "estimate-the-effect-of-a-policy-change", "check-whether-a-result-survives", "make-a-surveillance-heatmap",
          "evaluate-early-warning-signals",
          "assess-debt-sustainability", "build-a-qpm-forecast", "estimate-a-policy-effect-with-treated-and-comparison-groups",
-         "take-potential-output-into-a-qpm-round"]
+         "take-potential-output-into-a-qpm-round", "measure-central-bank-communication"]
 
 
 def test_the_pages_are_there_in_the_plans_order():
@@ -164,7 +164,7 @@ def test_the_pages_are_there_in_the_plans_order():
                                               for p in PAGES.values()]
     assert {status for _, _, status in rows} == {"written"}
     assert [p.plugin for p in PAGES.values() if p.plugin] == ["pymetrix-macro", "pymetrix-eviews", "pymetrix-fiscal", "pymetrix-macro",
-                                                                      "pymetrix-macro"]
+                                                                      "pymetrix-macro", "pymetrix-text"]
 
 
 @pytest.mark.parametrize("stem", sorted(PAGES))
@@ -968,6 +968,43 @@ def test_assess_debt_sustainability(ran):
     assert debt[shocks].max().idxmax() == "Growth shock"
     assert "to 67.7 per cent of GDP in 2031" in text and "65.0" in text and "(63.4 at its peak)" in text
     assert "pip install -e packages/pymetrix-fiscal" in text and "not an IMF or World Bank product" in text
+
+
+def test_measure_central_bank_communication(ran):
+    """The numbers the page quotes, from its code: tone and topics by policy decision, conceptual complexity by year,
+    the equation's planted coefficient and the local projection (the plugin's own tests check tf-idf against
+    scikit-learn, the topic models against tomotopy and gensim, coherence against gensim's and conceptual complexity
+    against a corpus worked by hand)."""
+    s = _ran(ran, "measure-central-bank-communication")
+    text = _flat(PAGES["measure-central-bank-communication"].text)
+    statements = s["statements"]
+    decision = pd.Series({d.id: d.meta["decision"] for d in statements})
+    net = s["tone_index"].frame["net"].groupby(decision).mean()
+    assert (round(net["raise"], 2), round(net["cut"], 2)) == (1.00, -0.97)
+    assert "1.00 on average for the statements that raised Bank Rate and -0.97" in text
+    shares = s["topic_shares"].frame[["topic_0", "topic_1", "topic_2"]].groupby(decision).mean()
+    assert (round(shares.loc["raise", "topic_0"], 2), round(shares.loc["cut", "topic_2"], 2),
+            round(shares.loc["hold", "topic_1"], 2)) == (0.99, 0.93, 0.54)
+    assert "takes 0.99 of the statements" in text and "weak demand 0.93" in text and "steady takes 0.54" in text
+    terms = s["topics"].top_terms(3)
+    assert [list(terms[terms["topic"] == t]["term"]) for t in range(3)] == [
+        ["raise", "output", "pressures"], ["remain", "maintain", "close"], ["demand", "economy", "growth"]]
+    assert "raise, output, pressures, ...; remain, maintain, close, ...; demand, economy, growth" in text
+    cc = s["conceptual"].frame
+    by_year = cc.groupby([d.year for d in cc["date"]])[["conceptual_complexity", "jargon_share"]].mean()
+    assert round(by_year.loc[2022, "conceptual_complexity"], 3) == 0.240
+    assert round(by_year["conceptual_complexity"].drop(2022).max(), 3) == 0.038
+    assert round(by_year.loc[2022, "jargon_share"], 3) == 0.125
+    assert "0.240 in 2022 against at most 0.038" in text and "jargon share of 0.125" in text
+    eq = s["eq"]
+    coef = dict(zip(eq.params.names, eq.params.values))
+    se = dict(zip(eq.params.names, eq.params.se))
+    assert (round(coef["net"], 3), round(se["net"], 3), eq.provenance.nobs) == (0.110, 0.018, 38)
+    assert "net: 0.110 (standard error 0.018), 38 months" in text and "the 38 months" in text
+    response = s["lp"].irf["response"]
+    assert (round(response.iloc[0], 2), round(response.iloc[6], 2)) == (0.36, 0.96)
+    assert "0.36 higher on impact and 0.96 higher six months on" in text
+    assert "pip install -e packages/pymetrix-text" in text and {"lda_topic_0", "net", "yield_10y"} <= set(s["data"].names)
 
 
 def test_build_a_qpm_forecast(ran):
