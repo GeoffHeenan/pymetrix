@@ -46,7 +46,8 @@ def test_figure_options_change_the_look_not_the_numbers(round_, data):
     assert short.index.min().strftime("%YQ%q") == "2025Q3" and len(short) < len(full)
     assert np.allclose(short["ly: forecast"].dropna(), full["ly: forecast"].loc["2025Q3":].dropna())  # same numbers, fewer dates
     drawn = clipped.draw()
-    assert "Log levels, times 100" in drawn._suptitle.get_text() and drawn._supxlabel.get_text() == "Source: sample data."
+    assert "Log levels, times 100" in drawn._suptitle.get_text() and drawn._supxlabel.get_text() == (
+        "Source: sample data.\nClipped: the fan's periods 2025Q1 to 2025Q2 are outside the dates shown.")  # said, as the span cuts the fan
     with pytest.raises(TypeError, match="no figure option colour"):
         fig.with_options(colour="red")
     with pytest.raises(KeyError, match="no theme"):

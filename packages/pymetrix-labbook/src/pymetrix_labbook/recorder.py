@@ -40,6 +40,21 @@ KEY = "labbook"  # the attachment's key
 FILE = "labbook.jsonl"  # its file
 
 _BOOKS: weakref.WeakKeyDictionary[Any, Chain] = weakref.WeakKeyDictionary()
+# a "saved" entry not yet known to be a save: the session's book, and the lab book's bytes as handed to the save
+_PENDING: weakref.WeakKeyDictionary[Any, bytes] = weakref.WeakKeyDictionary()
+
+
+def _settle_save(session: Any, book: Chain) -> None:
+    """Take back the "saved" entry of a save that did not happen. The entry is written when the project is about to be
+    written ("saving"); if pymetrix then refuses the save (another session saved the file in between: its check under
+    the save lock) or the write fails, it puts the session's attachments back as they were, so the lab book's bytes
+    handed to the save are no longer there, and the entry, still the book's last, goes. A pymetrix that does not put
+    them back leaves the entry, as before."""
+    blob = _PENDING.pop(session, None)
+    if blob is None:
+        return
+    if session.attachments.get(KEY, {}).get(FILE) is not blob and book.entries and book.entries[-1].get("event") == "saved":
+        book.entries.pop()
 
 
 SCHEME = 2  # the fingerprint scheme results are recorded with: 1, coefficients only; 2, with uncertainty and sample
@@ -257,6 +272,7 @@ def lab_book(session: Any, new: tuple[Any, ...] = (), opening: bool = False) -> 
 
     book = _BOOKS.get(session)
     if book is not None:
+        _settle_save(session, book)
         return book
     blob = session.attachments.get(KEY, {}).get(FILE)
     if blob is not None:
@@ -328,4 +344,6 @@ def observe(event: Any) -> None:
                               "history_fingerprint": saved_history_fingerprint(session.history),
                               "session": session_id(session), "environment": environment_for(book)},
                     event.during, when, by)
-        session.attachments[KEY] = {FILE: book.to_bytes()}
+        blob = book.to_bytes()
+        session.attachments[KEY] = {FILE: blob}
+        _PENDING[session] = blob  # settled when the book is next read: kept if the save went ahead

@@ -88,3 +88,34 @@ def test_opening_the_latest_version_keeps_both_chains(project):
     assert result.ok and not result.warnings, result
     s = load_project(project)
     assert {"author_a_fit", "author_b_fit", "baseline"} <= set(s.objects)
+
+
+def test_a_save_refused_under_the_lock_leaves_no_saved_entry(project, tmp_path):
+    """The narrow race: the file changes after the first check, while the archive is written, so the save is refused
+    only by the check under the save lock, after the lab book wrote its "saved" entry. pymetrix puts the session's
+    attachments back, and the lab book takes the entry back: neither the book in memory nor a later save has it."""
+    from pymetrix_labbook import lab_book
+
+    a, b = load_project(project), load_project(project)
+    _work(a, "a")
+    _work(b, "b")
+    before = len(_saves(lab_book(a)))
+    attachments = {k: dict(v) for k, v in a.attachments.items()}
+    emit = a._emit
+
+    def meanwhile(kind, **kwargs):  # B saves the file while A's save is under way
+        emit(kind, **kwargs)
+        if kind == "saving":
+            save_project(b, project)
+
+    a._emit = meanwhile
+    with pytest.raises(ProjectChangedOnDisk):
+        save_project(a, project)
+    del a._emit
+    assert a.attachments == attachments and a.dirty
+    assert len(_saves(lab_book(a))) == before  # taken back
+    copy = save_project(a, tmp_path / "copy.pymx")
+    assert len(_saves(read_lab_book(copy))) == before + 1  # the copy's save, and no refused one
+    result = verify(copy, trust=False)
+    assert result.ok and not result.warnings, result
+    assert verify(project, trust=False).ok and _notes(project) == ["Author B's note."]

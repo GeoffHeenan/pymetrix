@@ -515,8 +515,8 @@ def matplotlib_code(figure: Any) -> str:
         sc.add(f"axes[{j // cols}][{j % cols}].set_visible(False)")
     if figure.title or figure.subtitle:
         sc.add(f"fig.suptitle({chr(10).join(x for x in (figure.title, figure.subtitle) if x)!r})")
-    if figure.footnote:
-        sc.add(f"fig.supxlabel({figure.footnote!r}, x=0.01, ha='left', style='italic', color='#555555')")
+    if figure._footnote():
+        sc.add(f"fig.supxlabel({figure._footnote()!r}, x=0.01, ha='left', style='italic', color='#555555')")
     body = "\n".join(sc.lines)
     head = ['"""' + (figure.title or "A pymetrix figure") + ", drawn with matplotlib alone (from Figure.matplotlib_code()).",
             "",

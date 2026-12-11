@@ -1669,7 +1669,7 @@ class Backtest:
         (backtests, by name) forecast ``variable`` at ``horizon`` with lower expected loss? Each backtest's ``losses``
         (``loss``, ``tau``, ``a`` as there) go to ``pymetrix.spa``, with its stationary bootstrap (``draws``, mean
         ``block`` length, ``seed``). Needs the arch package. All must score the targets against the same outturn, or
-        ``outturn`` gives the common one (as ``compare``)."""
+        ``outturn`` gives the common one (as ``compare``); ``details`` record it."""
         from .stats.evaluation import spa
 
         if not models:
@@ -1678,8 +1678,9 @@ class Backtest:
         bench = self.label or "the benchmark"
         scored = _with_common_outturn({bench if bench not in named else "the benchmark": self, **named}, outturn, variable, horizon)
         base = scored.pop(next(iter(scored)))
-        return spa(base.losses(variable, horizon, loss, tau, a),
-                   {k: m.losses(variable, horizon, loss, tau, a) for k, m in scored.items()}, horizon, draws, block, seed)
+        result = spa(base.losses(variable, horizon, loss, tau, a),
+                     {k: m.losses(variable, horizon, loss, tau, a) for k, m in scored.items()}, horizon, draws, block, seed)
+        return replace(result, details={**dict(result.details), "outturn": _outturn_text(outturn)}) if outturn is not None else result
 
     def efficiency(self, variable: str, horizon: int = 1) -> TestResult:
         """Mincer-Zarnowitz test that the forecasts are efficient: outcome = a + b forecast, with a = 0 and b = 1."""

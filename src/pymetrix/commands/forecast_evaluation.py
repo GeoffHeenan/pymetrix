@@ -7,7 +7,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
 
-from .forecasting import _LINEX, _LOSS, _TAU, _backtests, _names
+from .forecasting import _LINEX, _LOSS, _TAU, _backtests, _names, _outturn_problems
 from .registry import Command, Widget, command, renamed_fields
 
 if TYPE_CHECKING:
@@ -29,6 +29,10 @@ class SuperiorPredictiveAbility(Command):
     benchmark; it does not say which: the details name the one with the lowest average loss, and Compare many forecasts
     (the model confidence set) separates them. Losses are serially correlated at longer horizons, which the block
     bootstrap allows for; the default mean block length is the larger of the horizon and n^(1/3).
+
+    All the backtests must score each target against the same outturn. If one was scored against the first release
+    and another against the latest data, the test is refused, naming the first period that differs; choose an Outturn
+    dataset to score them all against it (the details record it).
     """
 
     maturity: ClassVar[str] = "beta"
@@ -64,12 +68,14 @@ class SuperiorPredictiveAbility(Command):
     block: Annotated[int | None, Widget("number", min=1, max=200, advanced=True,
                                         help="the stationary bootstrap's mean block length; empty = automatic")] = None
     seed: Annotated[int, Widget("number", min=0, max=2**31 - 1, advanced=True, help="random seed for the bootstrap")] = 0
+    outturn: Annotated[str, Widget("object", source="Dataset", advanced=True, empty="each backtest's own outturns (they must agree)",
+                                   help="a dataset of the outturns to score the benchmark and every model against, when they were scored against different releases")] = ""
 
     def validate(self, session: Session) -> list[str]:
         problems = _backtests(session, ", ".join([self.benchmark, *_names(self.models)]))
         if self.benchmark in _names(self.models):
             problems.append("the benchmark should not also be among the models")
-        return problems + ([] if self.variable else ["name the variable to compare"])
+        return problems + ([] if self.variable else ["name the variable to compare"]) + _outturn_problems(session, self.outturn)
 
     def to_call(self) -> Any:
         from ..calls import make_call
@@ -77,7 +83,8 @@ class SuperiorPredictiveAbility(Command):
 
         return make_call("pymetrix:backtest.spa", Ref(self.benchmark), output=self.name, recorded_by=self.command_id,
                          models={n: Ref(n) for n in _names(self.models)}, variable=self.variable, horizon=self.horizon, loss=self.loss,
-                         tau=self.tau, a=self.linex_a, draws=self.draws, block=self.block, seed=self.seed)
+                         tau=self.tau, a=self.linex_a, draws=self.draws, block=self.block, seed=self.seed,
+                         **({"outturn": Ref(self.outturn)} if self.outturn else {}))
 
     def run(self, session: Session) -> Any:
         return self.to_call().run(session)

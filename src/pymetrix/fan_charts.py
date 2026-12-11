@@ -382,7 +382,9 @@ class FanChart:
 
     def plot(self, history: int = 16) -> Figure:
         """The fan: the forecast's bands (the darkest the narrowest, around the mode), after the recent history, with
-        each threshold as a dashed line."""
+        each threshold as a dashed line. The footnote says how much probability lies outside the widest band, and, when
+        the figure is drawn over fewer dates (``span``) or a narrower value range (``ylim``) than the fan, what is cut
+        off."""
         from .figures import PALETTE, Fan, Figure, Line, Panel, Rule
 
         center = self.parameters["mode"]
@@ -404,7 +406,10 @@ class FanChart:
             layers.append(Line(past, "actual", color="#444444"))
         layers += [Rule(float(t), style="--", color="#888888") for t in self.thresholds]
         title = f"{self.variable}{': ' + self.label if self.label else ''}"
-        return Figure((Panel(tuple(layers), title=title, legend_loc="above"),))
+        widest = max(self.coverages)
+        footnote = (f"Bands of {_pct(min(self.coverages))} to {_pct(widest)}: the outer {_pct(round(1 - widest, 12))} of "
+                    "the probability is not drawn.")
+        return Figure((Panel(tuple(layers), title=title, legend_loc="above"),), footnote=footnote)
 
     def to_frame(self, view: str | None = None) -> pd.DataFrame:
         if view is not None:

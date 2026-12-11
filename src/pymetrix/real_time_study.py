@@ -597,9 +597,9 @@ def _data_type(vintaged: bool, coverage: _Coverage) -> str:
     if not vintaged:
         return "quasi-real time: the latest data cut at each end (data revisions left out)"
     if coverage.partial:
-        return (f"partial real time: {coverage.text()}; the vintaged series as published when each end's figures first "
-                "came out, the others the latest data cut at the end (a later revision of theirs can enter)")
-    return "real time: each end from the vintages published when its figures first came out, cut at the end"
+        return (f"partial real time: {coverage.text()}; the vintaged series from the data vintages published when each "
+                "end's figures first came out, the others the latest data cut at the end (a later revision of theirs can enter)")
+    return "real time: each end from the data vintages published when its figures first came out, cut at the end"
 
 
 @api("pymetrix:real_time")

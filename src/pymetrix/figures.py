@@ -882,6 +882,37 @@ class Figure:
         ``suptitle``, ``supxlabel``, ``supylabel``."""
         return self._styled("layout", (), props)
 
+    def _fan_clipping(self) -> str:
+        """What the dates and value limits shown cut off a fan (``Fan``): the forecast periods outside ``span``, and
+        bands beyond ``ylim`` (the figure's, or a panel's ``set(ylim=...)``), in words for the footnote; "" if none."""
+        said: list[str] = []
+        for i, panel in enumerate(self.panels):
+            for fan in (layer for layer in panel.layers if isinstance(layer, Fan)):
+                known = pd.concat([s.notna() for s in (*fan.lower, *fan.upper)], axis=1).any(axis=1)
+                periods = known[known].index
+                if self.span is not None and isinstance(periods, pd.PeriodIndex) and len(periods):
+                    shown = _clip(pd.Series(0.0, index=periods), self.span).index
+                    if len(shown) < len(periods):
+                        cut = periods.difference(shown)
+                        said.append(f"the fan's {_period_text(cut)} {'is' if len(cut) == 1 else 'are'} outside the dates shown")
+                    periods = shown
+                if not len(periods):
+                    continue
+                low, high = _fan_value_limits(self, i, fan.axis)
+                lower = pd.concat(fan.lower, axis=1).reindex(periods).to_numpy(float)
+                upper = pd.concat(fan.upper, axis=1).reindex(periods).to_numpy(float)
+                beyond = [f"{w} {v:g}" for w, v, out in (("below", low, low is not None and np.nanmin(lower, initial=np.inf) < low),
+                                                          ("above", high, high is not None and np.nanmax(upper, initial=-np.inf) > high)) if out]
+                if beyond:
+                    said.append(f"the value axis cuts off the fan's bands {' and '.join(beyond)}")
+        said = list(dict.fromkeys(said))
+        return ("Clipped: " + "; ".join(said) + ".") if said else ""
+
+    def _footnote(self) -> str:
+        """The footnote drawn: the figure's, and what the dates and value limits shown cut off a fan."""
+        clipped = self._fan_clipping()
+        return "\n".join(x for x in (self.footnote, _notes(clipped)) if x)
+
     def _panels(self) -> tuple[Panel, ...]:
         panels = tuple(replace(p, layers=p.drawn()) if any(isinstance(layer, Fan) for layer in p.layers) else p for p in self.panels)
         return panels if self.span is None else tuple(_clip_panel(p, self.span) for p in panels)
@@ -952,8 +983,9 @@ class Figure:
                 axes[j // cols][j % cols].set_visible(False)
             if self.title or self.subtitle:
                 fig.suptitle("\n".join(x for x in (self.title, self.subtitle) if x), fontsize=theme.title_size + 1.5)
-            if self.footnote:
-                fig.supxlabel(self.footnote, fontsize=theme.font_size - 0.5, x=0.01, ha="left", style="italic", color="#555555")
+            footnote = self._footnote()
+            if footnote:
+                fig.supxlabel(footnote, fontsize=theme.font_size - 0.5, x=0.01, ha="left", style="italic", color="#555555")
             _apply_styles(fig, self, drawn, theme)
             for entry in drawn:
                 if entry.get("split"):
@@ -1011,8 +1043,9 @@ class Figure:
                 where = panel.title or (f"panel {i + 1}" if len(self.panels) > 1 else "")
                 if names:
                     words.append((f"{where}: " if where else "") + ", ".join(names))
-            if self.footnote:
-                words.append(self.footnote)
+            footnote = self._footnote()
+            if footnote:
+                words.append(footnote)
             return ". ".join(w.rstrip(".") for w in words) + "."
         lines = [self.title or "A pymetrix figure", f"Drawn by pymetrix {__version__} with matplotlib {matplotlib.__version__}."]
         for i, panel in enumerate(self._panels()):
@@ -1687,6 +1720,28 @@ def _call_axes(ax: Any, props: dict[str, Any]) -> Any:
     except TypeError as exc:
         raise SpecificationError(f"{method}{inspect.signature(bound)}: {exc}") from exc
     return bound(*props.get("args", ()), **props.get("kwargs", {}))
+
+
+def _period_text(periods: pd.PeriodIndex) -> str:
+    """Periods in words: "period 2026Q4" or "periods 2026Q1 to 2026Q4" (first to last)."""
+    return f"period {periods[0]}" if len(periods) == 1 else f"periods {periods[0]} to {periods[-1]}"
+
+
+def _fan_value_limits(figure: Figure, index: int, side: str) -> tuple[float | None, float | None]:
+    """The lowest and highest values panel ``index`` shows on its ``side`` axis: the figure's ``ylim``, then any
+    ``set(ylim=...)`` recorded for that panel and side (the last wins at each end it sets)."""
+    low, high = figure.ylim or (None, None)
+    for call in figure.style:
+        if call.kind != "set" or "ylim" not in call.props or (call.where[1] or "left") != side:
+            continue
+        try:
+            if index not in _panel_indexes(figure, call.where[0]):
+                continue
+            lo, hi = call.props["ylim"]
+            low, high = (low if lo is None else float(lo)), (high if hi is None else float(hi))
+        except (SpecificationError, TypeError, ValueError):
+            continue
+    return low, high
 
 
 def _panel_indexes(figure: Figure, ax: Any) -> list[int]:

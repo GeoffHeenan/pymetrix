@@ -17,7 +17,9 @@ The events (``SessionEvent.kind``):
 - ``undone``: Undo took back a step (``records``: the records removed, the step and any recalculation after it);
 - ``removed``: steps were removed from the history (``records``), e.g. by cleaning up dead ends;
 - ``opened``: a project was opened (``path``; ``records``: its history as replayed);
-- ``saving``: a project is about to be written (``path``); an observer may update ``session.attachments`` now.
+- ``saving``: a project is about to be written (``path``); an observer may update ``session.attachments`` now. If
+  the save then does not happen (refused because another session saved the file meanwhile, or failed), the session's
+  attachments are put back as they were before the event: an observer can tell by its attachment being gone.
 
 ``actor`` says who acted (``Actor``): a person, or an AI agent working through the MCP server, and through which
 interface (``app``, ``python`` for scripts and notebooks, ``mcp``). The MCP server marks its steps with ``acting``;

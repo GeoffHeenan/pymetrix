@@ -301,3 +301,84 @@ def test_declaring_from_the_command_line_and_the_audit_tool(deposits, tmp_path, 
     assert "Workfile record verified, replay not run. Figure 1 does not match the revised submission." in report
     assert "results/curve.png" in report and STALE in tools.verify_submission(replay=True)
     assert "Strict: not complete" in tools.verify_submission(strict=True)
+
+
+def _full_table(folder, fit, entry, p_value=None):
+    """A table with every cell a paper's regression table may show for the y coefficient, and the fit's statistics."""
+    row = fit.coefficients().set_index("term").loc["y"]
+    stats = fit.stats
+    (folder / "results").mkdir(exist_ok=True)
+    with (folder / "results" / "full-table.csv").open("w", newline="") as handle:
+        out = csv.writer(handle)
+        out.writerow(["model", "term", "coefficient", "se", "t_stat", "p_value", "ci_low", "ci_high", "n", "r2", "adj_r2",
+                      "aic", "bic", "loglike", "durbin_watson", "labbook_entry"])
+        out.writerow(["fit", "y", *(repr(float(row[c])) for c in ("estimate", "std_error", "statistic")),
+                      repr(float(row["p_value"]) if p_value is None else p_value), repr(float(row["ci_low"])),
+                      repr(float(row["ci_high"])), fit.provenance.nobs,
+                      *(repr(float(stats[k])) for k in ("r2", "r2_adj", "aic", "bic", "loglike", "durbin_watson")), entry])
+
+
+@pytest.fixture
+def full_deposit(home, tmp_path):
+    from pymetrix_labbook.audit import read_lab_book
+
+    s = Session()
+    s.objects["data"] = Dataset.example("sample_macro")
+    s.run(FitEquation("c ~ y", name="fit", cov="hac", hac_lags=4))
+    folder = tmp_path / "full"
+    folder.mkdir()
+    save_project(s, folder / "study")
+    entry = next(e["seq"] for e in read_lab_book(folder / "study.pymx").entries if e.get("event") == "step")
+    return s, folder, entry
+
+
+def test_every_recorded_cell_is_checked_t_p_intervals_and_statistics(full_deposit):
+    """Issue #88: verify_submission checked only coefficients, standard errors and N; a table's t statistics,
+    p-values, confidence intervals and fit statistics (R², adjusted R², AIC, BIC, log-likelihood, Durbin-Watson) are
+    now read from its columns and checked against the replay too."""
+    s, folder, entry = full_deposit
+    _full_table(folder, s["fit"], entry)
+    inventory = Inventory.create(folder / "study.pymx")
+    inventory.declare(folder / "results" / "full-table.csv", label="Table 1")
+    inventory.save()
+    values = Inventory.load(folder / INVENTORY).outputs[0]["values"]
+    assert [v["quantity"] for v in values] == ["coef", "se", "t", "p", "ci_low", "ci_high", "nobs", "r2", "r2_adj", "aic",
+                                               "bic", "loglike", "durbin_watson"]
+    assert all(("term" in v) == (v["quantity"] in ("coef", "se", "t", "p", "ci_low", "ci_high")) for v in values)
+    result = verify_submission(folder)
+    (check,) = result.outputs
+    assert result.ok and check.numbers == "match" and check.replayed == 13 and not check.unchecked, str(result)
+    # without the replay: the lab book records the coefficient, its standard error and N, which give t; not the rest
+    recorded = verify_submission(folder, replay=False)
+    (check,) = recorded.outputs
+    assert check.recorded == 4 and check.numbers == "incomplete"
+    assert {u.split(":")[0] for u in check.unchecked} == {
+        f"fit {q} (entry {entry})" for q in ("p y", "ci_low y", "ci_high y", "r2", "r2_adj", "aic", "bic", "loglike",
+                                             "durbin_watson")}
+
+
+def test_a_p_value_the_table_misstates_is_named(full_deposit):
+    s, folder, entry = full_deposit
+    _full_table(folder, s["fit"], entry, p_value=0.049)  # the table claims significance at 5%
+    inventory = Inventory.create(folder / "study.pymx")
+    inventory.declare(folder / "results" / "full-table.csv", label="Table 1")
+    inventory.save()
+    result = verify_submission(folder)
+    (check,) = result.outputs
+    assert not result.ok and check.numbers == "differ" and "The numbers in Table 1 do not replay" in result.headline
+    assert len(check.differing) == 1 and check.differing[0].startswith(f"fit p y (entry {entry}): replays ")
+
+
+def test_exports_inventory_every_quantity_the_result_has():
+    from pymetrix_labbook.submission import QUANTITIES, _result_values
+
+    from pymetrix import Equation
+
+    fit = Equation("c ~ y").fit(Dataset.example("sample_macro"))
+    values = _result_values(fit, "fit", 3)
+    assert {v["quantity"] for v in values} == set(QUANTITIES) and all(v["entry"] == 3 for v in values)
+    by = {(v["quantity"], v.get("term")): v["value"] for v in values}
+    table = fit.coefficients().set_index("term")
+    assert by[("t", "y")] == pytest.approx(float(table.loc["y", "statistic"]), rel=1e-12)
+    assert by[("ci_high", "const")] == pytest.approx(float(table.loc["const", "ci_high"]), rel=1e-12)
+    assert by[("r2", None)] == fit.stats["r2"] and by[("nobs", None)] == fit.provenance.nobs

@@ -13,9 +13,12 @@ exits 0, and with ``--strict`` 1 when a shared fit's sample, terms, coefficients
 tolerance (``--tolerance``, absolute, default 1e-8).
 
 ``pymetrix-labbook handover`` opens a project, records an acknowledged handover (and, with ``--author``, the declared
-author), and saves it in place: the one command here that writes the project. Opening a project and not saving it
-records nothing, so a handover is in the file only when acknowledged and saved. ``sessions`` lists each session with
-its account label, declared author and environment."""
+author), and saves it in place. ``declare-environment`` (an environment run outside PyMetrix, for a stage of the work:
+``declare_environment``) and ``declare-branches`` (the workfiles that are branches of this one: ``declare_branches``)
+do the same with their declarations. These three are the commands here that write the project; each saves only to
+the file as it opened it (a project saved meanwhile by another session is refused, and left as it is). Opening a
+project and not saving it records nothing, so a declaration is in the file only when saved. ``sessions`` lists each
+session with its account label, declared author and environment."""
 
 from __future__ import annotations
 
@@ -59,7 +62,8 @@ def main(argv: list[str] | None = None) -> int:
                          help="a result the file comes from (repeat); those its numbers name are added")
     declare.add_argument("--term", default="", help="the coefficient every row reports, when the CSV has no term column")
     declare.add_argument("--column", action="append", default=[], metavar="COLUMN=QUANTITY",
-                         help="read COLUMN as QUANTITY (coef, se or nobs); repeat. Default: by the column's name")
+                         help="read COLUMN as QUANTITY (coef, se, t, p, ci_low, ci_high, nobs, r2, r2_adj, aic, bic, "
+                              "loglike...); repeat. Default: by the column's name")
     declare.add_argument("--result-column", default="", help="the column naming each row's result (default: model, result...)")
     declare.add_argument("--entry-column", default="", help="the column with each row's lab-book entry (default: labbook_entry...)")
     declare.add_argument("--term-column", default="", help="the column naming each row's term (default: term...)")
@@ -92,13 +96,38 @@ def main(argv: list[str] | None = None) -> int:
     hand.add_argument("--author", default="", help="your name, recorded as declared (self-reported) beside the "
                       "account label")
     hand.add_argument("--trust", action="store_true", help="run the project's typed code when opening it")
+    env = sub.add_parser("declare-environment", help="record an environment run outside PyMetrix (e.g. the data's "
+                         "preparation), and save the project in place")
+    env.add_argument("project")
+    env.add_argument("--stage", default="preparation", help="the stage of the work it ran (default: preparation)")
+    env.add_argument("--lock", help="its lock file (requirements.txt, uv.lock ...), recorded by name and SHA-256 with "
+                     "its name==version lines")
+    env.add_argument("--python", default="", help="its Python version, as declared")
+    env.add_argument("--platform", default="", help="its platform, as declared")
+    env.add_argument("--package", action="append", default=[], metavar="NAME==VERSION",
+                     help="a package and its version, as declared; repeat for several")
+    branches = sub.add_parser("declare-branches", help="name the workfiles that are branches of this one, and save the "
+                              "project in place")
+    branches.add_argument("project")
+    branches.add_argument("files", nargs="+", metavar="FILE",
+                          help="a branch's workfile (relative to the project's folder; an absolute path keeps its name only)")
+    for declaring in (env, branches):
+        declaring.add_argument("--note", default="", help="what the declaration covers")
+        declaring.add_argument("--author", default="", help="your name, recorded as declared (self-reported) beside the "
+                               "account label")
+        declaring.add_argument("--trust", action="store_true", help="run the project's typed code when opening it")
     audit = sub.add_parser("audit", help="serve read-only audit tools over MCP (stdio), for an auditor's assistant")
     audit.add_argument("project")
     args = parser.parse_args(argv)
+    from pymetrix import errors
     from pymetrix.errors import SpecificationError
 
+    changed = getattr(errors, "ProjectChangedOnDisk", ())  # pymetrix after 0.1.0a26: a save over a newer file refused
     try:
         return _run(args)
+    except changed as exc:  # type: ignore[misc]
+        print(f"pymetrix-labbook {args.action}: {exc}", file=sys.stderr)
+        return 1
     except SpecificationError as exc:  # a project file refused (damaged, hostile, not a project): say why, no traceback
         where = next((getattr(args, k) for k in ("project", "target", "inventory") if getattr(args, k, None)),
                      f"pymetrix-labbook {args.action}")
@@ -158,6 +187,32 @@ def _run(args: argparse.Namespace) -> int:
         print(f"Handover recorded at entry {entry['seq']}"
               + (f", acknowledging the save at entry {acknowledged['entry']}" if acknowledged else "")
               + f"; saved {args.project}")
+        return 0
+
+    if args.action in ("declare-environment", "declare-branches"):
+        from pymetrix.commands import save_project
+
+        from .environment import declare_branches, declare_environment, open_project
+
+        packages = {}
+        for given in getattr(args, "package", []):
+            name, eq, version = given.partition("==")
+            if not (eq and name.strip() and version.strip()):
+                raise ValueError(f"--package {given}: give NAME==VERSION")
+            packages[name.strip()] = version.strip()
+        session = open_project(args.project, author=args.author or None, trust=True if args.trust else None)
+        if args.action == "declare-environment":
+            entry = declare_environment(session, args.stage, lock=args.lock, python=args.python, platform=args.platform,
+                                        packages=packages or None, note=args.note)
+            data = entry["data"]
+            what = (f"{data['stage']} environment declared"
+                    + (f", lock file {data['lock']['file']} ({data['lock'].get('distributions', 0)} pinned)" if "lock" in data else "")
+                    + (f", {len(data['packages'])} package(s)" if "packages" in data else ""))
+        else:
+            entry = declare_branches(session, args.files, note=args.note)
+            what = "branches declared: " + ", ".join(entry["data"]["files"])
+        save_project(session, args.project)
+        print(f"{what[0].upper()}{what[1:]} at entry {entry['seq']}; saved {args.project}")
         return 0
 
     if args.action == "submission":
