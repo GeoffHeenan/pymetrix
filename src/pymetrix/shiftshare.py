@@ -92,6 +92,9 @@ class FittedShiftShare:
     provenance: Any = field(default=None, repr=False)
     se_cluster: float | None = None  # clustered by region_clusters, when given
     region_clusters: int | None = None  # the number of region clusters
+    first_stage_f_classic: float = float("nan")  # homoskedastic first-stage F: the Cragg-Donald F (one instrument)
+    first_stage_f_exposure: float = float("nan")  # exposure-robust first-stage F (AKM, or BHJ's with se="bhj")
+    kleibergen_paap_f: float = float("nan")  # Kleibergen-Paap rk Wald F: robust, or clustered by region_clusters
 
     stage = "estimate"
 
@@ -104,7 +107,31 @@ class FittedShiftShare:
 
     @property
     def stats(self) -> dict[str, float]:
-        return {"nobs": float(self.nobs), "industries": float(len(self.industries)), "first_stage_f": self.first_stage_f}
+        return {"nobs": float(self.nobs), "industries": float(len(self.industries)), "first_stage_f": self.first_stage_f,
+                "cragg_donald_f": self.first_stage_f_classic, "kleibergen_paap_f": self.kleibergen_paap_f,
+                "first_stage_f_exposure": self.first_stage_f_exposure}
+
+    def _weak_statistic(self) -> tuple[float, str]:
+        """The first-stage F that goes with the standard error the estimate carries, and its name."""
+        exposure = "BHJ shock-level" if self.se == "bhj" else "AKM"
+        return {"robust": (self.first_stage_f, "heteroskedasticity-robust first-stage F"),
+                "cluster": (self.kleibergen_paap_f, f"Kleibergen-Paap rk Wald F clustered by region ({self.region_clusters} clusters)"),
+                }.get(self.se, (self.first_stage_f_exposure, f"exposure-robust ({exposure}) first-stage F"))
+
+    def _result_cautions(self) -> tuple[str, ...]:
+        """"Weak instruments: ..." when the first-stage F that goes with the estimate's standard error (robust,
+        clustered Kleibergen-Paap, or exposure-robust AKM or BHJ) is below 23.1, Montiel Olea and Pflueger's
+        conservative critical value (with one instrument the effective F is the robust F)."""
+        from .estimation.fitted import WEAK_INSTRUMENTS
+        from .estimation.weak_iv import MONTIEL_OLEA_PFLUEGER
+
+        value, name = self._weak_statistic()
+        if not value < MONTIEL_OLEA_PFLUEGER:  # NaN (a result saved before these statistics): nothing to say
+            return ()
+        return (f"{WEAK_INSTRUMENTS}the shift-share instrument's {name} is {value:.2f}, below {MONTIEL_OLEA_PFLUEGER:g}, "
+                "Montiel Olea and Pflueger's conservative critical value for one instrument (the robust F is then their "
+                f"effective F), with the {self.se} standard errors the estimate carries. The 2SLS estimate can be badly "
+                "biased towards OLS and its intervals too narrow; the AKM0 confidence set stays valid with a weak instrument.",)
 
     def summary(self) -> Table:
         rows, index = [], []
@@ -119,12 +146,17 @@ class FittedShiftShare:
         index.append("AKM0 (null imposed)")
         notes = [f"2SLS of {self.outcome} on {self.treatment}, instrument sum_k share_k x shock_k over {len(self.industries)} industries; "
                  f"{self.nobs} regions" + (f"; controls {', '.join(self.controls)}" if self.controls else "") + ".",
-                 f"First stage: coefficient {self.first_stage:.4g}, robust F {self.first_stage_f:.2f}.",
+                 f"First stage: coefficient {self.first_stage:.4g}; F classic (Cragg-Donald) {self.first_stage_f_classic:.2f}, "
+                 f"robust {self.first_stage_f:.2f}, exposure-robust ({'BHJ' if self.se == 'bhj' else 'AKM'}) {self.first_stage_f_exposure:.2f}"
+                 + (f", Kleibergen-Paap rk Wald clustered by region {self.kleibergen_paap_f:.2f}." if self.region_clusters
+                    else f", Kleibergen-Paap rk Wald {self.kleibergen_paap_f:.2f}."),
+                 "Stock-Yogo critical values (2SLS maximal size 10%/15%/20%/25%, for the classic F): 16.38 / 8.96 / 6.66 / 5.53.",
                  "AKM and BHJ allow regions with similar shares to have correlated errors"
                  + (f"; industries clustered into {self.shock_clusters} groups." if self.shock_clusters else "."),
                  "BHJ's shock-level IV reproduces the coefficient exactly (ss.shock_level())."]
         if lo > hi:
             notes.append(f"The AKM0 set is everything outside ({hi:.4g}, {lo:.4g}): the instrument is weak.")
+        notes = [*self._result_cautions(), *notes]
         return Table(_micro.interval_columns(self.alpha), rows, index=index, index_name="standard error", title=f"Shift-share IV: effect of {self.treatment} on {self.outcome}",
                      notes=tuple(notes))
 
@@ -280,6 +312,16 @@ def shift_share(data: Dataset, outcome: str, treatment: str, shares: Sequence[st
         pi = float(np.sum(e * Bt * xt) / np.sum(e * Bt**2))
         u = xt - pi * Bt
         se_pi = np.sqrt(np.sum((e * Bt * u) ** 2)) / np.sum(e * Bt**2)
+        bb = float(np.sum(e * Bt**2))
+        f_classic = float(pi**2 * bb / (np.sum(e * u**2) / (n - W.shape[1] - 1)))  # the Cragg-Donald F, one instrument
+        R1 = S.T @ (e * u)  # the share-weighted first-stage residuals, as R for the second stage
+        se_pi_exposure = np.sqrt(np.sum(_cluster_sum((g if se == "bhj" else Xhat) * R1, clusters) ** 2)) / bb
+        f_exposure = float((pi / se_pi_exposure) ** 2) if se_pi_exposure > 0 else float("nan")
+        from .estimation.covariance import Cluster
+        from .estimation.weak_iv import kleibergen_paap_f
+
+        kp = kleibergen_paap_f(x * sw, B * sw, W * sw[:, None], Cluster("region") if groups is not None else "white",
+                               groups=[groups] if groups is not None else ())
         # shock level and Rotemberg weights
         sk = S.T @ e
         with np.errstate(invalid="ignore", divide="ignore"):
@@ -298,4 +340,5 @@ def shift_share(data: Dataset, outcome: str, treatment: str, shares: Sequence[st
                             (float(interval[0]), float(interval[1])), pi, float((pi / se_pi) ** 2), se, pd.Series(g, index=industries, name="shock"),
                             pd.Series(B, index=index, name="instrument"), pd.DataFrame(S, index=index, columns=industries), pd.Series(sk, index=industries, name="exposure"),
                             rot, shock_frame, n, len(np.unique(clusters)) if clusters is not None else None, alpha, prov,
-                            se_cluster, int(groups.max()) + 1 if groups is not None else None)
+                            se_cluster, int(groups.max()) + 1 if groups is not None else None, f_classic, f_exposure,
+                            float("nan") if kp is None else kp)

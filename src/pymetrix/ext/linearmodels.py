@@ -170,15 +170,24 @@ def _first_stage(res: Any, q: int) -> dict[str, float]:
         return {}
 
 
-def _first_stage_extra(res: Any, d: Any, cov: Any) -> dict[str, Any]:
-    """``first_stage_F``, and with one excluded instrument and a robust, kernel or clustered covariance the same
-    number as ``effective_first_stage_F`` (Montiel Olea and Pflueger's effective F is the robust F with one
-    instrument)."""
-    F = _first_stage(res, len(d.z_names))
-    out: dict[str, Any] = {"first_stage_F": F}
-    if cov != "classic" and len(F) == 1 and len(d.z_names) == 1:
-        out["effective_first_stage_F"] = dict(F)
+def _first_stage_extra(res: Any, d: Any, method: Any, data: Any, estimator: str = "2SLS") -> dict[str, Any]:
+    """``first_stage_F`` (linearmodels'), and the weak-instrument diagnostics computed on the same design
+    (``estimation.weak_iv.from_design``): the Cragg-Donald F, the Kleibergen-Paap F under a robust, kernel or
+    clustered covariance, Stock and Yogo's critical values and, with one endogenous regressor, the effective F."""
+    from ..estimation import weak_iv
+
+    out: dict[str, Any] = {"first_stage_F": _first_stage(res, len(d.z_names))}
+    try:
+        out.update(weak_iv.from_design(d, list(method.endog), method, data, estimator))
+    except (SpecificationError, np.linalg.LinAlgError, ValueError):  # diagnostics are informative, not essential
+        pass
     return out
+
+
+def _weak_stats(extra: dict[str, Any]) -> dict[str, float]:
+    from ..estimation import weak_iv
+
+    return weak_iv.statistics(extra)
 
 
 @dataclass(frozen=True)
@@ -217,8 +226,9 @@ class LIML(_Wrapped):
         with specs.ADAPTER.run(self.adapter_spec, self) as run:
             model = run.call("model", iv.IVLIML, y, exog, endog, inst, weights=w, fuller=self.fuller, kappa=kappa)
             res = run.call("fit", model.fit, cov_type=cov_type, debiased=self.debiased, **config)
-        stats = {**_iv_stats(res, len(d.y), len(d.names)), "kappa": float(res.kappa)}
-        extra = {**_first_stage_extra(res, d, self.cov), "instrument_names": d.z_names}
+        extra = {**_first_stage_extra(res, d, self, data, "LIML" if kappa is None and not self.fuller else "2SLS"),
+                 "instrument_names": d.z_names}
+        stats = {**_iv_stats(res, len(d.y), len(d.names)), "kappa": float(res.kappa), **_weak_stats(extra)}
         return _result(eq, self, data, d, res, d.index, extra, stats, d.names, d.X, run.record, _instrument_vars(self.instruments),
                        weights=weights)
 
@@ -265,8 +275,9 @@ class IVGMM(_Wrapped):
         if getattr(res, "iterations", 0) and res.iterations >= self.iter_limit > 2:
             run.message(f"IV-GMM stopped at iter_limit={self.iter_limit} iterations")
         j = res.j_stat
-        stats = {**_iv_stats(res, len(d.y), len(d.names)), "hansen_j": float(j.stat), "hansen_j_pvalue": float(j.pval)}
-        extra = {**_first_stage_extra(res, d, self.cov), "instrument_names": d.z_names, "j_df": int(j.df)}
+        extra = {**_first_stage_extra(res, d, self, data), "instrument_names": d.z_names, "j_df": int(j.df)}
+        stats = {**_iv_stats(res, len(d.y), len(d.names)), "hansen_j": float(j.stat), "hansen_j_pvalue": float(j.pval),
+                 **_weak_stats(extra)}
         return _result(eq, self, data, d, res, d.index, extra, stats, d.names, d.X, run.record, _instrument_vars(self.instruments),
                        weights=weights)
 

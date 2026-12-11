@@ -105,6 +105,20 @@ blocking you, say so: that is how priorities get set.
   more than 5000 levels in all (the dummies' leverage inverts their cross-product: put the smaller effects in as
   `C(...)` dummies). ML, GMM, systems and the estimators wrapped from linearmodels (LIML, IV-GMM, panels) keep their
   own choices: there, `cov="white"` with `debiased=False` is linearmodels' HC0. HC4m is not offered.
+- **Weak-instrument diagnostics** (first-stage, Cragg-Donald, Kleibergen-Paap and effective F's, Stock-Yogo critical
+  values, and the caution built on them) cover linear 2SLS, LIML, IV-GMM and linear GMM, LP-IV, shift-share IV and
+  proxy SVARs. Not covered: explicit-form (nonlinear) IV and GMM, and `MomentGMM` (no first stage to read off),
+  systems (3SLS, FIML) and panel IV. The Kleibergen-Paap F is not computed with two-way clustering, and its HAC form
+  uses the fit's Bartlett lags (no automatic bandwidth of its own). The Stock-Yogo tables are Stock and Yogo's (2005):
+  maximal size for 2SLS and LIML with one or two endogenous regressors, relative bias for 2SLS with up to three, 1 to 30
+  instruments; there are no Fuller or k-class tables (those fits are held to the 2SLS values), and beyond the tables
+  the caution falls back to 10. Stock-Yogo values assume i.i.d. errors: against the Kleibergen-Paap F they are
+  indicative only (the caution says so). The effective F is Montiel Olea and Pflueger's with one endogenous regressor
+  only, held to their conservative 23.1 (no K_eff-specific or TSLS-bias critical values), and the Sanderson-Windmeijer
+  F's are not computed. GMM and IV-GMM are held to the 2SLS tables (Stock and Yogo give none for GMM). The proxy
+  SVAR's weak-proxy caution has no weak-instrument-robust confidence sets for the responses (Montiel Olea, Stock and
+  Watson 2021) to go with it, and its bootstrap bands are not robust to a weak proxy; LP-IV has no weak-IV-robust
+  bands either (each horizon's regression takes `anderson_rubin` and `anderson_rubin_set`).
 - **GMM on moment functions** (`MomentGMM`) is code only, with numerical derivatives, and has no dialog (a Python
   function cannot be a dialog field).
 - **Regression without a formula** (`pymetrix.ols`) is least squares only (no IV, ML or fixed effects to absorb:
@@ -151,7 +165,8 @@ blocking you, say so: that is how priorities get set.
   one endogenous regressor and one shift-share instrument (no overidentified or multiple-shock designs), region
   clusters in one dimension only (`region_clusters=`, not two-way), no shock-level controls in the BHJ regression (it has no
   constant, which is what makes it equal the regional IV; control for the sum of shares at the regional level), no
-  AKM degrees-of-freedom correction, and Rotemberg weights without each share's first-stage F; AKM needs no more
+  AKM degrees-of-freedom correction, and Rotemberg weights without each share's first-stage F (the instrument's own
+  first stage reports classic, robust, exposure-robust and Kleibergen-Paap F's); AKM needs no more
   industries than regions. Interactive fixed effects need a balanced panel without gaps; the bias correction covers
   heteroskedasticity across units and over time only (not serial or cross-sectional correlation, Bai's D term), and
   the number of factors is chosen from the residuals of the fit with the most factors; there is no dynamic-panel
