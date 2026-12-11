@@ -1202,7 +1202,7 @@ add_topic("reports", "Reports", """
     numbers as numbers, so they can be reused. Word and HTML follow the report's order,
     with numbered tables and figures.
 
-    An appendix lists where every number came from: the data's vintages (when each
+    An appendix lists where every number came from: the data vintages (when each
     series was released), the sample, the method and the version of pymetrix. A reader
     can then tell whether two reports used the same data, and reproduce either.
     """, (), ("forecast-workflow",))
@@ -1272,6 +1272,21 @@ add_topic("programs-and-projects", "Reading and writing projects from programs",
     data. Each result's provenance, each save of a project and each saved result also
     record the pymetrix commit beside the version, when pymetrix runs from a checkout of
     its source, and whether the code differed from that commit.
+
+    Two sessions, windows, processes or people may have the same project open. A
+    session remembers the revision of its file (the SHA-256 of its bytes) as it opened
+    or last saved it, and save_project checks that the file is still that revision,
+    under a short lock (a .<name>.lock file beside the project, created exclusively and
+    taken over if a crashed process left it). If another session saved the file since,
+    the save is refused with ProjectChangedOnDisk (pymetrix.errors) and the file is left
+    byte for byte as it was; the session keeps its unsaved work. Save to another file,
+    open the file again, or pass overwrite=True to replace it regardless. In the app,
+    File → Save project says "This workfile changed on disk." and offers Save a copy…
+    and Reopen the latest version… (which asks first about the unsaved changes).
+    Nothing is merged. A save that is refused, or fails, after observers were told of it
+    ("saving") puts the session's attachments back as they were, so a plugin's record
+    of the save (a Lab Book's "saved" entry) is taken back too. A new project, a save to
+    another file, a file deleted since, and autosave copies are saved without the check.
 
     These names (Call, make_call, the codec's encode and decode, Session.attachments) are
     a public interface, provisional before version 1.0: documented and tested as public,

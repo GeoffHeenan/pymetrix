@@ -266,3 +266,24 @@ def test_the_dialog(setup):
     assert s.objects["f2"].parameters["gamma"].to_numpy() == pytest.approx([0, 0.2, 0, 0, 0, 0, 0, 0], abs=1e-12)
     assert cls("forecast_round", backtest="").validate(s) == ["choose the backtest whose errors set the uncertainty"]
     assert cls("forecast_round", uncertainty_from="given", uncertainty="x").validate(s)
+
+
+def test_the_chart_says_what_it_leaves_out():
+    """Issue #88: the footnote says how much probability lies outside the widest band, and what a narrower span of
+    dates or range of values cuts off the fan; nothing more when nothing is cut."""
+    from pymetrix.figures import Fan, Figure, Panel
+
+    path = pd.Series([2.0, 2.2, 2.4, 2.5], index=pd.period_range("2026Q1", periods=4, freq="Q"))
+    fan = fan_chart(path, uncertainty=[0.5, 0.8, 1.0, 1.2], skew=0.3, coverages=(0.3, 0.6, 0.9))
+    fig = fan.plot()
+    assert fig._footnote() == "Bands of 30% to 90%: the outer 10% of the probability is not drawn."
+    clipped = fig.with_options(ylim=(0, 4), span=(None, "2026Q3"))._footnote()
+    assert clipped.endswith("Clipped: the fan's period 2026Q4 is outside the dates shown; the value axis cuts off the fan's bands above 4.")
+    low = fig.set(0, ylim=(1, 20))
+    assert low._footnote().endswith("Clipped: the value axis cuts off the fan's bands below 1.")
+    assert "cuts off the fan's bands below 1" in low.describe(technical=False) and "below 1" in low.matplotlib_code()
+    roomy = fig.with_options(ylim=(-10, 10), span=("2025Q1", "2027Q4"))
+    assert "Clipped" not in roomy._footnote() and "Clipped" not in roomy.describe(technical=False)
+    low.draw()
+    plain = Figure((Panel((Fan.normal(path, pd.Series(1.0, index=path.index)),)),), span=("2026Q2", None))
+    assert plain._footnote() == "Clipped: the fan's period 2026Q1 is outside the dates shown."

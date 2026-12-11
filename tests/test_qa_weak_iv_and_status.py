@@ -75,6 +75,33 @@ def test_a_robust_iv_fit_is_judged_by_the_effective_f_against_montiel_olea_pflue
     assert strong.extra["effective_first_stage_F"]["xs"] > MONTIEL_OLEA_PFLUEGER and result_cautions(strong) == ()
 
 
+def test_the_montiel_olea_pflueger_cut_off_is_their_published_critical_value():
+    """23.1 is Montiel Olea and Pflueger's (2013) simplified, conservative critical value (K_eff = 1) for a 5% test that
+    the worst-case bias exceeds tau = 10% of the benchmark: the 95% quantile of a noncentral chi-squared with one
+    degree of freedom and noncentrality 1 / tau (23.1085; their table gives 23.109)."""
+    from scipy.stats import ncx2
+
+    assert MONTIEL_OLEA_PFLUEGER == pytest.approx(ncx2.ppf(0.95, 1, 1 / 0.10), abs=0.01)
+
+
+def test_the_effective_f_with_several_instruments_under_a_robust_covariance():
+    """pi' Z'Z pi / tr(V_pi Z'Z), V_pi the HC1 covariance of the first stage's coefficients on the (partialled)
+    excluded instruments, as Montiel Olea and Pflueger define the effective F."""
+    from pymetrix.estimation.methods import _effective_first_stage
+
+    data = _iv_data()
+    f = data.frame
+    const = np.ones((N, 1))
+    Z = f[["z", "z2"]].to_numpy()
+    first = sm.OLS(f["xw"], sm.add_constant(f[["z", "z2"]])).fit(cov_type="HC1")
+    pi, V = first.params[["z", "z2"]].to_numpy(), first.cov_params().loc[["z", "z2"], ["z", "z2"]].to_numpy()
+    zc = Z - Z.mean(axis=0)
+    zz = zc.T @ zc
+    expected = float(pi @ zz @ pi / np.trace(V @ zz))
+    found = _effective_first_stage("white", f["xw"].to_numpy(), const, Z, N - 3, {})
+    assert found == pytest.approx(expected, rel=1e-8)
+
+
 def test_the_effective_f_is_the_classic_f_under_a_classic_covariance():
     from pymetrix.estimation.methods import _effective_first_stage
 

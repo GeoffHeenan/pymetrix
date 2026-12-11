@@ -64,15 +64,18 @@ def is_negator(word: str) -> bool:
 
 _VOWELS = re.compile(r"[aeiouy]+")
 # vowel pairs spoken as two syllables, which the vowel groups count as one: among them "io" ("radio", "scenario";
-# not "nation", "region", "union", "billion", "behaviour", where it is one vowel sound) and "-ious" after a consonant
-# that does not soften it ("obvious"; not "precious", "religious", "anxious"). A plural in "-ies" adds nothing:
-# "policies" and "economies" have the syllables of "policy" and "economy".
-_ADD = (re.compile(r"(?<![tcs])ia"), re.compile(r"ciat"), re.compile(r"(?:[^tscgnxl]|(?<!l)l)io(?!u)"),
+# not "nation", "region", "union", "billion", "behaviour", where it is one vowel sound), "-tio" ending a word ("ratio",
+# "patio"; not "nation", where "-tion" is one syllable) and "-ious" after a consonant that does not soften it
+# ("obvious"; not "precious", "religious", "anxious"). A plural in "-ies" adds nothing: "policies" and "economies"
+# have the syllables of "policy" and "economy".
+_ADD = (re.compile(r"(?<![tcs])ia"), re.compile(r"ciat"), re.compile(r"(?:[^tscgnxl]|(?<!l)l)io(?!u)"), re.compile(r"tios?$"),
         re.compile(r"[^tscgx]ious$"), re.compile(r"(?<![gq])ua"), re.compile(r"iu"), re.compile(r"eo"),
         re.compile(r"[aeiou]ing$"), re.compile(r"ism$"), re.compile(r"ie[rt]$"))
-# a final e not spoken ("rate", "measures", "raised"), and one inside a word before a suffix ("statement", "closely")
+# a final e not spoken ("rate", "measures", "raised"), one inside a word before a suffix ("statement", "closely"), and
+# the final e of the first part of a compound ("households", "shareholders", "framework"; not "rework")
 _SILENT = (re.compile(r"(?:[^aeiouyl]|[aeiouy]l)e$"), re.compile(r"[^aeiou]es$"), re.compile(r"[^aeioutd]ed$"),
-           re.compile(r"[^aeioul]e(?:ments?|ly|ful|fully|ness|less)$"), re.compile(r"^fore"))
+           re.compile(r"[^aeioul]e(?:ments?|ly|ful|fully|ness|less)$"), re.compile(r"^fore"),
+           re.compile(r"[aeiouy][^aeiouy]e(?:holds?|holders?|holding|works?|workers?)$"))
 _KEEP_ES = re.compile(r"(?:[sxz]|[cs]h|[cg])es$")  # "rises", "taxes", "changes": the -es is spoken
 _EXCEPTIONS = {"the": 1, "are": 1, "were": 1, "there": 1, "where": 1, "here": 1, "one": 1, "once": 1, "done": 1,
                "gone": 1, "some": 1, "come": 1, "more": 1, "every": 3, "everything": 4, "different": 3, "business": 2,

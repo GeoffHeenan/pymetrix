@@ -72,16 +72,18 @@ def test_the_syllable_rules_match_words_counted_by_hand():
     words = dict(zip(HAND[::2], map(int, HAND[1::2])))
     wrong = {w: (n, rules.syllables(w)) for w, n in words.items() if rules.syllables(w) != n}
     assert len(words) == 200
-    assert len(wrong) <= 4, wrong  # 98 per cent or better (one wrong today: "households", a compound)
+    assert len(wrong) <= 4, wrong  # 98 per cent or better (none wrong today)
     assert rules.syllables("inflation-targeting") == 3 + 3 and rules.syllables("2.5%") == 1
 
 
 # words a rule once miscounted, counted by hand: plurals in -ies (no syllable added), "io" spoken as one vowel sound
-# (union, billion, region, behaviour) or two (radio, scenario), and -ious
+# (union, billion, region, behaviour) or two (radio, scenario, ratio), -ious, and compounds whose first part ends in
+# a silent e (households)
 MORE = dict(policies=3, economies=4, series=2, studies=2, supplies=2, companies=3, currencies=3, activities=4,
             priorities=4, authorities=4, uncertainties=4, billion=2, million=2, union=2, opinion=3, region=2,
             behaviour=3, obvious=3, creates=2, anxious=2, religious=3, precious=2, senior=2, scenario=4, radio=3,
-            portfolio=4, champion=3, violence=3)
+            portfolio=4, champion=3, violence=3, ratio=3, ratios=3, patio=3, nation=2, nations=2, ration=2,
+            households=2, household=2, shareholders=3, stakeholder=3, framework=2, homework=2, rework=2, network=2)
 
 
 def test_the_syllable_rules_on_plurals_and_io():

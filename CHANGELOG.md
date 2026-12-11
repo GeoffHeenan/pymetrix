@@ -42,6 +42,37 @@
   before; an autosave copy now records the project's revision, so recovered work is refused in the same way if the
   project was saved after the crash. Saving checks before the Lab Book records the save, so a refused save leaves no
   "saved" entry behind. Opening reads the file once more, to take its digest. Nothing is merged.
+- **A save refused at the last moment no longer leaves a Lab Book "saved" entry in memory.** If another session saved
+  the project while the archive was being written (after the first check, before the check under the lock), the save
+  was refused but the Lab Book had already recorded it, and the entry stayed in the session's book, to be written by
+  its next save. A save that is refused or fails after the `saving` event now puts the session's attachments back as
+  they were, and the Lab Book takes back its entry. The help topic *Reading and writing projects from programs* and
+  the how-to *Save, reopen and share a project* describe the revision check, `ProjectChangedOnDisk`, **Save a copy…**
+  / **Reopen the latest version…** and the lock file.
+- **The Superior predictive ability dialog has an Outturn field.** `Backtest.spa` took `outturn=` but its dialog
+  did not, so backtests scored against different releases could not be tested from the app: the test was refused,
+  naming the conflicting period, with no way to choose the common outturn. Forecast → Superior predictive ability now
+  has the Outturn dataset field (advanced) that Compare backtests, Combine forecasts and Compare many forecasts have,
+  recorded in the generated code as `outturn=`, and the result's details say which outturn the losses use.
+- **A report's appendix says "data vintages" throughout.** A real-time backtest's row read "y: 12 vintages, ... ; the
+  vintage differs by forecast origin" under the column "data vintages (release dates)", and a real-time study's data
+  type said "from the vintages published"; both now say data vintages, as the column and the Reports help topic do.
+- **A fan chart says what it leaves out.** A fan drawn over fewer dates than it covers (`span`) or a narrower range
+  of values (`ylim`, or a panel's `set(ylim=...)`) lost periods or the ends of its bands without a word. The footnote
+  now adds, when it happens, "Clipped: the fan's periods 2025Q1 to 2025Q2 are outside the dates shown; the value axis
+  cuts off the fan's bands above 4." (in the drawn figure, its alt text and its matplotlib code; the figure's data are
+  unchanged). `FanChart.plot` also says how much probability lies outside the widest band ("Bands of 10% to 90%: the
+  outer 10% of the probability is not drawn.").
+- **pymetrix-text counts "ratio" and "households" right.** The rule-based syllable counter gave "ratio" (and "patio",
+  "ratios") 2 syllables, taking its "-tio" for the one-syllable "-tion", and "households" 3, sounding the e of
+  "house". A word ending in "-tio(s)" now counts the i and o apart, and the silent e ending the first part of a
+  compound before "hold", "holder" or "work" ("households", "shareholders", "framework") is not counted; "nation",
+  "rework" and "network" are unchanged. The 200 hand-counted words now all match. Readability scores computed with
+  `syllables="rules"` on text containing such words change slightly.
+- **The weak-instrument cut-off is checked against Montiel Olea and Pflueger.** Tests now pin 23.1 to their simplified
+  critical value (the 95% quantile of a noncentral chi-squared with one degree of freedom and noncentrality 10:
+  23.1085), and the effective F with several instruments under a robust covariance to its definition; the behaviour
+  is unchanged.
 
 ### Changed
 
@@ -146,6 +177,23 @@
 
 ### Added
 
+- **Lab Book: Verify workfile and Verify submission… in the app.** The Lab book panel has two new buttons: **Verify
+  workfile** runs `verify` on the project as last saved (saying so when the session has unsaved changes), and
+  **Verify submission…** asks for a deposit's folder and runs `verify_submission` on it; each shows the report the
+  command line prints, with Copy.
+- **Lab Book: `declare-environment` and `declare-branches` at the command line.** `pymetrix-labbook
+  declare-environment study.pymx --lock prep/requirements.txt --python 3.12.14 --package numpy==2.5.5 --note ...`
+  (`--stage`, default `preparation`) and `pymetrix-labbook declare-branches study.pymx study-r2.pymx study-k7.pymx`
+  record the declarations of `declare_environment` and `declare_branches` and save the project in place, as
+  `handover` does (with `--author`, `--note` and `--trust`); a save over a project saved meanwhile is refused, with
+  exit code 1.
+- **Verify submission checks every recorded cell, not only coefficients, standard errors and N.** A publication
+  table's t statistics, p-values and confidence intervals (by term, as the fit's coefficient table gives them) and the
+  fit's statistics (R², adjusted R², the regression's standard error, the residual sum of squares, the
+  log-likelihood, AIC, BIC, Hannan-Quinn, the residual degrees of freedom and Durbin-Watson) are read from its
+  columns (`t_stat`, `p_value`, `ci_low`, `ci_high`, `r2`, `adj_r2`, `aic`...; `--column` maps others) and checked
+  against the replay; a pymetrix export is inventoried with every one its results have. Without a replay, the lab
+  book's record gives the t statistic too; the others are listed as not checked.
 - **Weak-instrument diagnostics for every IV-type estimator.** 2SLS, LIML, IV-GMM and linear GMM fits report, in the
   summary, the Statistics table (`fit.stats`, so `Results.stats("cragg_donald_f", "kleibergen_paap_f")`) and
   `fit.test("first_stage").details`: the Cragg-Donald Wald F, the Kleibergen-Paap rk Wald F with a robust, HAC or
@@ -161,7 +209,6 @@
   weak horizons), shift-share IV (the F that goes with the chosen standard error) and proxy SVARs (Montiel Olea, Stock
   and Watson's weak-proxy warning) now carry a "Weak instruments: ..." caution, as IV fits do, in their summary,
   window, Problems and reports.
-
 - **ALFRED's vintages cached, several series in one call.** `read_vintages` keeps ALFRED's answer on disk
   (`~/.pymetrix/cache/alfred`, or under `$PYMETRIX_HOME`; only the observations and the request without its key,
   never the key): a copy of every vintage is used for a day (`CACHE_DAYS`), one of vintages all in the past for good.
