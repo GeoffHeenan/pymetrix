@@ -5,14 +5,15 @@
 - **Demo: capital inflows to emerging markets** (`pymetrix.demo("capital_inflows")`, File → Open demo project and the
   Start window's Demos page): surveillance of gross capital inflows (non-residents' net incurrence of liabilities:
   direct, portfolio debt, portfolio equity and other investment less the IMF's SDR allocations) to 20 emerging
-  markets. Its first window counts, for each country and quarter from 2007, how many of three published surge rules
+  markets. Its first window counts, for each country and quarter from 2007, how many of four published surge rules
   flag a surge: Forbes and Warnock (2012), the year-on-year change in 4-quarter inflows more than two standard
-  deviations above its 5-year mean; Ghosh, Ostry and Qureshi (2014), inflows as % of GDP in the top 30% of both the
-  country's and all 20's readings; and Hamilton's (2018) regression filter, inflows more than one standard deviation
-  above its trend. Behind it, a heatmap of each country's inflows (4-quarter sum, % of GDP) as a z-score against its
+  deviations above its 5-year mean; Ghosh, Qureshi, Kim and Zalduendo (2014), inflows as % of GDP in the top 30% of
+  both the country's and all 20's readings, and in the highest of three k-means clusters of the country's readings;
+  and Hamilton's (2018) regression filter, inflows more than one standard deviation above its trend. Behind it, a heatmap of each country's inflows (4-quarter sum, % of GDP) as a z-score against its
   own 2008Q4-2019Q4 history, by region with a composite, and one of the group's inflows by type. Built from the app's
-  own dialogs (Load example, Generate series, Aggregate over entities, Filter, Panel to wide, Surveillance heatmap);
-  its script shows the live IMF SDMX calls.
+  own dialogs (Load example, Generate series, Aggregate over entities, Filter, Panel to wide, Surveillance heatmap),
+  with the k-means rule as a step in code (clustering each country separately); its script shows the live IMF SDMX
+  calls.
 - **Example dataset `em_capital_flows`:** a snapshot of the IMF's balance of payments (BPM6) and WEO GDP for those 20
   economies, 2000Q1-2026Q2 (balanced from 2008Q1; each country's unbroken run of quarters, China's from 2007Q1,
   India's from 2008Q1, Malaysia's from 2002Q1), with the SDR allocations within other investment as their own series,

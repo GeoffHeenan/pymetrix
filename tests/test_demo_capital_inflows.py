@@ -53,9 +53,9 @@ def test_the_demo_builds_offline_with_the_numbers_it_shows(offline):
     assert types.loc["other_gdp", q("2021Q3")] == pytest.approx(0.123, abs=1e-3)  # the SDR allocation left out
     assert countries.loc["Composite", q("2026Q2")] == pytest.approx(-0.2320, abs=1e-4)
     count = s["flows"].frame["surges"].unstack("country")
-    assert count.loc[q("2007Q4")].mean() == pytest.approx(1.706, abs=1e-3)  # the pre-crisis boom: 17 countries with all three rules
-    assert count.loc[q("2009Q2")].mean() == pytest.approx(0.222, abs=1e-3)  # after Lehman
-    assert count["BRA"].loc[q("2007Q2"):q("2008Q2")].tolist() == [3, 3, 2, 2, 0]
+    assert count.loc[q("2007Q4")].mean() == pytest.approx(2.471, abs=1e-3)  # the pre-crisis boom: 17 countries with all four rules
+    assert count.loc[q("2009Q2")].mean() == pytest.approx(0.389, abs=1e-3)  # after Lehman
+    assert count["BRA"].loc[q("2007Q2"):q("2008Q2")].tolist() == [4, 4, 3, 3, 0]
     assert {c: str(count[c].first_valid_index()) for c in ("CHN", "IND", "MYS")} == {"CHN": "2013Q3", "IND": "2014Q3", "MYS": "2008Q3"}
 
 
@@ -82,7 +82,7 @@ def test_its_headline_windows_open_on_views_they_have():
         assert view in [t for t, _ in view_sections(s[obj])]
 
 
-def test_the_surge_count_is_the_three_published_rules():
+def test_the_surge_count_is_the_four_published_rules():
     """Each rule recomputed by hand for Mexico (and the full sample for Ghosh et al.'s second percentile)."""
     s = demo("capital_inflows")
     f = s["flows"].frame
@@ -98,10 +98,18 @@ def test_the_surge_count_is_the_three_published_rules():
     fw = (z > 2).astype(float).where(z.notna())
     assert np.allclose(mex["forbes_warnock"], fw, equal_nan=True)
 
-    own = x.rank() > 0.7 * x.count()  # Ghosh et al.: top 30% of the country's and of all 20's readings
+    own = x.rank() > 0.7 * x.count()  # Ghosh et al.'s threshold: top 30% of the country's and of all 20's readings
     everyone = inflows.stack().rank() > 0.7 * inflows.stack().count()
     gh = (own & everyone.xs("MEX", level=1).reindex(x.index, fill_value=False)).astype(float).where(x.notna())
-    assert np.allclose(mex["ghosh"], gh, equal_nan=True)
+    assert np.allclose(mex["ghosh_threshold"], gh, equal_nan=True)
+
+    v = x.dropna().sort_values()  # Ghosh et al.'s clusters: the best split of the sorted readings into three runs
+    a = v.to_numpy()
+    ss = lambda lo, hi: ((a[lo:hi] - a[lo:hi].mean()) ** 2).sum()
+    _, j = min(((i, j) for i in range(1, len(a) - 1) for j in range(i + 1, len(a))), key=lambda c: ss(0, c[0]) + ss(*c) + ss(c[1], len(a)))
+    km = pd.Series(0.0, index=v.index)
+    km.iloc[j:] = 1.0  # the highest cluster
+    assert np.allclose(mex["ghosh_clusters"], km.reindex(x.index), equal_nan=True)
 
     y = x.dropna()  # Hamilton: y[t] on a constant and y[t-8] .. y[t-11]; a surge more than one SD above the fit
     lags = pd.concat({k: y.shift(k) for k in range(8, 12)}, axis=1).dropna()
@@ -111,5 +119,5 @@ def test_the_surge_count_is_the_three_published_rules():
     ham = (cycle > cycle.std(ddof=1)).astype(float).where(cycle.notna())
     assert np.allclose(mex["hamilton"], ham, equal_nan=True)
 
-    assert np.allclose(mex["surges"], fw + gh + ham, equal_nan=True)
-    assert set(np.unique(f["surges"].dropna())) == {0, 1, 2, 3}
+    assert np.allclose(mex["surges"], fw + gh + km.reindex(x.index) + ham, equal_nan=True)
+    assert set(np.unique(f["surges"].dropna())) == {0, 1, 2, 3, 4}
