@@ -1,0 +1,63 @@
+{
+ "realtime_start": "1776-07-04",
+ "realtime_end": "9999-12-31",
+ "order_by": "release_date",
+ "sort_order": "asc",
+ "count": 13,
+ "offset": 0,
+ "limit": 10000,
+ "release_dates": [
+  {
+   "release_id": 192,
+   "date": "2026-01-06"
+  },
+  {
+   "release_id": 192,
+   "date": "2026-02-03"
+  },
+  {
+   "release_id": 192,
+   "date": "2026-03-10"
+  },
+  {
+   "release_id": 192,
+   "date": "2026-04-07"
+  },
+  {
+   "release_id": 192,
+   "date": "2026-05-05"
+  },
+  {
+   "release_id": 192,
+   "date": "2026-06-02"
+  },
+  {
+   "release_id": 192,
+   "date": "2026-07-07"
+  },
+  {
+   "release_id": 192,
+   "date": "2026-08-04"
+  },
+  {
+   "release_id": 192,
+   "date": "2026-09-01"
+  },
+  {
+   "release_id": 192,
+   "date": "2026-10-06"
+  },
+  {
+   "release_id": 192,
+   "date": "2026-11-03"
+  },
+  {
+   "release_id": 192,
+   "date": "2026-12-08"
+  },
+  {
+   "release_id": 192,
+   "date": "2027-01-05"
+  }
+ ]
+}

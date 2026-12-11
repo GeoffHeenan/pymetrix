@@ -884,6 +884,8 @@ def nowcast_backtest(model: Any, low: Dataset, high: Dataset, variable: str, qua
                  if weekly is not None else {}),
               **({"vintages": {n: [str(t.vintage_dates[0].date()), str(t.vintage_dates[-1].date()), len(t.vintage_dates)]
                                for n, t in tables.items() if t.vintage_dates}} if tables else {}),
+              **({"vintages cached": {n: t.cached for n, t in tables.items() if getattr(t, "cached", "")}}
+                 if any(getattr(t, "cached", "") for t in (tables or {}).values()) else {}),
               **({"vintages used": _vintages_used(frame["vintage"])} if "vintage" in frame.columns else {})},
         method={"type": "real-time nowcast backtest (each series' vintage as published by each day)" if tables else
                 "pseudo-real-time nowcast backtest (data as known on each day, not revised)",

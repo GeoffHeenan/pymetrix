@@ -278,7 +278,9 @@ class TrackNowcast(Command):
     stacked bars by series or by group of series (Groups, e.g. surveys: pmi; real: gr gip), the effect of revised
     figures, and the effect of re-estimating the parameters on the days they are re-estimated; the parts add up to the
     change exactly. With the parameters estimated once (the default) every change is news. A bridge equation's or a
-    MIDAS regression's change is split into new data and re-estimation. A component bridge's change is split by
+    MIDAS regression's news is figure by figure too: its parameters held fixed, each new figure is added in the order it
+    was published (by the release calendar when given) and its impact is the change in the nowcast it makes, so an
+    impact depends on the figures added before it. A component bridge's change is split by
     component (the change in each one's contribution), and within each by release: its factor model's news by figure,
     or its new data, re-estimation and changes in the shares. The chart stops when the quarter's figure comes out and
     shows it as the outturn.
@@ -315,8 +317,8 @@ class TrackNowcast(Command):
     )
     topics: ClassVar[tuple[str, ...]] = _TOPICS
 
-    model: Annotated[str, Widget("object", source=_MODELS, help="a fitted dynamic factor model (news figure by figure), bridge equation, "
-                                                                "MIDAS regression or component bridge (each day's change by component)")]
+    model: Annotated[str, Widget("object", source=_MODELS, help="a fitted dynamic factor model, bridge equation or MIDAS regression (news "
+                                                                "figure by figure), or component bridge (each day's change by component)")]
     variable: Annotated[str, Widget("text", help="the quarterly series nowcast, e.g. gy")]
     quarter: Annotated[str, Widget("period", help="the quarter to follow, e.g. 2024Q4")]
     low: Annotated[str, Widget("object", source="Dataset", help="the quarterly data with the series nowcast")] = ""

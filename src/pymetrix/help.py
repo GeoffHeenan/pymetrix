@@ -1554,8 +1554,11 @@ add_topic("nowcast-evaluation", "Nowcast backtests and tracking", """
     the nowcast as steps over bars of each day's news by series, or by groups of series (surveys, real activity...).
     Revisions to earlier figures and, on days the model is re-estimated, the new parameters move the nowcast too, and
     are shown apart; the parts add up to the change exactly. Keep the parameters fixed (estimated once) to read
-    every change as news. A bridge equation or a MIDAS regression has no figure-by-figure news: its change is split
-    into new data and re-estimation.
+    every change as news. A bridge equation's or a MIDAS regression's news is figure by figure too: with its parameters
+    held fixed, the figures are added to the earlier data one at a time, in the order they were published (by the
+    release calendar when one is given), each figure's impact the change in the nowcast it makes; its expected value
+    is what the indicator's autoregression had filled in. As the months still missing are forecast from those known,
+    an impact depends on the figures added before it, so the order is recorded with the news.
 
     The window's News flow is the chart central banks publish with their nowcasts: the nowcast as a step line, one
     step on each day the data changed, over bars of each day's change by group (each series alone when no group
@@ -1594,7 +1597,11 @@ add_topic("real-time-data", "Real-time data: masks, release calendars and vintag
 
     Release calendars. ReleaseCalendar holds the day each figure was published, by series or by release (the
     Employment Situation publishes payrolls, unemployment and hours together), read from a table of series or
-    release, period and date, made from the fixed publication lags, or from ALFRED's vintage dates. as_of(...,
+    release, period and date, made from the fixed publication lags, from ALFRED's vintage dates, from FRED's release
+    calendar (from_fred: each series' release and its days, scheduled days to come included; each day publishes the
+    latest period ended before it, less the series' own delay, and a period keeps its first day), or from rules for
+    releases no provider lists (from_rules: "first Friday", "first business day", "about the 28th", weekends and US
+    federal holidays skipped); merge() puts calendars together. as_of(...,
     calendar=), nowcast_backtest(..., calendar=) and nowcast_tracking(..., calendar=) then date each figure by its
     actual release, and tracking adds the news up by release.
 
@@ -1614,8 +1621,8 @@ add_topic("real-time-data", "Real-time data: masks, release calendars and vintag
 
     In the app: Masked periods under Advanced in the bridge equation, MIDAS and dynamic factor model dialogs; Estimate
     → Mixed frequency → Vintages from ALFRED… (the FRED API key from FRED_API_KEY, or typed in File → Browse series…:
-    kept for the session, never in the step's code), Revision analysis… (Next ▸ from a vintage table) and Release
-    calendar from a table…; Data → Transform → Apply transformation codes…. The Nowcast backtest by release day… and
+    kept for the session, never in the step's code), Revision analysis… (Next ▸ from a vintage table), Release
+    calendar from a table…, Release calendar from FRED… (the same key) and Release calendar from rules…; Data → Transform → Apply transformation codes…. The Nowcast backtest by release day… and
     Track a nowcast… dialogs take the calendar (Release calendar) and weekly data (Weekly data) under Advanced, and the
     backtest the vintage tables (Vintages) and the outturn (Score against: the latest data, the first release or a
     chosen release).

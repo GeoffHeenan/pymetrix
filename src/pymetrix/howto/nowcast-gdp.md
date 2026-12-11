@@ -86,6 +86,18 @@ news.by_series                                    # gr -1.77, gip -1.36, pmi -0.
 april.nowcast_density("gy")                       # standard error 2.41, interval 0.70 to 8.65
 ```
 
+A bridge equation's news is figure by figure too: its parameters held fixed, each new figure is added in the order it
+was published, and its impact is the change in the nowcast it makes (so it depends on the figures added before it).
+
+```python
+from pymetrix import Bridge
+
+bridge = Bridge("gy ~ gr + pmi").fit(data, feb)
+bnews = bridge.news(data, apr, data, feb)         # 6.53 before, 1.09 after
+bnews.details                                     # February's PMI first (1 March): -2.66
+bnews.by_series                                   # gr -2.59, pmi -2.85
+```
+
 The news flow: the nowcast each week through the quarter, its changes split by indicator.
 
 ```python
