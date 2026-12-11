@@ -21,7 +21,8 @@ period ended before it, less as many periods as the series' latest figure says (
 is two periods back), and keeps a period's first day (later days are revised estimates). Rules
 (``from_rules``) give the days of releases FRED does not list: "first Friday", "third Wednesday", "last Thursday",
 "first business day", "10th business day", "day 28" or "about the 28th" (that day, or the next business day), in the
-month after the period (", 2 months after" for later), weekends and US federal holidays (or ``holidays=``) skipped.
+month after the period (", 2 months after" for later), weekends and US federal holidays skipped (``holidays="UK"``: bank
+holidays in England and Wales; ``"TARGET"``: the euro area's TARGET2 closing days; or a list of days).
 
 Series or periods the calendar does not list fall back to the fixed lag, so a calendar can cover just the series and
 periods whose dates matter. A series made from others (``with_series`` or ``derive``: ``gemp = 1200*dlog(emp)``) that
@@ -223,8 +224,9 @@ class ReleaseCalendar:
         quarters): ``rules`` {series: rule}, a rule being "first Friday", "second Tuesday", "last Thursday", "first
         business day", "3rd business day", "last business day", "day 28" or "about the 28th" (that day, moved to the
         next business day), in the month after the period, or later with ", 2 months after". A day that is not a business
-        day (a weekend, or one of ``holidays``: "US" for US federal holidays, a list of days, or None for weekends only)
-        moves to the next business day. ``releases`` puts series published together in one release."""
+        day (a weekend, or one of ``holidays``: "US" for US federal holidays, "UK" for bank holidays in England and Wales,
+        "TARGET" for the euro area's TARGET2 closing days, a list of days, or None for weekends only) moves to the next
+        business day. ``releases`` puts series published together in one release."""
         first, last = pd.Period(str(start)), pd.Period(str(end))
         if first.freqstr != last.freqstr:
             raise ReleaseCalendarError(f"start and end are periods of one frequency (2024-01 and 2026-12, or 2024Q1 and 2026Q4); not {start} "
@@ -450,13 +452,69 @@ def parse_rule(rule: str) -> tuple[str, int, int, int]:
     raise ReleaseCalendarError(f"{rule!r} is not a release rule: {RULE_HELP}")
 
 
+# one-off bank holidays in England and Wales (royal occasions; the moved May holidays are in _uk_holidays' rules)
+UK_ONE_OFF = ("1999-12-31", "2002-06-03", "2011-04-29", "2012-06-05", "2022-06-03", "2022-09-19", "2023-05-08")
+HOLIDAY_NAMES = {"US": "US federal holidays", "UK": "bank holidays in England and Wales", "TARGET": "TARGET2 closing days (euro area)"}
+_HOLIDAY_ALIASES = {"US": "US", "USA": "US", "UK": "UK", "GB": "UK", "ENGLAND": "UK", "TARGET": "TARGET", "TARGET2": "TARGET",
+                    "EA": "TARGET", "EURO AREA": "TARGET", "EUROZONE": "TARGET"}
+
+
+def _uk_holidays(first: pd.Timestamp, last: pd.Timestamp) -> list[pd.Timestamp]:
+    """Bank holidays in England and Wales: New Year's Day, Good Friday, Easter Monday, the early May, spring and summer
+    bank holidays and Christmas and Boxing Day (moved to the next weekdays when they fall on a weekend), with the moved
+    May holidays (1995, 2020: VE Day; 2002, 2012, 2022: jubilees) and the one-off days (``UK_ONE_OFF``)."""
+    from pandas.tseries.holiday import (MO, AbstractHolidayCalendar, EasterMonday, GoodFriday, Holiday, next_monday,
+                                        next_monday_or_tuesday)
+
+    moved_early = {1995: "1995-05-08", 2020: "2020-05-08"}
+    moved_spring = {2002: "2002-06-04", 2012: "2012-06-04", 2022: "2022-06-02"}
+
+    class England(AbstractHolidayCalendar):
+        rules = [Holiday("New Year's Day", month=1, day=1, observance=next_monday), GoodFriday, EasterMonday,
+                 Holiday("Early May", month=5, day=1, offset=pd.DateOffset(weekday=MO(1)), start_date="1978-01-01"),
+                 Holiday("Spring", month=5, day=31, offset=pd.DateOffset(weekday=MO(-1)), start_date="1971-01-01"),
+                 Holiday("Summer", month=8, day=31, offset=pd.DateOffset(weekday=MO(-1)), start_date="1971-01-01"),
+                 Holiday("Christmas Day", month=12, day=25, observance=next_monday),
+                 Holiday("Boxing Day", month=12, day=26, observance=next_monday_or_tuesday)]
+
+    days = {_day(d) for d in England().holidays(first, last)}
+    for moved in (moved_early, moved_spring):
+        for year, day in moved.items():
+            rule = "Early May" if moved is moved_early else "Spring"
+            usual = _day(England().holidays(f"{year}-05-01", f"{year}-08-01", return_name=True).loc[lambda x: x == rule].index[0])
+            days.discard(usual)
+            days.add(_day(day))
+    days |= {_day(d) for d in UK_ONE_OFF}
+    return sorted(d for d in days if first <= d <= last)
+
+
+def _target_holidays(first: pd.Timestamp, last: pd.Timestamp) -> list[pd.Timestamp]:
+    """TARGET2's closing days (the ECB's): New Year's Day, Good Friday, Easter Monday, 1 May, Christmas Day and 26
+    December, on whatever day they fall (no substitutes); 31 December too in 1999 to 2001."""
+    from pandas.tseries.holiday import AbstractHolidayCalendar, EasterMonday, GoodFriday, Holiday
+
+    class Target(AbstractHolidayCalendar):
+        rules = [Holiday("New Year's Day", month=1, day=1), GoodFriday, EasterMonday, Holiday("Labour Day", month=5, day=1),
+                 Holiday("Christmas Day", month=12, day=25), Holiday("26 December", month=12, day=26),
+                 Holiday("31 December", month=12, day=31, start_date="1999-01-01", end_date="2001-12-31")]
+
+    return [_day(d) for d in Target().holidays(first, last)]
+
+
 def _holidays(holidays: Any, first: pd.Timestamp, last: pd.Timestamp) -> set[pd.Timestamp]:
-    """The days that are not business days besides weekends: US federal holidays ("US"), the days given, or none."""
+    """The days that are not business days besides weekends: a country's holidays by name ("US": US federal holidays;
+    "UK": bank holidays in England and Wales; "TARGET": the euro area's TARGET2 closing days), the days given, or none."""
     if holidays is None or (isinstance(holidays, str) and not holidays.strip()):
         return set()
     if isinstance(holidays, str):
-        if holidays.strip().upper() != "US":
-            raise ReleaseCalendarError(f'holidays is "US" (US federal holidays), a list of days, or None; not {holidays!r}')
+        which = _HOLIDAY_ALIASES.get(holidays.strip().upper())
+        if which is None:
+            raise ReleaseCalendarError(f'holidays is "US" (US federal holidays), "UK" (England and Wales bank holidays), "TARGET" '
+                                       f"(TARGET2 closing days), a list of days, or None; not {holidays!r}")
+        if which == "UK":
+            return set(_uk_holidays(first, last))
+        if which == "TARGET":
+            return set(_target_holidays(first, last))
         from pandas.tseries.holiday import USFederalHolidayCalendar
 
         return {_day(d) for d in USFederalHolidayCalendar().holidays(first, last)}

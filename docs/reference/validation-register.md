@@ -4,7 +4,7 @@
 
 Each row is one test that checks an estimator or function against something outside pymetrix: a library, another program's recorded output, a published table, a closed form, a hand calculation or recovery from simulation. [The validation page](../validation.md) describes the kinds of reference and the tolerances. "Default" tolerance is NumPy's `allclose` (relative 1e-5, absolute 1e-8). The extras are what the test needs beyond the core install (`pip install pymetrix[...]`); "test only" libraries are references, not dependencies.
 
-418 checks of 249 estimators and functions; 16 public estimators have no outside reference yet (rows with reference "none").
+420 checks of 250 estimators and functions; 16 public estimators have no outside reference yet (rows with reference "none").
 
 | Estimator or function | Reference | What is compared | Tolerance | Test | Extras |
 | --- | --- | --- | --- | --- | --- |
@@ -33,6 +33,7 @@ Each row is one test that checks an estimator or function against something outs
 | `BMA` | hand enumeration with statsmodels OLS | posterior model probabilities, coefficients, inclusion | 1e-9 | `tests/test_bma.py::test_posteriors_coefficients_and_inclusion_by_hand` |  |
 | `Bridge` | hand calculation (quarterly averages and OLS) | bridge nowcasts | 1e-10 | `tests/test_nowcast.py::test_bridge_equations` |  |
 | `Bridge` | hand calculation | news by figure: each impact the change in the nowcast as the figures are added in publication order, expected values the AR fill, revisions by series; the parts add up | 1e-12 | `tests/test_nowcast_news.py::test_a_bridge_equations_news_figure_by_figure` |  |
+| `Bridge` | brute-force average over orders | order-free news: each release's and each series' revisions' Shapley value (each series' figures in period order) against the average over every such order of the nowcast's change; they add up to the change | 1e-10 | `tests/test_nowcast_news_shapley.py::test_a_bridge_equations_order_free_news_is_the_average_over_orders` |  |
 | `Bridge` | statsmodels OLS | standard errors | 1e-10 | `tests/test_nowcast_uncertainty.py::test_the_bridges_standard_error_is_ols_with_nothing_filled` |  |
 | `BVARSV` | least squares (a loose prior), and the median of the drawn responses | coefficients and impulse responses | 0.08 (responses 1e-12) | `tests/test_bvar_sv.py::test_coefficients_and_responses` |  |
 | `c_test` | linearmodels IVGMM C statistic, and by hand | difference-in-Sargan statistic | 1e-8 | `tests/test_gmm_flavours.py::test_c_test_against_linearmodels` | panel |
@@ -331,6 +332,7 @@ Each row is one test that checks an estimator or function against something outs
 | `rebase` | hand calculation (x / its average over the base x 100) | rebased values | 1e-12 | `tests/test_indexnumbers.py::test_rebase_by_hand` |  |
 | `reconcile` | hand calculation (pro rata) | balanced values | 1e-12 | `tests/test_disaggregation_extensions.py::test_least_squares_balancing_without_totals_is_pro_rata` |  |
 | `regime_filter` | statsmodels KalmanFilter (time-varying matrices) | filtered states and log likelihood | 1e-8 | `packages/pymetrix-macro/tests/test_regimes.py::test_the_regime_filter_is_statsmodels_kalman_filter_with_the_time_varying_matrices` |  |
+| `ReleaseCalendar` | gov.uk bank holidays; ECB TARGET2 closing days | from_rules' UK and TARGET holidays, year by year, moved and one-off days included | exact | `tests/test_nowcast_calendars.py::test_uk_and_target_holidays_are_the_published_lists` |  |
 | `report_problem` | none | writes a problem report for the maintainers, not an estimator: nothing to compare |  |  |  |
 | `revision_analysis` | published (IMF QNA Manual 2017, Examples 12.1 and 12.2 through qna_revisions: the real-time database and its revisions indicators, pp. 260-261) | first, second, one-year-later and latest estimates; MR, MAR, STDR and RR of each against the first | half the last printed digit (0.05 for estimates; 0.005 for the indicators) | `packages/pymetrix-official-stats/tests/test_officialstats_qna_manual.py::test_examples_12_1_and_12_2_revisions_triangle` | official-stats |
 | `revision_analysis` | hand calculation and statsmodels OLS | revision statistics and tests | 1e-12 | `tests/test_nowcast_realtime.py::test_revision_statistics_match_a_hand_computation` |  |
