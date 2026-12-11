@@ -399,7 +399,7 @@ def test_gate1_make_round_dialog_gives_the_same_round(gate1):
         session.run(step)
     preview = MakeRound("fc", "baseline", as_name="y").preview_rows(session)
     assert preview["ok"] and preview["summary"] == "The round will hold 8 periods, 2020Q1 to 2021Q4."
-    assert ["data to", "2019Q4"] in preview["rows"]
+    assert ["Last observed y", "2019Q4"] in preview["rows"]
     dialog = command_dialog(MakeRound, session)
     assert dialog.editors["forecast"].get() == "fc"
     dialog.editors["round_name"].set("baseline")

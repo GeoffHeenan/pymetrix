@@ -364,6 +364,10 @@ class _Editor:
             self.picked = dict.fromkeys(s.strip() for s in str(default or "").split(",") if s.strip())  # in order
         elif spec.dynamic or (spec.kind == "choice" and not spec.radio):
             self.widget = Qt.QComboBox()
+            if spec.kind == "round":  # a saved round: picked from its store's list (name, when made, cutoff), or typed
+                self.widget.setEditable(True)
+                self.widget.setInsertPolicy(Qt.QComboBox.InsertPolicy.NoInsert)
+                self.round_labels: dict[str, str] = {}
             if not spec.dynamic:
                 for c in spec.choices or ():  # a choice with no fixed options: an empty list, not a crash
                     self.widget.addItem(spec.display(c), c)
@@ -434,6 +438,11 @@ class _Editor:
             self.widget = Qt.QPlainTextEdit("" if default is None else str(default))
             self.widget.setPlaceholderText(spec.help)
             self.widget.setMinimumHeight(80)
+            if spec.lines:  # a box that starts this many lines high (Notes under Notes and sign-off), not the usual 12
+                rows = self.widget.fontMetrics().lineSpacing() * spec.lines
+                frame = 2 * self.widget.frameWidth() + int(self.widget.document().documentMargin() * 2) + 4
+                self.widget.setMinimumHeight(min(80, rows + frame))
+                self.widget.setMaximumHeight(max(rows + frame, 60))
         else:
             self.widget = Qt.QLineEdit("" if default is None else str(default))
             self.widget.setPlaceholderText(short_placeholder(spec.help))  # the whole help in the tooltip and F1
@@ -585,6 +594,11 @@ class _Editor:
         if isinstance(w, self.Qt.QComboBox):
             if not spec.dynamic and w.currentIndex() >= 0:
                 return w.currentData()
+            if spec.kind == "round":  # the round's name, not the line that describes it
+                index = w.currentIndex()
+                if index >= 0 and w.itemText(index) == w.currentText() and w.itemData(index):
+                    return w.itemData(index)
+                return w.currentText().strip()
             text = w.currentText()
             return self._typed("" if text == self._blank() else text)
         if spec.radio:
@@ -652,6 +666,10 @@ class _Editor:
             w.blockSignals(False)
             if w.count():
                 self.ticked()  # the handlers once for the whole set, with no item handed on (see on_tick)
+        elif isinstance(w, self.Qt.QComboBox) and spec.kind == "round":
+            self.wanted = str(value or "")
+            index = w.findData(self.wanted) if self.wanted else -1
+            w.setCurrentIndex(index) if index >= 0 else w.setCurrentText(self.wanted)
         elif isinstance(w, self.Qt.QComboBox):
             self.wanted = str(value)
             index = w.findData(value) if not spec.dynamic else -1
@@ -704,6 +722,15 @@ class _Editor:
                     item.setFlags(item.flags() | QtNS.ItemFlag.ItemIsUserCheckable)
                     item.setCheckState(QtNS.CheckState.Checked if name in self.picked else QtNS.CheckState.Unchecked)
                     w.addItem(item)
+        elif self.spec.kind == "round":  # each round by its line (name · made · data to), its name kept as its data
+            current = getattr(self, "wanted", None) or self.get()
+            self.wanted = None
+            w.clear()
+            for name in options:
+                w.addItem(self.round_labels.get(name, name), name)
+            index = w.findData(current) if current else -1
+            w.setCurrentIndex(index) if index >= 0 else w.setCurrentText(current or "")
+            w.lineEdit().setPlaceholderText("type the round's name" if options else "no rounds saved in this store")
         else:
             current = getattr(self, "wanted", None) or w.currentText() or str(self.spec.default or "")
             if self.spec.kind == "series" and current and current not in options and current != self._blank():
@@ -1114,6 +1141,8 @@ def command_dialog(command_cls: type[Command], session: Session, parent: Any = N
     with_group = {[s.name for s in specs if s.advanced and s.group == o.group][-1]: o for o in specs
                   if o.kind == "options" and not o.advanced and o.group and any(s.advanced and s.group == o.group for s in specs)}
     sub_labels: dict[str, Any] = {}
+    noted = set(getattr(command_cls, "note_fields", ()) or ())  # fields with a line under them (form_notes)
+    note_rows: dict[str, tuple[Any, int, Any]] = {}
     for spec in [*(s for s in specs if not s.advanced), *(s for s in specs if s.advanced)]:  # advanced ones last
         form = main if spec.advanced else by_group.get(spec.group, main)
         if spec.advanced and advanced is None:
@@ -1144,6 +1173,13 @@ def command_dialog(command_cls: type[Command], session: Session, parent: Any = N
             picker_rows[spec.name] = (form, form.rowCount() - 1)
             if spec.advanced:  # in the Advanced section: shown with it, when its field is and there is nothing to pick
                 advanced.add(form.rowCount() - 1, lambda n=spec.name: shown.get(n) and picker_empty.get(n, False))
+        if spec.name in noted and not spec.advanced:  # a line under the field the command fills in (form_notes)
+            note = Qt.QLabel()
+            note.setWordWrap(True)
+            note.setStyleSheet(theme.muted_css())
+            form.addRow("", note)
+            note_rows[spec.name] = (form, form.rowCount() - 1, note)
+            form.setRowVisible(form.rowCount() - 1, False)
         if spec.name in with_group:  # the chosen solver's (method's...) own settings, with the group's other settings
             sub, part = with_group[spec.name], editors[with_group[spec.name].name]
             sub_labels[sub.name] = Qt.QLabel(sub.label)
@@ -1196,6 +1232,12 @@ def command_dialog(command_cls: type[Command], session: Session, parent: Any = N
                         current = values()
                         editor.set_options(session.choices(spec, current, scoped=not editor.show_all))
                         editor.set_scope(_scope_note(session, current.get(spec.depends_on or "", "")))
+                    elif spec.kind == "round":  # the store's rounds, each described
+                        from ..commands.forecasting import round_label, saved_rounds
+
+                        current = values()
+                        editor.round_labels = {r["name"]: round_label(r) for r in saved_rounds(str(current.get(spec.depends_on or "", "") or ""))}
+                        editor.set_options(session.choices(spec, current))
                     elif spec.dynamic:
                         editor.set_options(session.choices(spec, values()))
                     elif spec.kind == "table" and spec.depends_on:  # its series cells: the dataset's series
@@ -1316,6 +1358,19 @@ def command_dialog(command_cls: type[Command], session: Session, parent: Any = N
     if initial is not None:
         for name, editor in editors.items():
             editor.set(getattr(initial, name))
+    # fields that follow others (``follows``: a forecast's Data, the dataset its model was estimated on) until changed
+    # by hand; the fields filled in by the Next menu, and every field of a saved step reopened, count as changed. Each
+    # field hears of its change before the refresh that follows it does
+    given = getattr(initial, "_prefilled", None)  # a step from a result's Next menu: the fields it filled in
+    touched: set[str] = set(given or ()) if (initial is None or given is not None) else set(editors)
+    following = [True]  # while the dialog sets its fields itself (until the suggestions below are in)
+
+    def changed_by_hand(name: str) -> None:
+        if not following[0]:
+            touched.add(name)
+
+    for name, editor in editors.items():
+        editor.connect(lambda n=name: changed_by_hand(n))
     for editor in editors.values():
         editor.connect(refresh)
         editor.on_scope = refresh
@@ -1341,7 +1396,6 @@ def command_dialog(command_cls: type[Command], session: Session, parent: Any = N
                 if newest:
                     editors[spec.name].set(newest)
         refresh()
-    given = getattr(initial, "_prefilled", None)  # a step from a result's Next menu: the fields it filled in
     preferred = getattr(command_cls, "preferred", None)  # what a new step should start on, by what the session holds
     if callable(preferred) and (initial is None or given is not None):  # never a saved step reopened
         import contextlib
@@ -1352,6 +1406,7 @@ def command_dialog(command_cls: type[Command], session: Session, parent: Any = N
                     editors[field].set(value)
         refresh()
 
+    following[0] = False  # from here, a field changed is changed by hand
     from ..plugins import plugin_of_command
 
     origin = plugin_of_command(command_cls)
@@ -1379,6 +1434,7 @@ def command_dialog(command_cls: type[Command], session: Session, parent: Any = N
     dialog.ok_gate, dialog.needed_note, dialog.pickers = gate, needed, pickers
     check_span()
     check_required()
+    _follow_and_note(dialog, command_cls, session, editors, values, touched, following, note_rows, shown, gate, after_refresh)
     _live_expression(dialog, editors, root, Qt, session, command_cls, gate.proxy("expression"))  # Matrix > Expression: checked as typed
     from .formula_check import live_formulas
 
@@ -1451,6 +1507,57 @@ def command_dialog(command_cls: type[Command], session: Session, parent: Any = N
     buttons.rejected.connect(dialog.reject)
     return dialog
 
+
+
+def _follow_and_note(dialog: Any, command_cls: Any, session: Any, editors: dict[str, Any], values: Any, touched: set[str],
+                     following: list[bool], note_rows: dict[str, tuple[Any, int, Any]], shown: dict[str, bool], gate: Any,
+                     after_refresh: list[Any]) -> None:
+    """A dialog whose fields follow others (the command's ``follows(session, values)``: Forecast's Data follows the
+    model chosen, to the dataset it was estimated on) and says things under some fields (``form_notes(session,
+    values)`` -> {field: (text, kind)}, for the fields in ``note_fields``: "Estimated on: release"). A field follows
+    until it is changed by hand (``touched``). A note of kind "warning" is in the warning colour; "hold" also holds
+    OK, with the note as the reason, until the field is set."""
+    follows, notes = getattr(command_cls, "follows", None), getattr(command_cls, "form_notes", None)
+    if not callable(follows) and not callable(notes):
+        return
+
+    def follow() -> None:
+        if following[0] or not callable(follows):
+            return
+        try:
+            wanted = follows(session, values()) or {}
+        except Exception:  # noqa: BLE001 - a suggestion: never a reason the dialog fails
+            return
+        following[0] = True
+        try:
+            for name, value in wanted.items():
+                if name in editors and name not in touched and editors[name].get() != value:
+                    editors[name].set(value)
+        finally:
+            following[0] = False
+
+    def say() -> None:
+        try:
+            found = (notes(session, values()) or {}) if callable(notes) else {}
+        except Exception:  # noqa: BLE001 - nothing to say
+            found = {}
+        held = None
+        for name, (form, row, label) in note_rows.items():
+            text, kind = found.get(name, ("", "note"))
+            label.setText(text)
+            label.setStyleSheet(theme.css("warning") if kind == "warning" else theme.css("error") if kind == "hold"
+                                else theme.muted_css())
+            label.setProperty("kind", kind)
+            form.setRowVisible(row, bool(text) and shown.get(name, True))
+            if kind == "hold" and text and shown.get(name, True):
+                held = held or text
+        gate.set("note", held)
+
+    after_refresh.extend([follow, say])
+    follow()
+    say()
+    dialog.field_notes = {name: label for name, (_, _, label) in note_rows.items()}  # for tests
+    dialog.touched = touched
 
 
 def _live_expression(dialog: Any, editors: dict[str, Any], root: Any, Qt: Any, session: Any, command_cls: Any, ok: Any) -> None:
@@ -2654,10 +2761,10 @@ def ask_trust(parent: Any, name: str, info: Any) -> bool | None:
 
 def window_cautions(obj: Any) -> list[str]:
     """The cautions a result's window shows above every view (``metadata.result_cautions``): an optimiser that did not
-    converge, for a forecast or other data made from a fit said as the fit's status, weak instruments, and a nowcast's
-    news whose breakdown is unavailable."""
+    converge, for a forecast or other data made from a fit said as the fit's status, weak instruments, a nowcast's
+    news whose breakdown is unavailable, and a forecast made from other data than its model was estimated on."""
     from ..data import Dataset
-    from ..metadata import NEWS_UNAVAILABLE, NOT_CONVERGED, result_cautions
+    from ..metadata import DATA_CAUTION, NEWS_UNAVAILABLE, NOT_CONVERGED, result_cautions
 
     try:
         found = result_cautions(obj)
@@ -2669,7 +2776,7 @@ def window_cautions(obj: Any) -> list[str]:
             what = "forecast" if type(obj).__name__ == "Forecast" else "result"
             out.append(f"Caution: the fit this {what} was made from did not converge (its optimizer stopped first). "
                        "Treat these numbers as provisional." if isinstance(obj, Dataset) else f"Caution: {caution}")
-        elif caution.startswith(("Weak instruments: ", NEWS_UNAVAILABLE)):  # a nowcast's news: By series is blank too
+        elif caution.startswith(("Weak instruments: ", NEWS_UNAVAILABLE, DATA_CAUTION)):  # a nowcast's news: By series is blank too
             out.append(f"Caution: {caution}")
     return out
 
@@ -3442,7 +3549,25 @@ def main_window(session: Session) -> Any:
 
     calc_mode = _CalcMode()
     recompute_button.setVisible(False)
+    # a received workfile's comparison waiting for its saved rounds: said here, beside it, with the one action that
+    # recovers it (pymetrix.ui.recovery), then Recalculate comparison
+    recovery_bar = Qt.QFrame()
+    recovery_bar.setFrameShape(Qt.QFrame.Shape.StyledPanel)
+    recovery_layout = Qt.QVBoxLayout(recovery_bar)
+    metrics.set_margins(recovery_layout, "normal", "tight")
+    recovery_bar.label = Qt.QLabel()
+    recovery_bar.label.setWordWrap(True)
+    recovery_bar.choose = Qt.QPushButton("Choose round-store folder…")
+    recovery_bar.choose.setToolTip("choose the folder to save the workfile's rounds in; the comparison then reads them there")
+    recovery_bar.recalculate = Qt.QPushButton("Recalculate comparison")
+    recovery_bar.recalculate.setToolTip("compute the comparison from the rounds saved in the folder chosen")
+    for widget in (recovery_bar.label, recovery_bar.choose, recovery_bar.recalculate):
+        recovery_layout.addWidget(widget)
+    recovery_bar.setVisible(False)
+    recovery_state: dict[str, Any] = {}  # the comparison's place and the folder its rounds were restored in
+    from . import recovery as workfile_recovery
     objects_layout.addWidget(objects, 1)
+    objects_layout.addWidget(recovery_bar)
     objects_layout.addWidget(recompute_button)
     objects_dock = Dock("Objects", window)
     objects_dock.setObjectName("objects")
@@ -3518,6 +3643,11 @@ def main_window(session: Session) -> Any:
     for key in ("dataset", "sample", "selected", "last"):  # a quiet summary, always there
         status_labels[key].setStyleSheet("padding: 0 8px;")
         window.statusBar().addPermanentWidget(status_labels[key])
+    export_button = Qt.QPushButton("Export report…")  # a held export that can run now (pymetrix.ui.recovery.held_status)
+    export_button.setFlat(True)
+    export_button.setStyleSheet(theme.css("link") + " text-decoration: underline; padding: 0 8px;")
+    export_button.setVisible(False)
+    window.statusBar().addPermanentWidget(export_button)
 
     def message_room(text: str) -> None:
         """While the status bar says something (a step's outcome, a demo's guide), the last step's line, which says
@@ -3800,10 +3930,23 @@ def main_window(session: Session) -> Any:
                                             else "all periods" if freq else "all rows")
         status_labels["selected"].setText(f"{chosen} ({kind_of(s.objects[chosen])})" if chosen else "No object selected")
         last = s.history[-1] if s.history else None
+        from .recovery import held_status
+
+        held_text, ready = held_status(s)
+        export_button.setVisible(ready is not None)
+        export_button.held = ready
+        if ready is not None:
+            export_button.setText("Export report…" if type(ready.command).__name__ == "ExportReport" else "Run export…")
+            export_button.setToolTip(f"{held_text}: write it now ({ready.code.splitlines()[0][:80] if ready.code else ''})")
         if last is None:
             status_labels["last"].setText("No steps yet")
+        elif held_text:  # a step held when the project was opened: never "failed", and what it waits for
+            status_labels["last"].setText(held_text)
+            status_labels["last"].setToolTip(f"{held_text}. Opening a project never writes files: steps that write them "
+                                             "are held until you run them (History: right-click, Run export…).")
         else:
-            mark = "✓" if last.ok else "✗ failed"
+            mark = ("✓" if last.ok else "held" if last.held else "not computed" if last.deferred
+                    else "not run" if last.skipped else "✗ failed")
             first = last.code.splitlines()[0] if last.code else ""
             status_labels["last"].setText(f"Last step {mark}: {first if len(first) <= 40 else first[:39] + '…'}")
             status_labels["last"].setToolTip(last.code + (f"\n{last.error}" if not last.ok and last.error else ""))
@@ -3911,8 +4054,16 @@ def main_window(session: Session) -> Any:
             window.update_badges(attention)
         objects.clear()
         stale, frozen_stale, pending = s.stale(), s.stale(frozen=True), s.pending()
+        from .recovery import waiting_comparisons
+
+        waiting = {n: w for w in waiting_comparisons(s) for n in w.record.outputs}
+        update_recovery(waiting)
         for name in sorted(set(s.objects) | set(pending)):
-            if name in pending:
+            if name in waiting:
+                status, colour = "waiting", "muted"
+                tip = (f"{waiting[name].text}: Choose round-store folder… (above Recalculate) saves them, then "
+                       "Recalculate comparison; or run each Save round step from History (right-click, Run export…).")
+            elif name in pending:
                 status, tip, colour = "not computed", "Not computed yet (deferred: a slow step when the project was opened, or a step added deferred). Compute it from the menu, or Recalculate.", "muted"
             elif name in stale:
                 status, tip, colour = "out of date", f"Out of date: {stale[name]}. Recalculate to update it.", "warning"
@@ -4086,6 +4237,77 @@ def main_window(session: Session) -> Any:
         except Exception as exc:
             Qt.QMessageBox.critical(window, *titled("Could not recalculate", str(exc)))
         refresh()
+        still = workfile_recovery.waiting_comparisons(s)
+        if still:  # left pending: say why, and where the action is (not a box to dismiss)
+            window.statusBar().showMessage(f"{still[0].text}: Choose round-store folder… (under Objects) first", 15000)
+
+    def update_recovery(waiting: dict[str, Any]) -> None:
+        """The bar beside the objects: a comparison waiting for its saved rounds (Choose round-store folder…), then,
+        once they are restored, Recalculate comparison; hidden otherwise."""
+        s = current()
+        if recovery_state.get("session") is not s:  # another project opened: nothing restored in this one yet
+            recovery_state.clear()
+            recovery_state["session"] = s
+        found = next(iter(waiting.values()), None)
+        index = recovery_state.get("index")
+        restored = (found is None and index is not None and index < len(s.history)
+                    and s.history[index].deferred and type(s.history[index].command).__name__ == "CompareRounds")
+        if found is not None:
+            recovery_state["index"] = found.index
+            recovery_bar.label.setText(found.text)
+            recovery_bar.label.setToolTip("Opening a project never writes files, so the steps that saved its rounds were "
+                                          "held: " + ", ".join(f"{n}" for n in workfile_recovery.round_names(s, found)))
+        elif restored:
+            recovery_bar.label.setText(f"Saved rounds restored in {recovery_state.get('folder', '')}")
+            recovery_bar.label.setToolTip("")
+        else:
+            recovery_state.pop("index", None)
+            recovery_state.pop("folder", None)
+        recovery_bar.choose.setVisible(found is not None)
+        recovery_bar.choose.setEnabled(found is not None)
+        recovery_bar.recalculate.setEnabled(restored)
+        recovery_bar.setVisible(found is not None or restored)
+
+    def choose_round_store() -> None:
+        """Choose round-store folder…: one folder for every round the waiting comparison needs, confirmed once (for a
+        project someone else saved) and written there; the comparison then reads that folder."""
+        s = current()
+        found = next(iter(workfile_recovery.waiting_comparisons(s)), None)
+        if found is None:
+            return
+        from ..commands.session import written_files
+
+        start = next((Path(f).name for f in written_files(found.saves[0].command)), "")
+        folder = Qt.QFileDialog.getExistingDirectory(window, "Choose round-store folder", start)
+        if not folder:
+            return
+        names = workfile_recovery.round_names(s, found)
+        if not s.trusted_destinations:  # the usual confirmation before a project someone else saved writes files
+            listed = "\n".join(f"• {n}" for n in names)
+            answer = Qt.QMessageBox.question(window, "Restore saved rounds",
+                                             f"This project, which you did not save, saves {len(names)} round"
+                                             f"{'s' if len(names) != 1 else ''} for its comparison:\n{listed}\n\n"
+                                             f"Write them to {folder}?")
+            if answer != Qt.QMessageBox.StandardButton.Yes:
+                return
+        try:
+            workfile_recovery.restore_rounds(s, found.index, folder)
+        except Exception as exc:
+            Qt.QMessageBox.critical(window, *titled("Could not restore the saved rounds", str(exc)))
+        recovery_state.update(index=found.index, folder=folder)
+        refresh()
+
+    def recalculate_comparison() -> None:
+        index = recovery_state.get("index")
+        s = current()
+        if index is None or index >= len(s.history):
+            return
+        recompute(list(s.history[index].outputs))
+
+    recovery_bar.choose.clicked.connect(choose_round_store)
+    recovery_bar.recalculate.clicked.connect(recalculate_comparison)
+    export_button.clicked.connect(lambda: run_held(export_button.held) if getattr(export_button, "held", None) is not None else None)
+    window.recovery_bar, window.export_button, window.choose_round_store = recovery_bar, export_button, choose_round_store
 
     def run_held(record: Any, path: str | None = None) -> None:
         """Run an export kept unrun when the project was opened (Session.run_held). For a project this user did not
@@ -4310,18 +4532,19 @@ def main_window(session: Session) -> Any:
     def next_steps_for(name: str) -> list[tuple[str, Any]]:
         """A result's Next menu: each step opens its dialog with the result filled in, in that stage's workspace;
         below a separator, the task pages ("How do I…") that carry on from that kind of result open in the help."""
-        from .next_steps import pages_for, prefilled, source_steps, steps_for
+        from .next_steps import next_values, pages_for, prefilled, source_steps, steps_for
 
         def go(cls: type, field: str, stage: str) -> None:
             if getattr(window, "workspace", "all") != "all":  # in All, stay there
                 window.switch_workspace(stage)
-            initial = prefilled(cls, **{field: name})
+            initial = prefilled(cls, **(next_values(current(), cls, field, name) or {field: name}))
             run_dialog(cls, initial=initial) if initial is not None else run_dialog(cls)
 
         obj = current()[name]
         steps: list[tuple[Any, Any]] = [(label, (lambda v=value: show_object(v)) if what == "open" else (lambda c=value: run_step(c)))
                                         for label, what, value in source_steps(current(), name)]  # back to its source
-        steps += [(label, lambda c=cls, f=field, w=ws: go(c, f, w)) for label, cls, field, ws in steps_for(obj)]
+        steps += [(label, lambda c=cls, f=field, w=ws: go(c, f, w)) for label, cls, field, ws in steps_for(obj)
+                  if next_values(current(), cls, field, name) is not None]  # (a round not saved: no comparison yet)
         pages = [(f"How do I… {title}", lambda u=url: window.open_help(u)) for title, url in pages_for(obj)]
         return steps + ([(None, None)] if steps and pages else []) + pages
 
@@ -4409,6 +4632,8 @@ def main_window(session: Session) -> Any:
                 menu.addMenu(as_matrix)
         name = item.text(0)
         s = current()
+        if any(name in w.record.outputs for w in workfile_recovery.waiting_comparisons(s)):  # its saved rounds first
+            menu.addAction("Choose round-store folder…", choose_round_store)
         if name in s.pending():
             menu.addAction("Compute", lambda: compute([name]))
         menu.addAction("Recalculate", lambda: recompute([name])).setEnabled(name in s.stale() or name in s.pending())

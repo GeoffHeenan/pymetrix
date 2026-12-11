@@ -29,7 +29,9 @@ report.
 2. Estimate → VARs and local projections → VAR…, with Series: dly, dli, Lags: 1 and Save as: var. Forecast →
    Forecast…, with Estimated model: var, Forecast start: 2025Q1, Forecast end: 2026Q4 and Save as: fc.
 3. Forecast → Make round…, with Forecast or solution: fc, Round name: 2025Q1 baseline, Notes: VAR(1) in output and
-   investment growth, and Save as: baseline. The round's window shows Paths, Graph (a fan chart) and Judgement.
+   investment growth, and Save as: baseline. Data used for this forecast starts on the data fc was made from, and the
+   preview's Last observed row is the round's cutoff. The round's window shows Paths, Graph (a fan chart) and
+   Judgement.
 4. The scenario: Forecast → Conditional forecast…, with Estimated VAR: var, Forecast start: 2025Q1, Forecast end:
    2026Q4, Conditions: dli[2025Q1:2025Q4]=-2 and Save as: weak. Then Forecast → Make round…, with Forecast or
    solution: weak, Round name: 2025Q1 weak investment and Save as: scenario. Compare it with the baseline like for
@@ -42,9 +44,11 @@ report.
    the scenario too: Forecast → Adjust round… again, with Round: scenario and the same changes and reason. The
    scenario is now built on the published baseline, and its 2025Q1 is -1.09.
 6. Forecast → Save round…, with Round: baseline and Store folder: forecasts; again with Round: scenario.
-7. Forecast → Compare rounds…, with Earlier round: 2025Q1 baseline, Later round: 2025Q1 weak investment, Store
-   folder: forecasts and Save as: revisions: both paths of each variable, and the difference, period by period.
-   dly's revision in 2025Q1 is -1.42, the scenario's effect of step 4: the judgement is in both rounds.
+7. Forecast → Compare rounds…, with Round store: forecasts, Earlier round: 2025Q1 baseline, Later round: 2025Q1 weak
+   investment and Save as: revisions: both paths of each variable, and the difference, period by period. The round
+   lists offer the rounds saved in the store, each with when it was made and its last observed period; on a saved
+   round, Next → Compare with a saved round… opens the dialog with its store and the round filled in. dly's revision
+   in 2025Q1 is -1.42, the scenario's effect of step 4: the judgement is in both rounds.
 8. File → Export → Report…, with Results: baseline, scenario, Write to: round.html, Report title: Forecast round 2025Q1
    and Views: forecast_round (fan charts, paths, judgement). Word (`.docx`) and Excel (`.xlsx`) work the same way.
 
@@ -129,7 +133,12 @@ report.save("round.html")
   conditions are the model forecast's before judgement and marks the cell overridden, with the zero standard error
   it kept from the condition. To condition on 2.7, rerun the conditional forecast.
 - **Rounds are compared by name in the store.** Compare rounds… reads the store folder, not the session: save both
-  rounds first.
+  rounds first. Its round lists are the store's; a name can still be typed for a store not reachable from here.
+- **A forecast starts on its model's data.** Next → Forecast… on a fit, and Forecast → Forecast… once a model is
+  chosen, fill Data in with the dataset the model was estimated on, said beside Estimated model ("Estimated on:
+  data"). Choosing another dataset is allowed, and said under Data and in the forecast's window ("Forecast uses
+  revised; model estimated on data"). When nothing records where the model was estimated and several datasets have
+  its series, Data starts empty and OK waits for a choice.
 
 ## See also
 
