@@ -139,4 +139,42 @@ def test_rules_holidays_releases_and_errors():
     with pytest.raises(ReleaseCalendarError, match="one frequency"):
         ReleaseCalendar.from_rules({"x": "first Friday"}, "2025-01", "2025Q4")
     with pytest.raises(ReleaseCalendarError, match="holidays"):
-        ReleaseCalendar.from_rules({"x": "first Friday"}, "2025-01", "2025-02", holidays="UK")
+        ReleaseCalendar.from_rules({"x": "first Friday"}, "2025-01", "2025-02", holidays="Narnia")
+
+
+# bank holidays in England and Wales (gov.uk's lists), and TARGET2's closing days (the ECB's), year by year
+UK = {
+    1995: ["01-02", "04-14", "04-17", "05-08", "05-29", "08-28", "12-25", "12-26"],          # VE Day for early May
+    2002: ["01-01", "03-29", "04-01", "05-06", "06-03", "06-04", "08-26", "12-25", "12-26"],  # Golden Jubilee
+    2012: ["01-02", "04-06", "04-09", "05-07", "06-04", "06-05", "08-27", "12-25", "12-26"],  # Diamond Jubilee
+    2020: ["01-01", "04-10", "04-13", "05-08", "05-25", "08-31", "12-25", "12-28"],          # VE Day on a Friday
+    2021: ["01-01", "04-02", "04-05", "05-03", "05-31", "08-30", "12-27", "12-28"],          # Christmas on a Saturday
+    2022: ["01-03", "04-15", "04-18", "05-02", "06-02", "06-03", "08-29", "09-19", "12-26", "12-27"],
+    2023: ["01-02", "04-07", "04-10", "05-01", "05-08", "05-29", "08-28", "12-25", "12-26"],  # the coronation
+    2026: ["01-01", "04-03", "04-06", "05-04", "05-25", "08-31", "12-25", "12-28"],
+}
+TARGET = {2000: ["01-01", "04-21", "04-24", "05-01", "12-25", "12-26", "12-31"],
+          2024: ["01-01", "03-29", "04-01", "05-01", "12-25", "12-26"],
+          2026: ["01-01", "04-03", "04-06", "05-01", "12-25", "12-26"]}
+
+
+@pytest.mark.reference("ReleaseCalendar", ref="gov.uk bank holidays; ECB TARGET2 closing days", what="from_rules' UK and TARGET "
+                       "holidays, year by year, moved and one-off days included", tol="exact")
+@pytest.mark.parametrize(("which", "year"), [("UK", y) for y in UK] + [("TARGET", y) for y in TARGET])
+def test_uk_and_target_holidays_are_the_published_lists(which, year):
+    from pymetrix.release_calendar import _holidays
+
+    days = _holidays(which, pd.Timestamp(f"{year}-01-01"), pd.Timestamp(f"{year}-12-31"))
+    assert sorted(str(d.date()) for d in days) == [f"{year}-{d}" for d in (UK if which == "UK" else TARGET)[year]]
+
+
+def test_rules_skip_uk_and_target_holidays():
+    rules = {"x": "first business day", "y": "first Monday", "z": "day 26"}
+    us = ReleaseCalendar.from_rules(rules, "2024-04", "2024-12")
+    uk = ReleaseCalendar.from_rules(rules, "2024-04", "2024-12", holidays="UK")
+    ea = ReleaseCalendar.from_rules(rules, "2024-04", "2024-12", holidays="target")
+    assert [c.release_date("x", "2024-04") for c in (us, uk, ea)] == [pd.Timestamp("2024-05-01")] * 2 + [pd.Timestamp("2024-05-02")]
+    assert uk.release_date("y", "2024-04") == pd.Timestamp("2024-05-07")  # the early May bank holiday
+    assert us.release_date("y", "2024-04") == pd.Timestamp("2024-05-06")
+    assert uk.release_date("z", "2024-07") == pd.Timestamp("2024-08-27")  # the summer bank holiday
+    assert us.release_date("z", "2024-11") == pd.Timestamp("2024-12-26") and ea.release_date("z", "2024-11") == pd.Timestamp("2024-12-27")

@@ -328,12 +328,13 @@ class FittedMIDAS:
         return float(out[period]), filled
 
     def news(self, low: Dataset, high: Dataset, previous_low: Dataset, previous_high: Dataset, period: Any = None,
-             calendar: Any = None, lags: Any = None) -> Any:
+             calendar: Any = None, lags: Any = None, shapley: bool | str = False, draws: int | None = None,
+             seed: int | None = None) -> Any:
         """How the figures new in ``low`` and ``high`` since ``previous_low`` and ``previous_high``, and the revisions
         between them, moved the nowcast of ``period`` (default: the low-frequency period of the latest high-frequency
         one), parameters held fixed: a ``News``, figure by figure, as ``FittedBridge.news`` makes it. The nowcast is a
         backtest's: the indicators' missing months forecast by an AR(2) first, which gives each figure its expected
-        value."""
+        value. ``shapley``, ``draws`` and ``seed`` add the order-free split, as ``FittedBridge.news``'s."""
         from .nowcast_news import figure_news, news_result
 
         target, names, _ = self.spec._parts()
@@ -342,7 +343,8 @@ class FittedMIDAS:
         last = max(high.frame[n].last_valid_index() for n in names if n in high.names and high.frame[n].notna().any())
         end = pd.Period(str(period), freq=freq) if period is not None else pd.Period(str(last), freq=hi.freq).asfreq(freq)
         used = ([target] if target in low.names else [], [n for n in names if n in high.names])
-        found = figure_news(lambda lo, h: self._point(lo, h, end), (previous_low, previous_high), (low, high), used, calendar, lags)
+        found = figure_news(lambda lo, h: self._point(lo, h, end), (previous_low, previous_high), (low, high), used, calendar, lags,
+                            shapley, draws, seed)
         return news_result(target, str(end), found, self.provenance, "MIDAS", (previous_low, previous_high), (low, high))
 
     def summary(self) -> Table:

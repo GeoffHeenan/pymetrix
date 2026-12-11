@@ -98,6 +98,12 @@
 
 ### Changed
 
+- **Backtest… starts on the data the model was estimated on.** Like Forecast… and Conditional forecast…, choosing a
+  model in **Forecast → Backtest…** (or **Next → Backtest…** on a fit) sets **Data** to the dataset it was estimated
+  on, as the session recorded it, and says "Estimated on: release" under the model; other data chosen are said under
+  **Data** ("Backtest uses data; model estimated on release"), not refused. Where the estimation data are not
+  recorded, **Data** stays as it was (the one dataset with the model's series, when there is only one).
+
 - **A classic-covariance IV fit is judged by Stock and Yogo, not by 10.** Its weak-instrument caution compares the
   Cragg-Donald F (with one endogenous regressor, the first-stage F) with Stock and Yogo's critical value for 10%
   maximal size: 16.38 with one regressor and one instrument, higher with more instruments (19.93 with two), LIML's own
@@ -199,6 +205,24 @@
 
 ### Added
 
+- **Order-free news for bridge equations and MIDAS.** `news(..., shapley=True)` adds, beside the figure-by-figure
+  impacts in publication order, each release's and each series' revisions' Shapley value: its impact averaged over
+  every order the releases and revisions could have come in, each series' figures kept in period order (a month never
+  added before the month ahead of it). It is exact while the sets of releases those orders reach are at most
+  `nowcast_news.SHAPLEY_EXACT` (256; a nowcast each), otherwise averaged over `draws` orders drawn uniformly with a
+  `seed`, with a standard error; `shapley="figure"` takes each figure on its own. `News.shapley` holds the values with
+  the ordered impacts of the same figures, `News.shapley_table()` and the window's **Order-free** tab show them, and
+  the summary and provenance say how they were found. Checked against a brute-force average over all 10,080 orders.
+  With a linear bridge equation the series do not interact, so the two splits agree except where a series' revisions
+  and new figures do (its fill autoregression is re-estimated on them).
+- **Housekeeping for the ALFRED vintage cache.** `vintage_cache_info()` lists the copies kept (series, real-time
+  window, when fetched, whether final, observations, size), `clear_vintage_cache(older_than=30, series="GDPC1")`
+  forgets all, one series' or old copies, and `configure_vintage_cache(max_mb=200)` keeps the cache under a size
+  limit for the session, removing the copies fetched longest ago (never the one just written).
+- **UK and euro-area holidays in release rules.** `ReleaseCalendar.from_rules(..., holidays="UK")` skips bank holidays
+  in England and Wales (substitute days, the moved May holidays of 1995, 2002, 2012, 2020 and 2022 and the one-off
+  royal occasions included); `holidays="TARGET"` skips the euro area's TARGET2 closing days. Both checked year by year
+  against the published lists.
 - **Lab Book: Verify workfile and Verify submission… in the app.** The Lab book panel has two new buttons: **Verify
   workfile** runs `verify` on the project as last saved (saying so when the session has unsaved changes), and
   **Verify submission…** asks for a deposit's folder and runs `verify_submission` on it; each shows the report the

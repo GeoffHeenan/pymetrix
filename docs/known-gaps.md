@@ -356,10 +356,14 @@ blocking you, say so: that is how priorities get set.
   and MIDAS take masks too)
 - `nowcast_backtest` scores nowcasts by release day, pseudo-real-time or, with ALFRED vintages (`read_vintages`,
   `vintages=`), in real time; release calendars come from a table, fixed lags, ALFRED's vintage dates, FRED's release
-  calendar (`ReleaseCalendar.from_fred`) or weekday and holiday rules (`from_rules`)
+  calendar (`ReleaseCalendar.from_fred`) or weekday and holiday rules (`from_rules`: US, UK or TARGET holidays)
+- ALFRED's answers are cached on disk, with a listing, clearing by age or series and an optional size limit
+  (`vintage_cache_info`, `clear_vintage_cache`, `configure_vintage_cache`)
 - `nowcast_tracking` follows a quarter's nowcast with each release's news, grouped by release with a
   `ReleaseCalendar`; every model has news figure by figure (the factor model's from its Kalman filter, a bridge
-  equation's and MIDAS model's by adding the figures one at a time in publication order), and revisions by series
+  equation's and MIDAS model's by adding the figures one at a time in publication order, with an optional order-free
+  split beside it: `news(..., shapley=True)`, each release's Shapley value over the orders it could have come in),
+  and revisions by series
 - `revision_analysis` describes a series' revisions
 - `apply_tcodes` applies FRED-MD transformation codes
 - a real-time backtest is scored against the latest data or a chosen release (`outturn=`)
@@ -373,9 +377,12 @@ blocking you, say so: that is how priorities get set.
 What remains, most useful first (from
 an audit of the nowcasting workflow against central-bank practice):
 
-- **News for bridge equations and MIDAS** is taken figure by figure in publication order, so a figure's impact depends
-  on the figures added before it (the months still missing are forecast from those known); there is no
-  order-free split (a Shapley average over orders). Each series' revisions are applied together, so a bridge
+- **News for bridge equations and MIDAS** is taken figure by figure in publication order; the order-free split
+  (`shapley=True`) is asked for, not the default, keeps each series' figures in period order (so it is a
+  precedence-constrained Shapley value: a month never comes before the month ahead of it), and costs a nowcast for
+  every set of releases an order can reach (exact up to 256 of them, sampled beyond; when there are too many orders
+  even to count, over 200,000 such sets, the orders are drawn by a simpler rule that is not exactly uniform, and the
+  method says so). It is not in tracking, the refresh store or a dialog. Each series' revisions are applied together, so a bridge
   equation's revisions are by series, not by figure. Component bridges still split a non-factor component's change
   into new data and re-estimation only.
 - **Fat tails after the pandemic.** Masks and the outlier rule set values to missing; there are no fat-tailed or
@@ -384,10 +391,12 @@ an audit of the nowcasting workflow against central-bank practice):
 - **Release calendars from providers.** FRED's release calendar gives days, not the period each publishes:
   `ReleaseCalendar.from_fred` infers the period from the series' latest figure, which is wrong for a release whose
   delay changes, or one that publishes several periods at once; weekly and daily series are not read. The BEA's and
-  BLS's own schedules and other countries' release calendars are not read; rules know US federal holidays only
-  (others are given as `holidays=`).
+  BLS's own schedules and other countries' release calendars are not read; rules know US federal holidays, bank
+  holidays in England and Wales and TARGET2's closing days (Scotland's and Northern Ireland's, other countries' and a
+  statistical office's own closures are given as `holidays=`); the Release rules dialog offers US holidays or none.
 - **Vintages beyond ALFRED.** `read_vintages` reads ALFRED (FRED API key), several series in turn and with an on-disk
-  cache (a day for every vintage, for good for past ones; no size limit or listing of what is kept); there is no
+  cache (a day for every vintage, for good for past ones; listed and cleared by function, with a size limit for the
+  session only, not a saved setting, and nothing in the app); there is no
   real-time panel from other providers (the ECB's or the Philadelphia Fed's real-time databases), no concurrent
   seasonal adjustment within a real-time loop.
 - **The refresh runner.** It reads a TOML or JSON specification, not a saved project's steps; it re-estimates each

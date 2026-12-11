@@ -521,3 +521,34 @@ def test_held_steps_keep_their_own_actions_and_are_never_called_failed(received,
     finally:
         window.state["session"].dirty = False
         window.close()
+
+
+def test_backtest_starts_on_the_data_the_model_was_estimated_on(window, monkeypatch):
+    """Next > Backtest… from a fit on release: Data is release (not the dataset called data), said beside the model;
+    choosing data instead is said beside Data, not refused."""
+    from pymetrix.commands import RunBacktest
+
+    win, s = window
+
+    def origins(dialog):
+        assert dialog.editors["data"].get() == "release"
+        assert dialog.field_notes["fit"].text() == "Estimated on: release" and not dialog.field_notes["data"].text()
+        dialog.editors["start"].set("2022Q1")
+        dialog.editors["end"].set("2023Q4")
+        dialog.editors["horizon"].set(2)
+        dialog.editors["name"].set("release_backtest")
+
+    opened = _answering(monkeypatch, origins)
+    _next(win, "release_fit", "Backtest…").trigger()
+    _filled(opened)
+    record = win.state["session"].producer("release_backtest")
+    assert record.command.data == "release"
+    # other data: said under Data before the step runs
+    notes = RunBacktest.form_notes(s, {"fit": "release_fit", "data": "data"})
+    assert notes["data"] == ("Backtest uses data; model estimated on release", "warning")
+    assert RunBacktest.follows(s, {"fit": "release_fit"}) == {"data": "release"}
+    # the estimation data not recorded, two datasets with its series: Data is left as it is
+    bare = Session()
+    bare.objects["data"], bare.objects["release"] = _releases()
+    bare.objects["fit"] = s["release_fit"]
+    assert RunBacktest.follows(bare, {"fit": "fit"}) == {}

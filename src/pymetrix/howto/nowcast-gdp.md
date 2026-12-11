@@ -87,7 +87,9 @@ april.nowcast_density("gy")                       # standard error 2.41, interva
 ```
 
 A bridge equation's news is figure by figure too: its parameters held fixed, each new figure is added in the order it
-was published, and its impact is the change in the nowcast it makes (so it depends on the figures added before it).
+was published, and its impact is the change in the nowcast it makes (so it can depend on the figures added before it).
+`shapley=True` adds an order-free split, each release's impact averaged over every order the releases could have come
+in; here it is the same as the ordered one, since nothing was revised and the series do not interact.
 
 ```python
 from pymetrix import Bridge
@@ -96,6 +98,8 @@ bridge = Bridge("gy ~ gr + pmi").fit(data, feb)
 bnews = bridge.news(data, apr, data, feb)         # 6.53 before, 1.09 after
 bnews.details                                     # February's PMI first (1 March): -2.66
 bnews.by_series                                   # gr -2.59, pmi -2.85
+free = bridge.news(data, apr, data, feb, shapley=True)
+free.shapley_table()                              # 4 releases, all 6 orders: the same -2.66 for February's PMI
 ```
 
 The news flow: the nowcast each week through the quarter, its changes split by indicator.

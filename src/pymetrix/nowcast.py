@@ -771,7 +771,8 @@ class FittedBridge:
         return float(pd.Series(forecast.to_numpy(float), index=index)[period]), filled
 
     def news(self, low: Dataset, high: Dataset, previous_low: Dataset, previous_high: Dataset, period: Any = None,
-             calendar: Any = None, lags: Mapping[str, int] | None = None) -> News:
+             calendar: Any = None, lags: Mapping[str, int] | None = None, shapley: bool | str = False,
+             draws: int | None = None, seed: int | None = None) -> News:
         """How the figures new in ``low`` and ``high`` since ``previous_low`` and ``previous_high`` (the data as known
         earlier, e.g. two ``as_of`` days), and the revisions between them, moved the nowcast of ``period`` (default: the
         quarter of the latest month), with this fit's parameters held fixed.
@@ -782,13 +783,18 @@ class FittedBridge:
         change in the nowcast when that figure is added; ``expected`` is the value its indicator's autoregression had
         filled in, so ``news`` is the surprise and ``weight`` the impact per unit. The impacts and revisions add up to
         the change in the nowcast exactly; with the months still missing forecast from those known, a figure's impact
-        depends on what was added before it (the order is in ``order`` and the provenance)."""
+        depends on what was added before it (the order is in ``order`` and the provenance).
+
+        ``shapley=True`` adds the order-free split (``News.shapley``, ``shapley_table()``): each release's and each
+        series' revisions' impact averaged over every order they could have come in, exact for up to
+        ``nowcast_news.SHAPLEY_EXACT`` of them, else over ``draws`` orders drawn at random with ``seed``;
+        ``shapley="figure"`` takes each figure on its own."""
         from .nowcast_news import figure_news, news_result
 
         freq = low.frame.index.freqstr
         target = pd.Period(str(period), freq=freq) if period is not None else self._edge(*self._historical(low, high, None)[:2], None)[1]
         found = figure_news(lambda lo, hi: self._point(lo, hi, target), (previous_low, previous_high), (low, high),
-                            self._used(low, high), calendar, lags)
+                            self._used(low, high), calendar, lags, shapley, draws, seed)
         return news_result(self._label(), str(target), found, self.provenance, "bridge equation", (previous_low, previous_high), (low, high))
 
     def summary(self) -> Table:
@@ -1308,6 +1314,8 @@ class News:
     note: str = ""  # set when the breakdown is unavailable (it did not add up to the change)
     revision_details: Any = field(default=None, repr=False)  # one row per revised figure (period, series, previous, revised, revision, weight, impact)
     order: str = ""  # how the figures were taken: all at once (a factor model) or one at a time, in a stated order (bridge, MIDAS)
+    shapley: Any = field(default=None, repr=False)  # order-free split (bridge, MIDAS, asked for): player, kind, released, figures, series, shapley, ordered, se
+    shapley_method: str = ""  # how the Shapley values were found: exact (every subset) or sampled (draws, seed)
 
     @property
     def available(self) -> bool:
@@ -1340,6 +1348,22 @@ class News:
         return Table.from_frame(frame.set_index("series") if len(frame) else frame, title=f"Revisions: {self.variable} {self.period}",
                                 notes=notes)
 
+    def shapley_table(self) -> Table:
+        """The order-free split beside the ordered one: each release's (or figure's) and each series' revisions' Shapley
+        value (its impact averaged over every order they could have been added in), its impact in publication order, and
+        the sampling standard error when the orders were sampled. Both columns add up to the change in the nowcast."""
+        if self.shapley is None:
+            raise SpecificationError("no order-free split: ask for it with news(..., shapley=True) (bridge equations and MIDAS)")
+        frame = self.shapley
+        notes = [f"Shapley values: {self.shapley_method}" if self.shapley_method else "Shapley values"]
+        if self.available and len(frame):
+            notes.append(f"Shapley values add up to {frame['shapley'].sum():+.4g}; impacts in publication order to "
+                         f"{frame['ordered'].sum():+.4g}")
+        else:
+            notes.append("Breakdown unavailable")
+        return Table.from_frame(frame.set_index("player") if len(frame) else frame, title=f"Order-free news: {self.variable} {self.period}",
+                                notes=notes)
+
     def _requests(self) -> tuple[Any, Any]:
         """Which data the nowcast before and after were made from (their vintage requests; None: not recorded)."""
         prov = self.provenance
@@ -1360,6 +1384,9 @@ class News:
         by = self.revisions_by_series
         if len(by) and self.available:
             notes.append("Revisions by series: " + "; ".join(f"{k} {v:+.4g}" for k, v in by.items()))
+        if self.shapley is not None and len(self.shapley) and self.available:
+            notes.append("Order-free (Shapley) impacts: " + "; ".join(f"{r.player} {r.shapley:+.4g}" for r in self.shapley.itertuples())
+                         + f" ({self.shapley_method.split(':')[0]})")
         before, after = self._requests()
         days = [r.get("date") if cutoff_text(r) else None for r in (before, after)]
         if any(days):
