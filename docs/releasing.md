@@ -188,7 +188,7 @@ everyone, so a plugin joins `[all]` only after its first release. Not in `[all]`
 - **pymetrix-r**: add to `[all]` once first published;
 - **pymetrix-psets**: add to `[all]` once first published (PSETS itself installs from its repository);
 - **pymetrix-official-stats**: add to `[all]` once first published;
-- **pymetrix-text**: text as data, phase 1 (`pip install -e packages/pymetrix-text` in a clone); add to `[all]` once
+- **pymetrix-text**: text as data, phases 1 and 2 (`pip install -e packages/pymetrix-text` in a clone); add to `[all]` once
   first published;
 - **pymetrix-ha**: not published either, and kept out of `[all]` once it is, as it brings numba (which supports new
   Python versions late), unless that is decided otherwise.

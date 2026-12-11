@@ -18,7 +18,8 @@ load("commands")  # the plugins' dialogs, as the app loads them: pymetrix-macro'
 
 CHECK = re.compile(r"^(object \w+ exists|object \w+ is \w+|series \w+ in \w+|step \w+ ran( on \w+)?)"
                    r"( and (object \w+ exists|series \w+ in \w+|step \w+ ran( on \w+)?))*$")
-SKIPS = {"assess-debt-sustainability", "load-data-with-browse-series", "run-a-script-in-the-app", "translate-an-eviews-program"}
+SKIPS = {"assess-debt-sustainability", "load-data-with-browse-series", "run-a-script-in-the-app", "translate-an-eviews-program",
+         "measure-central-bank-communication"}
 
 
 def test_every_page_is_a_walkthrough_or_a_skip_with_its_reason(tmp_path):

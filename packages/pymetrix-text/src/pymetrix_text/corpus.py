@@ -428,7 +428,8 @@ class Corpus:
     stage: ClassVar[str] = "data"
     next_steps: ClassVar[tuple[tuple[str, str, str, str], ...]] = (
         ("Tone…", "TextTone", "corpus", "results"), ("Complexity…", "TextComplexity", "corpus", "results"),
-        ("Document-term matrix…", "TextDocumentTerms", "corpus", "results"))
+        ("Document-term matrix…", "TextDocumentTerms", "corpus", "results"),
+        ("Topic model…", "TextTopicModel", "corpus", "results"))
 
     def __post_init__(self) -> None:
         language_rules(self.language)

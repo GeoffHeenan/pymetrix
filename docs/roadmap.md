@@ -180,7 +180,7 @@ A new user can:
 - Add import/export paths that reviewers identify as high value.
 - Heterogeneous-agent (HANK) models by the sequence-space Jacobian, wrapping sequence-jacobian in a plugin: proposed in [design/heterogeneous-agents.md](design/heterogeneous-agents.md).
 - R scripts translated into pymetrix, on a translation framework shared with the EViews plugin: proposed in [design/r-translator.md](design/r-translator.md).
-- Text as data for central bank and policy communication (corpora, tf-idf and similarity, topic models, tone, complexity, temporal orientation) as dated series for the core's estimators, in a `pymetrix-text` plugin ([design/text-plugin.md](design/text-plugin.md)): phase 1 (corpora, tf-idf and similarity, tone, readability, series, dialogs) is in `packages/pymetrix-text`; topic models, conceptual complexity, temporal orientation and embeddings are to come.
+- Text as data for central bank and policy communication (corpora, tf-idf and similarity, topic models, tone, complexity, temporal orientation) as dated series for the core's estimators, in a `pymetrix-text` plugin ([design/text-plugin.md](design/text-plugin.md)): phases 1 (corpora, tf-idf and similarity, tone, readability, series, dialogs) and 2 (topic models, conceptual complexity) are in `packages/pymetrix-text`; temporal orientation, embeddings and text regression are to come.
 - Decide whether a VS Code front end is worth prototyping.
 - Build a small public example gallery.
 

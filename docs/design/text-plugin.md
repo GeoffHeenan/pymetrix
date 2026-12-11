@@ -1,11 +1,17 @@
 # Text as data for policy communication: the `pymetrix-text` plugin
 
-> **Status (9 December 2026).** A proposal for the owner, accepted; phase 1 built (below). The owner decided on 3
-> December that a text-as-data toolkit starts as a first-party plugin ([plugin-split.md](plugin-split.md),
+> **Status (11 December 2026).** A proposal for the owner, accepted; phases 1 and 2 built (below). The owner decided
+> on 3 December that a text-as-data toolkit starts as a first-party plugin ([plugin-split.md](plugin-split.md),
 > "Decisions"); this note scopes it. Its outputs are ordinary pymetrix datasets that feed the core's estimators, so
 > the plugin needs little from the core (section 9). The owner accepted all twelve recommendations in section 15 on 8
 > December 2026. **Phase 1 (section 14) is built** in `packages/pymetrix-text`, with validation checks 1, 2, 5 and 9
-> (9 December 2026); phases 2-4 are not. Facts marked *(verify)* below are still unchecked.
+> (9 December 2026). **Phase 2 is built** (11 December 2026): `TopicModel` (scikit-learn's variational engine in the
+> base install, tomotopy's Gibbs engine as the `[gibbs]` extra), document and sentence level, `shares`, `transform`,
+> `compare`, labels, the topic views and dialogs, `conceptual_complexity` under that neutral name (decision 5), and
+> checks 3, 4 and 6, with the how-to page *Measure central bank communication and use it in a regression*. Left from
+> phase 2: refitting on replay is not compared with the saved topics (a replayed step refits and replaces them), and
+> check 6's comparison with the paper's own numbers waits for public replication files. Phases 3-4 are not built.
+> Facts marked *(verify)* below are still unchecked.
 
 Design note, 8 December 2026 · a scoping note: what economists who study central bank and policy communication
 compute from text, how it maps onto pymetrix, and a staged plan · builds on the extension API
@@ -546,7 +552,7 @@ a regression*, that runs from the example corpus to a local projection.
 | Phase | What | Lines | Days |
 | --- | --- | --- | --- |
 | 1 | package skeleton (`pyproject`, entry points, `PLUGIN`); `Corpus` (read, clean, where, sentences, pair, pseudonymise); `DocumentTermMatrix`, tf-idf, `similarity`; `Dictionary`, `tone`; `complexity` (FK, reading ease, words, jargon share); `to_series`; the example corpus and its script; dialogs and views for these; the `text-as-data` and tone/complexity help topics; checks 1, 2, 5, 9 | 1,800 | 10–12 |
-| 2 | `TopicModel` (variational base; Gibbs extra), document and sentence level, `shares`, `transform`, `compare`, labels; topic views; `conceptual_complexity` (name per question 5); checks 3, 4, 6; the how-to page | 1,400 | 9–13 |
+| 2 (built) | `TopicModel` (variational base; Gibbs extra), document and sentence level, `shares`, `transform`, `compare`, labels; topic views; `conceptual_complexity` (name per question 5); checks 3, 4, 6; the how-to page | 1,400 | 9–13 |
 | 3 | `temporal` (date grammar, tense cues, combination, sentence browser), `topic_shares` by orientation; the annotation guide and sample; the `[nlp]` method; checks 7 and 8 | 1,500 | 10–15 |
 | 4 | `[embeddings]` (`embed`, embedding similarity), `TextRegression` (needs `time_series_folds` in extension 1.17), the `[pdf]` reader, release and docs workflow | 1,000 | 6–10 |
 | **Total** | | **about 5,700** | **about 35–50** |
