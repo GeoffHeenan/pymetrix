@@ -153,7 +153,7 @@ def test_sampled_orders_are_reproducible_and_within_their_error(revised, monkeyp
     monkeypatch.setattr(nowcast_news, "SHAPLEY_EXACT", 4)
     one = fit.news(lo1, hi1, lo0, hi0, period="2025Q1", shapley=True, draws=400, seed=7)
     two = fit.news(lo1, hi1, lo0, hi0, period="2025Q1", shapley=True, draws=400, seed=7)
-    assert one.shapley_method.startswith("sampled: 400 orders") and "drawn uniformly, seed 7" in one.shapley_method
+    assert one.shapley_method.startswith("sampled: 400 orders") and "drawn uniformly, seed 7 (pcg64)" in one.shapley_method
     pd.testing.assert_frame_equal(one.shapley, two.shapley)
     table = one.shapley
     assert table["shapley"].sum() == pytest.approx(one.after - one.before, abs=1e-10)  # every order adds up

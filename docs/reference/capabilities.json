@@ -5,7 +5,7 @@
     "functions": 449,
     "dialogs": 240,
     "groups": 16,
-    "validated": 239,
+    "validated": 240,
     "public_names": 724
   },
   "rows": [
@@ -13,7 +13,7 @@
       "group": "Data & connectors",
       "functions": 30,
       "dialogs": 31,
-      "validated": 2,
+      "validated": 3,
       "basic": {
         "label": "Load CSV, Excel, Parquet, FRED, World Bank or SDMX data",
         "name": "Dataset",

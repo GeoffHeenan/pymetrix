@@ -289,7 +289,9 @@ def _shapley(predict: Predict, start: Mapping[str, pd.DataFrame], newer: Mapping
         count = int(draws or SHAPLEY_DRAWS)
         if count < 2:
             raise SpecificationError("draws must be at least 2")
-        rng = np.random.default_rng(seed)
+        from ._random import generator, get_random_generator
+
+        rng = generator(seed)  # the bit generator chosen by set_random_generator (default PCG64)
         marginal = np.zeros((count, n))
         for d in range(count):
             mask, now = 0, first
@@ -307,7 +309,8 @@ def _shapley(predict: Predict, start: Mapping[str, pd.DataFrame], newer: Mapping
         se = marginal.std(axis=0, ddof=1) / np.sqrt(count)
         how = ("drawn uniformly" if sets is not None else
                "drawn by choosing each next one at random among those that may come next (not exactly uniform: too many orders to count)")
-        method = (f"sampled: {count} orders of the {n} {what} and revised series{kept}, {how}, seed {seed}; "
+        method = (f"sampled: {count} orders of the {n} {what} and revised series{kept}, {how}, seed {seed} "
+                  f"({get_random_generator()}); "
                   "se is the sampling standard error")
     frame = pd.DataFrame([{"player": p["player"], "kind": p["kind"], "released": p["released"], "figures": len(p["cells"]),
                            "series": p["series"], "shapley": float(phi[i]), "ordered": float(p["ordered"]), "se": float(se[i])}

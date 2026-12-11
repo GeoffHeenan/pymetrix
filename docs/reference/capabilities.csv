@@ -23,7 +23,7 @@ Data & connectors,read_vintages,function,pymetrix,
 Data & connectors,recession_series,function,pymetrix,
 Data & connectors,recessions,function,pymetrix,
 Data & connectors,register_sdmx_provider,function,pymetrix,
-Data & connectors,ReleaseCalendar,class,pymetrix,
+Data & connectors,ReleaseCalendar,class,pymetrix,yes
 Data & connectors,revision_analysis,function,pymetrix,yes
 Data & connectors,rounding_diagnostics,function,pymetrix,yes
 Data & connectors,Sample,class,pymetrix,
