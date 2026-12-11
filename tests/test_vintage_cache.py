@@ -1,6 +1,7 @@
 """ALFRED's answers kept on disk (read_vintages' cache): reused, refreshed or turned off, never holding the key, and
 said in the provenance of what is made from a cached copy; several series read in one call, with a pause between
-requests. From the recorded response: never the network."""
+requests; listed, cleared (all, by series, by age) and kept under a size limit. From the recorded response: never the
+network."""
 
 import json
 from datetime import datetime, timedelta
@@ -10,7 +11,14 @@ import pandas as pd
 import pytest
 
 from pymetrix import connectors, vintages
-from pymetrix.vintages import read_vintages, revision_analysis, vintage_cache_dir
+from pymetrix.vintages import (
+    clear_vintage_cache,
+    configure_vintage_cache,
+    read_vintages,
+    revision_analysis,
+    vintage_cache_dir,
+    vintage_cache_info,
+)
 
 FIXTURES = Path(__file__).parent / "fixtures" / "connectors"
 KEY = "cachekey0123456789abcdef01234567"
@@ -39,6 +47,7 @@ def alfred(monkeypatch, tmp_path):
     yield asked, slept
     connectors.set_api_key("fred", None)
     connectors.configure_cache(enabled=True)
+    configure_vintage_cache(max_mb=None)
 
 
 def _files():
@@ -112,3 +121,66 @@ def test_several_series_in_one_call(alfred):
     assert len(asked) == 2 and slept == [vintages.PAUSE] and all(t.cached for t in again.values())  # both cached: no pause
     with pytest.raises(ValueError, match="given twice"):
         read_vintages(["GDPC1", "gdpc1"])
+
+
+def _age(path, days):
+    entry = json.loads(path.read_text(encoding="utf-8"))
+    entry["fetched"] = (datetime.now() - timedelta(days=days)).isoformat(timespec="seconds")
+    path.write_text(json.dumps(entry), encoding="utf-8")
+
+
+def test_listing_and_clearing_the_cache(alfred):
+    asked, _ = alfred
+    assert vintage_cache_info().empty and vintage_cache_info().attrs["bytes"] == 0
+    read_vintages("GDPC1")
+    read_vintages("GDPC1", vintages=["2019-08-01", "2019-12-31"])
+    read_vintages("PAYEMS")
+    info = vintage_cache_info()
+    assert sorted(info["series"]) == ["GDPC1", "GDPC1", "PAYEMS"]
+    window = info[info["realtime_start"] == "2019-08-01"].iloc[0]
+    assert window["realtime_end"] == "2019-12-31" and window["final"] and window["observations"] > 0
+    assert not info[info["realtime_start"] == vintages.EARLIEST]["final"].any()
+    assert info.attrs["bytes"] == sum(Path(f).stat().st_size for f in info["file"]) > 0 and info.attrs["max_mb"] is None
+    assert KEY not in info.to_string()
+    # by age: one copy made old, the others kept
+    old = Path(info[info["series"] == "PAYEMS"]["file"].iloc[0])
+    _age(old, 40)
+    assert clear_vintage_cache(older_than=30) == 1 and not old.exists() and len(_files()) == 2
+    assert clear_vintage_cache(older_than="12h") == 0
+    # by series, then all; an unreadable copy is listed and cleared too
+    assert clear_vintage_cache(series="gdpc1") == 2 and not _files()
+    read_vintages("GDPC1")
+    (vintage_cache_dir() / "broken.json").write_text("{not json", encoding="utf-8")
+    info = vintage_cache_info()
+    assert len(info) == 2 and (info["series"] == "").sum() == 1
+    assert clear_vintage_cache() == 2 and not _files()
+    read_vintages("GDPC1")
+    assert len(asked) == 5  # asked again once the copy went
+    with pytest.raises(ValueError, match="must not be negative"):
+        clear_vintage_cache(older_than=-1)
+
+
+def test_a_size_limit_removes_the_oldest_copies(alfred):
+    read_vintages("GDPC1")
+    read_vintages("PAYEMS")
+    read_vintages("INDPRO")
+    info = vintage_cache_info()
+    size = int(info["bytes"].max())
+    files = {row.series: Path(row.file) for row in info.itertuples()}
+    _age(files["GDPC1"], 0.3)
+    _age(files["PAYEMS"], 0.2)
+    # room for two copies: the one fetched longest ago goes
+    settings = configure_vintage_cache(max_mb=2.5 * size / 1024 / 1024)
+    assert settings["max_mb"] == pytest.approx(2.5 * size / 1024 / 1024) and settings["bytes"] <= 2.5 * size
+    assert not files["GDPC1"].exists() and files["PAYEMS"].exists() and files["INDPRO"].exists()
+    # a new copy is kept, the oldest of the others going to make room
+    read_vintages("GDPC1")
+    assert sorted(vintage_cache_info()["series"]) == ["GDPC1", "INDPRO"]
+    assert vintage_cache_info().attrs["max_mb"] == pytest.approx(2.5 * size / 1024 / 1024)
+    # a limit smaller than one copy keeps the one just written
+    configure_vintage_cache(max_mb=1e-6)
+    read_vintages("PAYEMS")
+    assert list(vintage_cache_info()["series"]) == ["PAYEMS"]
+    assert configure_vintage_cache(max_mb=None)["max_mb"] is None
+    with pytest.raises(ValueError, match="positive"):
+        configure_vintage_cache(max_mb=0)

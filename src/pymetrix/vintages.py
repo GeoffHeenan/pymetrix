@@ -4,6 +4,9 @@
     gdp = read_vintages("GDPC1", vintages=["2020-01-30", "2021-07-29"])   # the data as they stood on those days
     tables = read_vintages(["GDPC1", "PAYEMS"])          # several series in one call: {"gdpc1": ..., "payems": ...}
     read_vintages("GDPC1", refresh=True)                 # ask ALFRED again rather than use the cached copy (cache=False: no cache)
+    vintage_cache_info()                                 # what is kept: series, window, when fetched, size
+    clear_vintage_cache(older_than=30)                   # forget copies fetched over 30 days ago (series=: one series')
+    configure_vintage_cache(max_mb=200)                  # keep the cache under 200 MB, the oldest copies going first
     gdp.values                                           # rows: reference periods; columns: vintage dates
     gdp.as_of("2020-02-15")                              # the series as it stood that day
     gdp.first_release(), gdp.latest(), gdp.triangle()    # first estimates, latest, each release by number
@@ -26,7 +29,10 @@ is not sent again: a copy of every vintage (or of vintages up to a day not yet p
 not change them. ``refresh=True`` asks ALFRED again and replaces the copy; ``cache=False`` neither reads nor writes it
 (``pymetrix.connectors.configure_cache(enabled=False)`` turns it off for the session). Only ALFRED's observations and
 the request without its key are kept: never the key. A table read from a copy says so (``cached``: when the copy was
-fetched), as does the provenance of what is made from it (a revision analysis, a real-time backtest). Several series are read one after another,
+fetched), as does the provenance of what is made from it (a revision analysis, a real-time backtest).
+``vintage_cache_info()`` lists the copies kept, ``clear_vintage_cache`` forgets them (all, one series', or those
+fetched before a given age) and ``configure_vintage_cache(max_mb=)`` sets a size limit for the session, kept by
+removing the copies fetched longest ago whenever a new one is written (no limit unless one is set). Several series are read one after another,
 with a pause between requests (``PAUSE`` seconds) to stay well inside FRED's limit of 120 requests a minute.
 
 Revision analysis follows Mankiw and Shapiro (1986) and Aruoba (2008): with ``r = final - first`` the revision,
@@ -59,12 +65,14 @@ from .output import Table
 if TYPE_CHECKING:
     from .data import Dataset
 
-__all__ = ["RevisionAnalysis", "VintageError", "VintageTable", "read_vintages", "revision_analysis", "vintage_cache_dir"]
+__all__ = ["RevisionAnalysis", "VintageError", "VintageTable", "clear_vintage_cache", "configure_vintage_cache", "read_vintages",
+           "revision_analysis", "vintage_cache_dir", "vintage_cache_info"]
 
 ALFRED_API = "https://api.stlouisfed.org/fred/series/observations"
 EARLIEST, LATEST = "1776-07-04", "9999-12-31"  # ALFRED's whole real-time range
 PAGE = 100000  # FRED's largest page of observations
 CACHE_DAYS = 1.0  # how long a cached copy that a new vintage could change is used (days)
+_LIMIT: dict[str, float | None] = {"max_mb": None}  # the cache's size limit for the session (configure_vintage_cache)
 PAUSE = 0.5  # seconds between requests to FRED when reading several series (its limit: 120 a minute)
 
 
@@ -335,7 +343,106 @@ def _to_cache(sid: str, window: tuple[str, str], request: str, rows: list[dict[s
         tmp.write_text(text, encoding="utf-8")
         os.replace(tmp, path)
     except OSError:
-        pass  # a cache that cannot be written is only slower
+        return  # a cache that cannot be written is only slower
+    if _LIMIT["max_mb"] is not None:
+        _prune(float(_LIMIT["max_mb"]), keep=path)
+
+
+def _entries() -> list[dict[str, Any]]:
+    """Each copy kept: its series, window, when it was fetched, size and file (unreadable copies too, as such)."""
+    folder = vintage_cache_dir()
+    out: list[dict[str, Any]] = []
+    for path in sorted(folder.glob("*.json")) if folder.is_dir() else []:
+        try:
+            size = path.stat().st_size
+        except OSError:
+            continue
+        row: dict[str, Any] = {"series": "", "realtime_start": "", "realtime_end": "", "fetched": pd.NaT, "final": False,
+                               "observations": 0, "bytes": size, "file": str(path)}
+        try:
+            entry = json.loads(path.read_text(encoding="utf-8"))
+            query = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(str(entry.get("request", ""))).query))
+            fetched = pd.Timestamp(datetime.fromisoformat(str(entry["fetched"])))
+            end = query.get("realtime_end", "")
+            row |= {"series": str(entry.get("series", "")), "realtime_start": query.get("realtime_start", ""), "realtime_end": end,
+                    "fetched": fetched, "observations": len(entry.get("observations") or []),
+                    "final": bool(end) and end != LATEST and pd.Timestamp(end) < fetched.normalize()}
+        except (OSError, ValueError, KeyError, TypeError):
+            pass  # unreadable: listed with what is known (its file and size), and cleared like any other
+        out.append(row)
+    return out
+
+
+@api("pymetrix:vintage_cache_info")
+def vintage_cache_info() -> pd.DataFrame:
+    """The copies of ALFRED's answers kept on disk (``vintage_cache_dir()``), one row each: the series, the window of
+    real time asked for (``realtime_start``, ``realtime_end``), when the copy was fetched, whether it is ``final`` (its
+    vintages all past when fetched: used for good), how many observations it holds, its size in bytes and its file.
+    ``attrs["bytes"]`` is the total, ``attrs["max_mb"]`` the size limit (None: none)."""
+    rows = _entries()
+    frame = pd.DataFrame(rows, columns=["series", "realtime_start", "realtime_end", "fetched", "final", "observations", "bytes", "file"])
+    frame.attrs |= {"folder": str(vintage_cache_dir()), "bytes": int(frame["bytes"].sum()) if len(frame) else 0,
+                    "max_mb": _LIMIT["max_mb"]}
+    return frame
+
+
+@api("pymetrix:clear_vintage_cache")
+def clear_vintage_cache(older_than: Any = None, series: str | Sequence[str] | None = None) -> int:
+    """Forget copies of ALFRED's answers: all of them, or only those of ``series`` (FRED IDs, e.g. "GDPC1") and/or
+    fetched more than ``older_than`` ago (days, or a ``pandas.Timedelta`` or text such as "12h"); returns how many
+    went. The next ``read_vintages`` of a series whose copy went asks ALFRED again."""
+    cutoff = None
+    if older_than is not None:
+        age = pd.Timedelta(days=float(older_than)) if isinstance(older_than, (int, float)) else pd.Timedelta(older_than)
+        if age < pd.Timedelta(0):
+            raise SpecificationError("older_than must not be negative")
+        cutoff = pd.Timestamp(datetime.now()) - age
+    wanted = None if series is None else {str(s).strip().upper() for s in ([series] if isinstance(series, str) else series)}
+    gone = 0
+    for row in _entries():
+        if wanted is not None and row["series"].upper() not in wanted:
+            continue
+        if cutoff is not None and pd.notna(row["fetched"]) and row["fetched"] >= cutoff:
+            continue
+        try:
+            Path(row["file"]).unlink()
+            gone += 1
+        except OSError:
+            pass
+    return gone
+
+
+@api("pymetrix:configure_vintage_cache")
+def configure_vintage_cache(max_mb: float | None = None) -> dict[str, Any]:
+    """Set the size limit of the cache of ALFRED's answers for the session (``max_mb``, megabytes; None: no limit, as
+    at the start). Over it, the copies fetched longest ago are removed, now and whenever a new copy is written (never
+    the one just written). Returns the settings: the limit, the folder and the size kept now."""
+    if max_mb is not None and float(max_mb) <= 0:
+        raise SpecificationError("max_mb must be positive (None: no limit)")
+    _LIMIT["max_mb"] = None if max_mb is None else float(max_mb)
+    if _LIMIT["max_mb"] is not None:
+        _prune(float(_LIMIT["max_mb"]))
+    return {"max_mb": _LIMIT["max_mb"], "folder": str(vintage_cache_dir()), "bytes": sum(r["bytes"] for r in _entries())}
+
+
+def _prune(max_mb: float, keep: Path | None = None) -> int:
+    """Remove the copies fetched longest ago (unreadable ones first) until the cache is within ``max_mb``."""
+    rows = _entries()
+    total, limit = sum(r["bytes"] for r in rows), max_mb * 1024 * 1024
+    rows.sort(key=lambda r: (pd.notna(r["fetched"]), r["fetched"] if pd.notna(r["fetched"]) else pd.Timestamp.min, r["file"]))
+    gone = 0
+    for row in rows:
+        if total <= limit:
+            break
+        if keep is not None and Path(row["file"]) == keep:
+            continue
+        try:
+            Path(row["file"]).unlink()
+        except OSError:
+            continue
+        total -= row["bytes"]
+        gone += 1
+    return gone
 
 
 def _observations(sid: str, window: tuple[str, str], key: str) -> list[dict[str, Any]]:
