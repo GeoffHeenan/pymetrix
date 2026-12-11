@@ -24,7 +24,9 @@ Options:
   one response per state and a test of their difference.
 * ``instruments``: external instruments for the shock (LP-IV; Stock and Watson 2018, Ramey 2016): each horizon's
   regression is estimated by two-stage least squares, the shock instrumented by them and every other regressor by
-  itself, with the same standard errors; the table gives each horizon's first-stage F (below 10: weak instruments).
+  itself, with the same standard errors; the table gives each horizon's first-stage F, effective F (Montiel Olea and
+  Pflueger) and Kleibergen-Paap rk Wald F, and a horizon whose effective F is below 23.1 (their conservative
+  critical value) makes the result carry a "Weak instruments: ..." caution naming the horizons.
 * Panels: entity fixed effects and standard errors clustered by entity.
 * ``bootstrap``: bootstrap bands in place of the analytic ones (``fit(data, bootstrap=Bootstrap("wild"))``), the
   horizons' errors drawn jointly so their correlation across horizons is kept, every horizon's regression held at its
@@ -84,7 +86,8 @@ class LocalProjection:
     not extrapolate a short-run model to long horizons, so they are more robust to misspecified dynamics, but
     their responses are noisier and often jagged, increasingly so at long horizons, where each regression also
     loses observations at the end of the sample. Read the bands rather than single horizons. With instruments,
-    check each horizon's first-stage F in the table (below about 10: weak instruments).
+    the table gives each horizon's first-stage, effective (Montiel Olea-Pflueger) and Kleibergen-Paap F; horizons
+    whose effective F is below 23.1 are named in a weak-instruments caution.
     """
 
     label: ClassVar[str] = "Local projections"
@@ -216,6 +219,9 @@ def _irf(spec: LocalProjection, fits: dict[str, Any], alpha: float) -> pd.DataFr
         if spec.instruments:
             first = fit.extra.get("first_stage_F")
             row["first-stage F"] = float(next(iter(first.values())) if isinstance(first, dict) else first) if first is not None else np.nan
+            effective = dict(fit.extra.get("effective_first_stage_F", None) or {})
+            row["effective F"] = float(next(iter(effective.values()))) if effective else np.nan
+            row["Kleibergen-Paap F"] = float(fit.extra.get("kleibergen_paap_F", np.nan))
         targets = {"": shock} if not spec.state else {"state": f"{shock}*{_term(spec.state, -1)}", "other": f"{shock}*(1 - {_term(spec.state, -1)})"}
         for regime, term in targets.items():
             i = names.index(_label(fit, term))
@@ -230,6 +236,17 @@ def _irf(spec: LocalProjection, fits: dict[str, Any], alpha: float) -> pd.DataFr
             row["difference p-value"] = float(2 * stats.norm.sf(abs(diff) / np.sqrt(var))) if var > 0 else np.nan
         rows.append(row)
     return pd.DataFrame(rows).set_index("horizon")
+
+
+def _ranges(values: list[int]) -> str:
+    """0, 2-4, 7: consecutive integers as ranges."""
+    out: list[str] = []
+    for v in sorted(values):
+        if out and out[-1].split("-")[-1] == str(v - 1):
+            out[-1] = f"{out[-1].split('-')[0]}-{v}"
+        else:
+            out.append(str(v))
+    return ", ".join(out)
 
 
 def _label(fit: Any, term: str) -> str:
@@ -275,8 +292,42 @@ class FittedLocalProjection:
                  + (f". Responses scaled to a shock of {self.spec.scale:g}." if self.spec.scale != 1 else "")]
         if self.bootstrap is not None:
             notes.append(self.bootstrap.line)
+        notes = [*self._result_cautions(), *notes]
         return Table.from_frame(self.irf[cols], title=f"Local projections: response of {self.spec.response} to {self.spec.shock}",
                                 notes=notes)
+
+    def _result_cautions(self) -> tuple[str, ...]:
+        """LP-IV: "Weak instruments: ..." when some horizon's first stage says the instruments are weak (by the
+        criterion of ``estimation.fitted.weak_instrument_cautions``: the effective F against 23.1), naming them."""
+        from .estimation.fitted import WEAK_INSTRUMENTS, _covariance_words, weak_instrument_cautions
+
+        if not self.spec.instruments or not hasattr(self.fits, "items"):
+            return ()
+        weak: dict[int, float] = {}
+        statistic, cov = "", None
+        for h, (_, fit) in enumerate(self.fits.items()):
+            if not weak_instrument_cautions(fit):
+                continue
+            extra = fit.extra
+            effective = dict(extra.get("effective_first_stage_F", None) or {})
+            if effective:
+                statistic, value = "effective first-stage F (Montiel Olea-Pflueger)", float(next(iter(effective.values())))
+            elif extra.get("kleibergen_paap_F") is not None:
+                statistic, value = "Kleibergen-Paap rk Wald F", float(extra["kleibergen_paap_F"])
+            else:
+                statistic, value = "first-stage F", float(min(dict(extra.get("first_stage_F", {})).values()))
+            weak[h] = value
+            cov = getattr(fit.method, "cov", None)
+        if not weak:
+            return ()
+        low = min(weak, key=weak.get)  # type: ignore[arg-type]
+        horizons = _ranges(list(weak))
+        threshold = "23.1, its conservative critical value" if statistic.startswith("effective") else "its critical value"
+        return (f"{WEAK_INSTRUMENTS}the {statistic} of the LP-IV first stage is below {threshold}, at "
+                f"horizon{'s' if len(weak) > 1 else ''} {horizons} of {len(self.fits)} (lowest {weak[low]:.2f}, at h={low}), "
+                f"under the {_covariance_words(cov)} covariance the projections use. The responses there can be badly "
+                "biased and their bands too narrow; see each horizon's regression (fits) for its diagnostics and "
+                "weak-instrument-robust tests (anderson_rubin, anderson_rubin_set).",)
 
     def spec_formula(self, h: int) -> str:
         fit = self.fits[f"h={h}"]

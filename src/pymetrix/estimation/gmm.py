@@ -38,6 +38,7 @@ from .._api import api
 from ..errors import SpecificationError
 from ..forms import Widget
 from ..plugins import register
+from . import weak_iv
 from .covariance import hac_positions
 
 if TYPE_CHECKING:
@@ -291,13 +292,42 @@ def _gmm(m: GMM, eq: Equation, data: Dataset, span: Any, where: Any, weights: An
     notes = [f"GMM: {L} moments for {p} parameters; {weighting}.",
              (f"Hansen's J = {J:.4f}, chi-squared({df}), p = {stats['J_pvalue']:.4f}: a small p-value rejects the over-identifying restrictions."
               if df > 0 else "Exactly identified: no over-identifying restrictions to test.")]
+    weak = _weak_instruments(m, mo) if linear else {}
     return FittedEquation(
         equation=eq, params=point(mo.names, theta, cov), method=m,
         resid=pd.Series(u, index=mo.index, name="resid"), fitted=pd.Series(mo.lhs - u, index=mo.index, name="fitted"),
-        stats=stats, provenance=provenance(eq, m, data, mo.index, mo.dropped, extra_variables=list(m.instruments)),
+        stats=stats | weak_iv.statistics(weak), provenance=provenance(eq, m, data, mo.index, mo.dropped, extra_variables=list(m.instruments)),
         design=pd.DataFrame(-mo.G(theta), index=mo.index, columns=mo.names),
         extra={"instruments": pd.DataFrame(mo.Z, index=mo.index, columns=mo.z_names), "notes": notes,
-               "converged": settled and all(solved)})
+               "converged": settled and all(solved), **weak})
+
+
+def _weak_instruments(m: GMM, mo: _Moments) -> dict[str, Any]:
+    """A linear GMM fit's weak-instrument diagnostics (``weak_iv``): its endogenous regressors are those not among the
+    instruments, its excluded instruments those not among the regressors; the first-stage F's, Cragg-Donald F,
+    Kleibergen-Paap F (white or hac), Stock-Yogo values for 2SLS (indicative for GMM) and, with one endogenous
+    regressor and a robust or HAC S, the effective F. Empty when every regressor instruments itself."""
+    from .methods import _effective_first_stage
+
+    X = -mo.G(np.zeros(len(mo.names)))
+    split = weak_iv.split_instruments(X, mo.names, mo.Z, mo.z_names)
+    if split is None:
+        return {}
+    endog, exog, excluded = split
+    x, z, w = X[:, endog], mo.Z[:, excluded], X[:, exog]
+    positions = hac_positions(m, mo.index)
+    try:
+        F = weak_iv.first_stage_f(x, z, w)
+        out = {"endog": [mo.names[j] for j in endog], "first_stage_F": {mo.names[j]: float(f) for j, f in zip(endog, F)},
+               **weak_iv.diagnostics(x, z, w, m.cov, hac_lags=m.hac_lags, positions=positions)}
+        if m.cov != "classic" and len(endog) == 1:
+            found = _effective_first_stage(m.cov, x[:, 0], w, z, len(x) - z.shape[1] - w.shape[1],
+                                           {"hac_lags": m.hac_lags, "positions": positions})
+            if found is not None:
+                out["effective_first_stage_F"] = {mo.names[endog[0]]: found}
+    except (np.linalg.LinAlgError, ValueError):  # informative, not essential
+        return {}
+    return out
 
 
 register("methods", GMM)

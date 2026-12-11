@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Annotated, ClassVar, Literal
+from typing import Annotated, Any, ClassVar, Literal
 
 import numpy as np
 import pandas as pd
@@ -691,8 +691,20 @@ class FirstStage(Test):
         weakest = min(F, key=F.get)
         return TestResult(
             f"First-stage F ({weakest})", self.null, F[weakest], (q, df), float(sps.f.sf(F[weakest], q, df)), "F",
-            details={f"F ({name})": value for name, value in F.items()},
+            details={**{f"F ({name})": value for name, value in F.items()}, **_weak_details(fit.extra)},
         )
+
+
+def _weak_details(extra: Any) -> dict[str, float]:
+    """The Cragg-Donald and Kleibergen-Paap F's and Stock and Yogo's 10% critical values of a fit, for a test's details."""
+    out = {label: float(extra[key]) for key, label in (("cragg_donald_F", "Cragg-Donald Wald F"),
+                                                         ("kleibergen_paap_F", "Kleibergen-Paap rk Wald F")) if extra.get(key) is not None}
+    sy = extra.get("stock_yogo") or {}
+    if sy.get("size"):
+        out[f"Stock-Yogo 10% maximal {sy.get('estimator', '2SLS')} size"] = float(sy["size"]["10%"])
+    if sy.get("bias"):
+        out["Stock-Yogo 10% relative bias"] = float(sy["bias"]["10%"])
+    return out
 
 
 @register

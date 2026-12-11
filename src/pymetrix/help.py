@@ -803,13 +803,22 @@ add_topic("instrumental-variables", "Instrumental variables", """
     estimates towards least squares, which LIML and Fuller's estimator resist better.
     Test → Weak-instrument tests runs tests that stay valid however weak the instruments
     are (Anderson-Rubin, its confidence set, Stock-Wright) and the C test of a subset.
-    A fit with weak instruments says so as a caution (summary, window, Problems,
-    reports): with one endogenous regressor and classic errors, a first-stage F below
-    10 (Staiger and Stock's rule of thumb); with robust, HAC or clustered errors, the
-    effective F (Montiel Olea and Pflueger) below 23.1, their conservative critical
-    value; with several endogenous regressors any one's F below those, as individual
-    F's do not measure joint identification. No cut-off is universal.
-    """, ("Stock, J. H. and Yogo, M. (2005). Testing for weak instruments in linear IV regression. In Andrews, D. W. K. and Stock, J. H. (eds.), Identification and Inference for Econometric Models: Essays in Honor of Thomas Rothenberg, 80-108. Cambridge University Press. doi:10.1017/cbo9780511614491.006",
+    Every IV-type fit (2SLS, LIML, IV-GMM, GMM, LP-IV, shift-share, proxy SVAR)
+    reports its first stage: each regressor's F, the Cragg-Donald Wald F, the
+    Kleibergen-Paap rk Wald F under robust, HAC or clustered errors, Stock and Yogo's
+    critical values and, with one endogenous regressor, the effective F (Montiel Olea
+    and Pflueger). A fit with weak instruments says so as a caution (summary, window,
+    Problems, reports), naming the statistic, the threshold and the standard errors:
+    with classic errors, the Cragg-Donald F below Stock and Yogo's 10% maximal-size
+    value (16.38 for one regressor and one instrument); with robust, HAC or clustered
+    errors and one endogenous regressor, the effective F below 23.1, Montiel Olea and
+    Pflueger's conservative value; with several, the Kleibergen-Paap F below the
+    Stock-Yogo value, indicative only, as those assume i.i.d. errors. No cut-off is
+    universal.
+    """, ("Cragg, J. G. and Donald, S. G. (1993). Testing identifiability and specification in instrumental variable models. Econometric Theory 9(2), 222-240. doi:10.1017/S0266466600007519",
+          "Kleibergen, F. and Paap, R. (2006). Generalized reduced rank tests using the singular value decomposition. Journal of Econometrics 133(1), 97-126. doi:10.1016/j.jeconom.2005.02.011",
+          "Montiel Olea, J. L. and Pflueger, C. (2013). A robust test for weak instruments. Journal of Business and Economic Statistics 31(3), 358-369. doi:10.1080/00401706.2013.806694",
+          "Stock, J. H. and Yogo, M. (2005). Testing for weak instruments in linear IV regression. In Andrews, D. W. K. and Stock, J. H. (eds.), Identification and Inference for Econometric Models: Essays in Honor of Thomas Rothenberg, 80-108. Cambridge University Press. doi:10.1017/cbo9780511614491.006",
           "Wooldridge, J. M. (2010). Econometric Analysis of Cross Section and Panel Data, 2nd ed., chapter 5, \"Instrumental variables estimation of single-equation linear models\". MIT Press."), ("least-squares",))
 add_topic("systems", "Systems of equations: SUR and 3SLS", """
     Estimating equations together pays when their errors are correlated, or when their
