@@ -24,6 +24,10 @@ Writing it:
 - ``export_submission(project)`` starts the inventory for a saved workfile, and runs its exports (figures saved with
   ``figure_of(...).save(...)``, reports): each is written into the deposit folder and inventoried with the results it
   reads and their numbers, with no further declaration.
+- ``preview_submission(project)`` (or ``export_submission(..., dry_run=True)``) lists what ``export_submission`` would
+  write, each file with its size and the citations and terms it carries, and the warnings (files in the deposit no
+  inventory lists, files missing, an inventory it would refuse to replace or the declarations replacing it drops, a
+  session with unsaved changes), and writes nothing: the exports run into a scratch folder.
 - ``declare_output(inventory, path, ...)`` adds a file made outside pymetrix (by your own renderer). A CSV table's
   numbers are read from its own columns, named as the fixture's are (``model``/``result``, ``labbook_entry``,
   ``term``, ``coefficient``, ``se``/``hac_se``, ``t_stat``, ``p_value``, ``ci_low``/``ci_high``, ``n``/``nobs``,
@@ -61,8 +65,8 @@ from typing import Any
 
 from .verify import Verification
 
-__all__ = ["INVENTORY", "QUANTITIES", "STATISTICS", "Inventory", "OutputCheck", "SubmissionVerification", "declare_output",
-           "export_submission", "verify_submission"]
+__all__ = ["INVENTORY", "QUANTITIES", "STATISTICS", "Inventory", "OutputCheck", "SubmissionPreview",
+           "SubmissionVerification", "declare_output", "export_submission", "preview_submission", "verify_submission"]
 
 INVENTORY = "SUBMISSION.json"  # the inventory's file name, beside the publication files
 FORMAT = "pymetrix-labbook submission"
@@ -398,16 +402,21 @@ class Inventory:
     def declare(self, path: str | Path, kind: str = "", *, label: str = "", results: Iterable[str] = (),
                 values: Iterable[Mapping[str, Any]] | None = None, points: str | Path | None = None, term: str = "",
                 columns: Mapping[str, str] | None = None, result_column: str = "", entry_column: str = "",
-                term_column: str = "", made_by: str = "external", step: Mapping[str, Any] | None = None) -> dict[str, Any]:
+                term_column: str = "", made_by: str = "external", step: Mapping[str, Any] | None = None,
+                _source: Path | None = None) -> dict[str, Any]:
         """Add (or replace) a publication file: ``path`` inside the deposit folder, of ``kind`` (from its extension by
         default), with its ``label``. Its numbers: ``values`` given (each ``{"result", "quantity", "term", "value"}``,
         optionally ``"entry"``), or read from the file itself for a CSV table, or from a figure's point index
         (``points``, a CSV inventoried as well). ``term``, ``columns`` ({column: quantity}) and the ``*_column``
-        names say how to read a CSV whose columns are not named as ``csv_values`` expects."""
+        names say how to read a CSV whose columns are not named as ``csv_values`` expects. ``_source``: where the file's
+        bytes are now, when not yet at ``path`` in the deposit (a preview's scratch folder)."""
         from .verify import _current_writes
 
-        rel = _relative(self.folder, path)
-        file = self.folder / rel
+        if _source is not None:
+            rel, file = PurePosixPath(str(path).replace("\\", "/")).as_posix(), Path(_source)
+        else:
+            rel = _relative(self.folder, path)
+            file = self.folder / rel
         if not file.is_file():
             raise ValueError(f"{rel}: no such file in the deposit")
         kind = kind or _kind_of(rel)
@@ -485,16 +494,11 @@ def _export_destination(written: str) -> str:
     return posix.as_posix()
 
 
-def export_submission(project: str | Path, folder: str | Path | None = None, *, stage: str = "", exports: bool = True,
-                      trust: bool | None = None, overwrite: bool = False) -> Inventory:
-    """Start a deposit's inventory (``SUBMISSION.json`` in ``folder``, the workfile's folder by default) for a saved
-    workfile, and run the workfile's exports into the folder, each inventoried with the results it reads, their
-    lab-book entries and their numbers. Files made outside pymetrix are added with ``declare_output``. ``stage``
-    names the submission in messages ("revised": "... does not match the revised submission"). ``trust`` is passed to
-    ``load_project`` to run the exports. An existing inventory is kept unless ``overwrite``."""
+def _build(project: str | Path, folder: str | Path | None, *, stage: str, exports: bool, trust: bool | None,
+           into: Path | None = None) -> Inventory:
+    """The inventory ``export_submission`` writes (not saved), with the workfile's exports run into the deposit, or,
+    with ``into``, into that scratch folder instead (a preview: nothing is written into the deposit)."""
     inventory = Inventory.create(project, folder, stage=stage)
-    if inventory.path.exists() and not overwrite:
-        raise FileExistsError(f"{inventory.path} exists: declare into it, or overwrite it")
     if exports:
         from pymetrix.commands import load_project
 
@@ -507,7 +511,7 @@ def export_submission(project: str | Path, folder: str | Path | None = None, *, 
         notes = inventory.data.setdefault("notes", [])
         for record, written in _held_exports(session):
             rel = _export_destination(written)
-            target = inventory.folder / rel
+            target = (into if into is not None else inventory.folder) / rel
             target.parent.mkdir(parents=True, exist_ok=True)
             try:
                 session.run_held(record, path=str(target))
@@ -519,10 +523,190 @@ def export_submission(project: str | Path, folder: str | Path | None = None, *, 
                 continue
             values = [v for name in sorted(record.reads) if name in session.objects
                       for v in _result_values(session.objects[name], name, current.get(name, {}).get("seq"))]
-            inventory.declare(target, results=sorted(record.reads), values=values, made_by="pymetrix export",
-                              step={"entry": steps.get(record.code), "code": record.code})
+            inventory.declare(rel if into is not None else target, results=sorted(record.reads), values=values,
+                              made_by="pymetrix export", step={"entry": steps.get(record.code), "code": record.code},
+                              _source=target if into is not None else None)
+    return inventory
+
+
+def export_submission(project: str | Path, folder: str | Path | None = None, *, stage: str = "", exports: bool = True,
+                      trust: bool | None = None, overwrite: bool = False, dry_run: bool = False,
+                      session: Any = None) -> Inventory | SubmissionPreview:
+    """Start a deposit's inventory (``SUBMISSION.json`` in ``folder``, the workfile's folder by default) for a saved
+    workfile, and run the workfile's exports into the folder, each inventoried with the results it reads, their
+    lab-book entries and their numbers. Files made outside pymetrix are added with ``declare_output``. ``stage``
+    names the submission in messages ("revised": "... does not match the revised submission"). ``trust`` is passed to
+    ``load_project`` to run the exports. An existing inventory is kept unless ``overwrite``. With ``dry_run``, nothing
+    is written: it returns ``preview_submission(...)`` (``session``: the session the workfile is open in, if any, so
+    its unsaved changes are named)."""
+    if dry_run:
+        return preview_submission(project, folder, stage=stage, exports=exports, trust=trust, overwrite=overwrite,
+                                  session=session)
+    inventory = Inventory.create(project, folder, stage=stage)
+    if inventory.path.exists() and not overwrite:
+        raise FileExistsError(f"{inventory.path} exists: declare into it, or overwrite it")
+    inventory = _build(project, folder, stage=stage, exports=exports, trust=trust)
     inventory.save()
     return inventory
+
+
+def _size(n: int) -> str:
+    return f"{n:,} byte{'' if n == 1 else 's'}"
+
+
+@dataclass
+class SubmissionPreview:
+    """What ``export_submission`` would write, from ``preview_submission``: the inventory and each file, with its
+    size, what it carries and whether it is new, replaces a file or leaves it as it is, and the warnings. Nothing was
+    written."""
+
+    folder: str
+    inventory: str  # the inventory's file name, in the folder
+    stage: str = ""
+    workfile: dict[str, Any] = field(default_factory=dict)  # path, sha256, labbook_head, entries, bytes
+    inventory_bytes: int = 0
+    files: list[dict[str, Any]] = field(default_factory=list)  # path, label, kind, bytes, sha256, citations, ...
+    warnings: list[str] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
+
+    @property
+    def ok(self) -> bool:
+        """No warnings: the export would write exactly what is listed, with nothing left out."""
+        return not self.warnings
+
+    def __str__(self) -> str:
+        stage = f" ({self.stage})" if self.stage else ""
+        w = self.workfile
+        lines = [f"Preview of the submission{stage} in {self.folder}: nothing has been written", "",
+                 "Would write:",
+                 f"  - {self.inventory} ({_size(self.inventory_bytes)}): the inventory, workfile {w.get('path')} "
+                 f"(SHA-256 {str(w.get('sha256'))[:16]}, Lab Book head {str(w.get('labbook_head'))[:16]}, "
+                 f"{w.get('entries')} entries), {len(self.files)} publication file(s)"]
+        for f in self.files:
+            lines.append(f"  - {f['path']} ({_size(f['bytes'])}, {f['action']}): {f['label']}, {f['kind']}, "
+                         f"{f['made_by']} · {f['numbers']} number(s)")
+            lines += [f"      cites {c}" for c in f["citations"]] or ["      cites no lab-book entry"]
+        lines += ["", "Kept as it is:", f"  - {w.get('path')} (the workfile, {_size(int(w.get('bytes') or 0))})"]
+        lines += ["", "Warnings:"] + [f"  - {x}" for x in self.warnings] if self.warnings else ["", "Warnings: none"]
+        if self.notes:
+            lines += ["", "Notes:"] + [f"  - {x}" for x in self.notes]
+        return "\n".join(lines)
+
+
+def _cited(output: Mapping[str, Any]) -> list[str]:
+    """What an output cites, a line for each fit entry: "classic · entry 3 · hash 3f2a… · terms Intercept, y"."""
+    out = []
+    for cite in output.get("citations", []) or []:
+        terms = ", ".join(map(str, cite.get("terms") or []))
+        out.append(f"{cite.get('result')} · entry {cite.get('entry')}"
+                   + (f" · hash {str(cite.get('entry_hash'))[:16]}" if cite.get("entry_hash") else "")
+                   + (f" · terms {terms}" if terms else " · no terms (fit statistics only)"))
+    return out
+
+
+MAX_LISTED = 5000  # files looked at in a deposit folder for undeclared outputs (a workfile kept in a large folder)
+
+
+def _publication_files(folder: Path, skip: set[str]) -> list[str]:
+    """The files in a deposit folder that look like publication files (tables, figures, reports), relative, sorted;
+    hidden folders are not entered, and at most ``MAX_LISTED`` files are looked at."""
+    import os
+
+    out: list[str] = []
+    seen = 0
+    for root, dirs, files in os.walk(folder):
+        dirs[:] = sorted(d for d in dirs if not d.startswith("."))
+        for name in sorted(files):
+            seen += 1
+            if seen > MAX_LISTED:
+                return sorted(out)
+            posix = (Path(root) / name).relative_to(folder).as_posix()
+            if not name.startswith(".") and posix not in skip and _kind_of(posix) in ("table", "figure", "report"):
+                out.append(posix)
+    return sorted(out)
+
+
+def preview_submission(project: str | Path, folder: str | Path | None = None, *, stage: str = "",
+                       exports: bool = True, trust: bool | None = None, overwrite: bool = False,
+                       session: Any = None) -> SubmissionPreview:
+    """What ``export_submission`` (with the same arguments) would write, and what to look at first, without writing
+    anything: the workfile's exports run into a scratch folder, removed afterwards. Lists the inventory and each file
+    with its size, whether it is new or replaces a file, and the citations and terms each output carries; warns of an
+    inventory it would refuse to replace (``overwrite``) or the declarations replacing it would drop, files in the
+    deposit no inventory lists (undeclared outputs), files an existing inventory lists that are missing, exports that
+    failed, and, given the ``session`` the workfile is open in, its unsaved changes (the deposit is made from the
+    workfile as last saved)."""
+    project = Path(project)
+    with tempfile.TemporaryDirectory(prefix="pymetrix-preview-") as scratch:
+        inventory = _build(project, folder, stage=stage, exports=exports, trust=trust, into=Path(scratch))
+    deposit = inventory.folder
+    workfile = dict(inventory.data["workfile"])
+    workfile["bytes"] = project.stat().st_size
+    blob = json.dumps(inventory.data, indent=1, ensure_ascii=False) + "\n"
+    preview = SubmissionPreview(str(deposit), inventory.path.name, stage, workfile,
+                                len(blob.encode("utf-8")), notes=list(inventory.data.get("notes", [])))
+    if session is not None and getattr(session, "dirty", False):
+        preview.warnings.append("the session has unsaved changes: the deposit is made from the workfile as last saved, "
+                                "without them; save first to include them")
+    for output in inventory.outputs:
+        existing = deposit / output["path"]
+        action = ("new" if not existing.is_file() else "unchanged: the same bytes are there" if _sha256(existing) ==
+                  output["sha256"] else "replaces the file there (different bytes)")
+        preview.files.append({"path": output["path"], "label": output["label"], "kind": output["kind"],
+                              "bytes": output["bytes"], "sha256": output["sha256"], "made_by": output["made_by"],
+                              "citations": _cited(output), "numbers": len(output.get("values", [])), "action": action})
+        if not output.get("values"):
+            preview.warnings.append(f"{output['label']} ({output['path']}) carries no numbers: it reads no fit, so "
+                                    "verify-submission can check only its bytes")
+    for note in inventory.data.get("notes", []):
+        preview.warnings.append(f"export not inventoried: {note}")
+    old: Inventory | None = None
+    if inventory.path.is_file():
+        try:
+            old = Inventory.load(inventory.path)
+        except (ValueError, OSError, UnicodeDecodeError) as exc:
+            preview.warnings.append(f"{inventory.path.name} exists but cannot be read ({exc})")
+        if not overwrite:
+            preview.warnings.append(f"{inventory.path.name} exists: the export would refuse to replace it (overwrite=True, "
+                                    "--force), and write nothing")
+    kept = {o["path"] for o in inventory.outputs}
+    if old is not None:
+        for output in old.outputs:
+            if not isinstance(output, Mapping):
+                continue
+            rel = str(output.get("path", ""))
+            file = _inside(deposit, rel)
+            if file is None or not file.is_file():
+                preview.warnings.append(f"{output.get('label') or rel} ({rel}), listed in the existing inventory, is "
+                                        "missing from the deposit")
+            if overwrite and output.get("made_by") != "pymetrix export" and rel not in kept:
+                preview.warnings.append(f"replacing the inventory drops {output.get('label') or rel} ({rel}), declared "
+                                        "by hand: declare it again afterwards (declare_output)")
+        if not overwrite:
+            kept |= {str(o.get("path")) for o in old.outputs if isinstance(o, Mapping)}
+    prepared: dict[str, str] = {}  # a declared external step's file name -> the step: data, not a publication file
+    for entry in inventory._chain().entries:
+        if entry.get("event") == "external_step" and isinstance(entry.get("data"), dict):
+            for item in [*(entry["data"].get("inputs") or []), *(entry["data"].get("outputs") or [])]:
+                if isinstance(item, Mapping) and item.get("file"):
+                    prepared[str(item["file"])] = f"{entry['data'].get('name')} (entry {entry.get('seq')})"
+    undeclared = []
+    for rel in _publication_files(deposit, kept | {inventory.path.name, str(workfile.get("path"))}):
+        step = prepared.get(PurePosixPath(rel).name)
+        if step is None:
+            undeclared.append(rel)
+        else:
+            preview.notes.append(f"{rel} is a file of the declared external step {step}: data, not inventoried as a "
+                                 "publication file")
+    for rel in undeclared[:20]:
+        preview.warnings.append(f"{rel} is in the deposit but no inventory lists it: declare it (declare_output, "
+                                "pymetrix-labbook declare) or move it out")
+    if len(undeclared) > 20:
+        preview.warnings.append(f"… and {len(undeclared) - 20} more undeclared file(s)")
+    if not inventory.outputs:
+        preview.notes.append("the workfile holds no exports: the inventory would list no publication files until "
+                             "they are declared (declare_output)")
+    return preview
 
 
 def declare_output(inventory: str | Path | Inventory, path: str | Path, kind: str = "", **options: Any) -> dict[str, Any]:

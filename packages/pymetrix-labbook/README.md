@@ -22,6 +22,10 @@ pymetrix-labbook sessions study.pymx            # each session: account label, d
 pymetrix-labbook handover study.pymx --author "Ana" --note "taking over the endpoint check"
 pymetrix-labbook declare-environment study.pymx --lock prep/requirements.txt --python 3.12.14 --note prepare.py
 pymetrix-labbook declare-branches study.pymx study-r2.pymx study-k7.pymx
+pymetrix-labbook declare-external-step study.pymx "clean the survey" --command "stata -b do prepare.do" \
+    --input survey-raw.csv --output survey.csv  # a preparation step run outside PyMetrix
+pymetrix-labbook submission deposit/study.pymx --dry-run   # what an export would write, writing nothing
+pymetrix-labbook review-bundle study.pymx       # one zip a referee checks offline (see "A review bundle")
 pymetrix-labbook verify-submission deposit/     # check a publication deposit (see "Verify submission")
 pymetrix-labbook compare-submissions original/ revised.zip   # compare two deposits (see "Comparing two submissions")
 ```
@@ -59,8 +63,9 @@ note(session, "Kept the full sample: no breaks found", about="O1")
 - **In the app:** the Lab book panel (View → Lab book) shows the brief, or a prompt to write one; **Brief…**,
   **Skip…** and **Note…** write the entries; ticking an objective links the steps run while it is ticked; the
   brief's checks and the latest entries update as you work. **Verify workfile** runs `verify` on the project as last
-  saved, and **Verify submission…** runs `verify_submission` on a deposit's folder; each shows the report the command
-  line prints, with Copy.
+  saved, **Verify submission…** runs `verify_submission` on a deposit's folder, and **Preview submission…** lists
+  what an export into a deposit folder would write (`preview_submission`), writing nothing; each shows the report the
+  command line prints, with Copy.
 - **What `verify` adds:** a brief written after the work began, objectives with no analysis, analyses linked to no
   objective (exploratory, labelled as such), and hypotheses added only after results on them existed.
 
@@ -162,6 +167,29 @@ result = verify_submission("deposit")   # result.headline, .replay, .numbers, .f
 - **A figure** names its point index (`--points`), a CSV with a row for each point and its source fit; the point
   index is inventoried too, as "Figure 1 point index".
 - `--stage` names the submission in messages ("revised": "... does not match the revised submission").
+- **Preview first.** `pymetrix-labbook submission ... --dry-run` (`preview_submission(project)`, or
+  `export_submission(..., dry_run=True)`, which returns the same preview) writes nothing: the exports run into a
+  scratch folder. It lists each file the export would write, with its size, whether it is new or replaces a file, and
+  the citations and terms it carries, and warns of what to look at first: files in the deposit that no inventory lists
+  (undeclared outputs), files an existing inventory lists that are missing, an inventory the export would refuse to
+  replace (or, with `--force`, the outputs declared by hand that replacing it drops), exports that failed or carry no
+  numbers, and, in the app, the session's unsaved changes (the deposit is made from the workfile as last saved). A
+  declared external step's files are noted as data, not as undeclared outputs.
+
+```text
+Preview of the submission (revised) in deposit: nothing has been written
+
+Would write:
+  - SUBMISSION.json (6,009 bytes): the inventory, workfile study.pymx (SHA-256 451677be1838bf91, Lab Book head 4b72b10435fd92b9, 6 entries), 1 publication file(s)
+  - results/fit.png (32,860 bytes, new): Figure 1, figure, pymetrix export · 23 number(s)
+      cites fit · entry 3 · hash ad933e68a3aad67c · terms const, y
+
+Kept as it is:
+  - study.pymx (the workfile, 12,306 bytes)
+
+Warnings:
+  - results/old-table.csv is in the deposit but no inventory lists it: declare it (declare_output, pymetrix-labbook declare) or move it out
+```
 
 `verify-submission` never writes into the deposit. It reports three statuses apart:
 
@@ -218,7 +246,7 @@ The second line of the report says how far the checks went:
 |---|---|
 | Chain and save coverage verified · project replay not run | `--no-replay` (and the audit tools' `verify_report` by default): the steps and results were not checked. |
 | Chain, save coverage and project replay verified | Every current result the lab book fingerprinted was replayed and matched. |
-| Verified from prepared input · raw preparation outside this workfile | As above, but the first input is a file a note or the brief says was prepared beforehand. The report names it and its SHA-256: the estimation is verified, a run from the raw data is not. |
+| Verified from prepared input · raw preparation outside this workfile | As above, but the first input is a file a declared external step produced, or a note or the brief says was prepared beforehand. The report names it and its SHA-256: the estimation is verified, a run from the raw data is not. |
 | Record verified · numerical replay blocked by unavailable source | A file the project refers to (`embed=False`) was not read, or is missing: the report says "0 results replayed" and names the results that depend on it. |
 | Record verified · project replay incomplete | Some steps were not run: typed code not trusted, or a plugin missing. |
 | NOT VERIFIED: n error(s). | The chain is broken, the steps or a result differ, or the replay was refused because a referenced file changed. |
@@ -338,6 +366,33 @@ as declared. At a command line, `pymetrix-labbook declare-environment study.pymx
 --python 3.12.14 --package numpy==2.5.5 --note prepare.py` (`--stage`, default `preparation`) records it and saves
 the project in place.
 
+**Preparation outside PyMetrix.** A step run elsewhere (a Stata do-file, an R script, an edit by hand in a
+spreadsheet) can be declared with the files it read and wrote:
+
+```python
+from pymetrix_labbook import declare_external_step
+
+declare_external_step(session, "clean the survey", command="stata -b do prepare.do",
+                      inputs=["raw/survey-raw.csv"], outputs=["survey.csv"], note="dropped duplicate rows")
+```
+
+The `external_step` entry keeps each file's name (not its folder), SHA-256 and size, and the command as declared,
+each absolute path in it reduced to its file name. `verify` lists the step under its session, and checks each output
+present beside the workfile (or given with `--source FILE`, by name) against the SHA-256 declared:
+
+```text
+Prepared input matches declared step: survey.csv (SHA-256 33de3382aeefa50e…, external step clean the survey, entry 1)
+Prepared input differs from declared step: survey.csv (SHA-256 7d1f0c2a9e4b5a61…; declared 33de3382aeefa50e…, external step clean the survey, entry 1)
+Prepared input not checked: survey.csv is not present (declared SHA-256 33de3382aeefa50e…, external step clean the survey, entry 1)
+```
+
+An output that differs is a warning, and not complete for `--strict`; one not present is only "not checked". When the
+first input imported is a declared step's output, the headline reads "Verified from prepared input" and the report
+names the step. Like every declaration, the step is self-reported: the lab book proves the files' bytes, not what
+ran. At a command line, `pymetrix-labbook declare-external-step study.pymx NAME --command ... --input FILE --output
+FILE` (repeat `--input` and `--output`; with `--note`, `--author` and `--trust`) records it and saves the project in
+place.
+
 **Who did the work.** Each entry's `by` is the account label pymetrix reports (the login name), shown as "local
 account qa-shared", or an AI agent's MCP client. To say who you are on a shared account, declare it:
 
@@ -433,6 +488,42 @@ It exits 0; with `--strict`, 1 when a shared fit's sample, terms, coefficients o
 tolerance (`SubmissionComparison.numerical_differences`). Fits added or dropped, citations and file bytes are
 reported, and are in the headline, but are not numerical differences. Nothing is written into either deposit, and
 exports are not run again.
+
+## A review bundle
+
+`export_review_bundle(project, path)`, or `pymetrix-labbook review-bundle study.pymx [-o FILE_OR_FOLDER]`, writes one
+zip (`study-review.zip` beside the workfile by default) that a referee or reviewer can check offline:
+
+- the workfile, as it is, and `labbook.jsonl`, its lab book as the workfile keeps it;
+- when the workfile has a deposit (`--deposit`, or its own folder when the `SUBMISSION.json` there names it), the
+  inventory and each publication file it lists, at the paths it names, so `verify-submission .` runs in the unpacked
+  bundle;
+- `REVIEW.md`: the verification headline and how far it went, the sessions with their account labels, declared
+  authors and environments, each current fit with its recorded estimates and what the replay compared, what was
+  tried, the declared branches and their verdicts, the external preparation steps and their checks, the deposit's
+  files with their statuses and citations, the bundle's files with their SHA-256, and **How to check this**: the exact
+  `pymetrix-labbook verify`, `verify --strict`, `verify-submission`, `sessions` and `show` commands to run.
+
+```text
+# Review bundle: study.pymx
+## Verification
+**Workfile verified. The publication file and its numbers match the revised submission.**
+- Workfile: `study.pymx`, SHA-256 `451677be…`
+- Workfile check: Verified from prepared input · raw preparation outside this workfile
+…
+## How to check this
+pymetrix-labbook verify study.pymx
+pymetrix-labbook verify-submission . --strict
+```
+
+The bundle is deterministic: its entries are sorted and each has the same fixed time and permissions, so the same
+inputs give the same bytes. It records no personal path or host name of its own: files are named relative to the
+bundle, and `REVIEW.md` takes out the workfile's folder, writes the home folder as `~` and the host name as `<host>`.
+The workfile and its lab book are included as they are, since their entries are hash-chained: when the lab book
+quotes the folders the work was done in (a file read by its full path, where the project was saved), the bundle says
+so (`ReviewBundle.warnings`, and a note in `REVIEW.md`) without naming them. Declared branches and the prepared files
+of external steps are not included. The bundle is written whether the checks pass or not; the command exits 1 when
+the workfile (or its deposit) does not verify.
 
 ## Limits
 
