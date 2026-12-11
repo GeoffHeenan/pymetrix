@@ -221,7 +221,7 @@ def test_release_calendars_from_fred_and_from_rules(fred_releases, tmp_path):
     pd.testing.assert_frame_equal(s["calendar"].table, direct.table)
     pd.testing.assert_frame_equal(_replayed(run).table, direct.table)
     assert "ReleaseCalendar.from_fred(['PAYEMS'])" in ReleaseCalendarFromFred("PAYEMS").to_code()
-    rules = ReleaseCalendarFromRules("pmi: first business day; emp: first Friday", "2024-01", "2025-03", us_holidays=False,
+    rules = ReleaseCalendarFromRules("pmi: first business day; emp: first Friday", "2024-01", "2025-03", holidays="none",
                                      releases="surveys: pmi", name="rules")
     assert rules.validate(s) == []
     check_project(s, rules, tmp_path)

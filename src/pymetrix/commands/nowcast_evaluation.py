@@ -280,7 +280,12 @@ class TrackNowcast(Command):
     change exactly. With the parameters estimated once (the default) every change is news. A bridge equation's or a
     MIDAS regression's news is figure by figure too: its parameters held fixed, each new figure is added in the order it
     was published (by the release calendar when given) and its impact is the change in the nowcast it makes, so an
-    impact depends on the figures added before it. A component bridge's change is split by
+    impact depends on the figures added before it. Order of releases (under Advanced): as released (the default)
+    adds the figures in that order; order-free (Shapley) splits each day's change into each release's (and each revised
+    series') Shapley value, its impact averaged over every order the releases could have come in, so no release gains
+    or loses by coming first; the parts still add up to the change, and the window's Order-free tab lists them beside
+    the impacts in the order published. A factor model's news has no order (every figure at once), so the choice
+    changes nothing there. A component bridge's change is split by
     component (the change in each one's contribution), and within each by release: its factor model's news by figure,
     or its new data, re-estimation and changes in the shares. The chart stops when the quarter's figure comes out and
     shows it as the outturn.
@@ -314,6 +319,8 @@ class TrackNowcast(Command):
         ("Waterfall", "from the first nowcast to the last: each part's total as a floating bar, and the outturn"),
         ("Contributions table", "each day's nowcast, change and parts, the part that moved it most, the series released, and the totals"),
         ("News", "each new figure: its group, what was expected, the news, its weight and impact"),
+        ("Order-free", "with Order of releases order-free: each day's releases' and revised series' Shapley values beside their "
+                       "impacts in the order published"),
     )
     topics: ClassVar[tuple[str, ...]] = _TOPICS
 
@@ -335,11 +342,18 @@ class TrackNowcast(Command):
     calendar: Annotated[str, Widget("object", source="ReleaseCalendar", advanced=True, empty="fixed publication lags",
                                     help=_CALENDAR_HELP + "; series in no group then have their news added up by release")] = ""
     weekly: Annotated[str, Widget("object", source="Dataset", advanced=True, empty="no weekly data", help=_WEEKLY_HELP)] = ""
+    news_order: Annotated[Literal["as released", "order-free (Shapley)"],
+                          Widget("choice", advanced=True, label="Order of releases",
+                                 help="a bridge equation's or MIDAS model's news: each figure added in the order published, or "
+                                      "each release's impact averaged over every order (Shapley values; slower)")] = "as released"
 
     def validate(self, session: Session) -> list[str]:
         errors = _model_errors(session, self.model, self.variable, self.low, self.high)
         if errors:
             return errors
+        if self.news_order != "as released" and type(session.objects.get(self.model)).__name__ == "FittedComponentBridge":
+            return ["Order-free news is for a bridge equation or MIDAS model: a component bridge's change is split by component "
+                    "(choose Order of releases: as released)"]
         names = _all_names(session, self.low, self.high)
         if int(self.step) == 0:  # on the calendar's release days (the API's step=0)
             days = [] if self.calendar.strip() else ["Every 0 days means on the release calendar's release days: choose a Release "
@@ -362,6 +376,8 @@ class TrackNowcast(Command):
         if self.release_lags.strip():
             extra["lags"] = _release_lags(self.release_lags)
         extra.update(_real_time_arguments(self.calendar, self.weekly))
+        if self.news_order != "as released":
+            extra["shapley"] = True
         return make_call("pymetrix:nowcast_tracking", output=self.name, recorded_by=self.command_id, model=Ref(self.model), low=Ref(self.low),
                          high=Ref(self.high), variable=self.variable.strip(), quarter=self.quarter.strip(),
                          days=(-int(self.before), int(self.after)), step=int(self.step), **extra)
