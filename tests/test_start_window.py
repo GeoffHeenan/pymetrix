@@ -1,6 +1,6 @@
 """The Start window fits the workspace it opens in (off-screen Qt): at 1366 by 768, 1280 by 720 and 1920 by 1080, in
 every workspace, it lies wholly inside the workspace's visible area (never under the Objects, Report or code
-panels), centred, its text and buttons in full, and the demo list wraps its entries to its width, with no sideways
+panels), centred, its text and buttons in full, and the tour's demo list (its Demos task) wraps its entries to its width, with no sideways
 scroll bar.
 It follows the area as panels come and go until the user moves it. The chart gallery link: shown, and opening the
 notebook, where the file is there (a checkout); left out where it is not (an installed copy)."""
@@ -17,7 +17,6 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import _fit_check as fc  # noqa: E402
 
 from pymetrix.commands import Session  # noqa: E402
-from pymetrix.ui.qt import BREAK  # noqa: E402
 from pymetrix.ui.workspaces import WORKSPACES  # noqa: E402
 
 SCREENS = ((1366, 768), (1280, 720), (1920, 1080))
@@ -137,16 +136,14 @@ def _check_fits(window, in_full=True):
     for widget in [text, *sub.buttons.values(), *([sub.gallery] if sub.gallery is not None else [])]:
         if in_full and not _shown_in_full(widget, sub, view):
             found.append(f"{fc._name(widget)} not shown in full")
-    demos = sub.lists["Demo projects"]
-    inside = demos.contentsRect()
-    for row, entry in enumerate(demos.entries):
-        rect = entry.geometry()
-        if rect.left() < inside.left() or rect.right() > inside.right():
-            found.append(f"demo {row} wider than the list: {rect.getRect()} in {inside.getRect()}")
-        if entry.height() < entry.heightForWidth(entry.width()):
-            found.append(f"demo {row}: its wrapped text cut off ({entry.height()} < {entry.heightForWidth(entry.width())})")
-        if entry.toolTip() != entry.text().replace(BREAK, ""):  # less its places to break
-            found.append(f"demo {row}: the tooltip does not hold the full text")
+    tour = sub.welcome
+    for name, row in tour.demo_rows.items():  # the Demos task's list: each demo wrapped to its width
+        label = row.label
+        if label.isVisible() and label.height() < label.heightForWidth(label.width()):
+            found.append(f"demo {name}: its wrapped text cut off ({label.height()} < {label.heightForWidth(label.width())})")
+    for b in tour.tasks:
+        if b.geometry().right() > tour.chooser.width():
+            found.append(f"task {b.text()} wider than the chooser")
     return found
 
 
@@ -155,6 +152,9 @@ def _check_fits(window, in_full=True):
 def test_the_start_window_fits_the_workspace_it_opens_in(opened, workspace, width, height):
     window = opened(workspace, width, height)
     assert window.workspace == workspace and window.start_page is not None
+    assert _check_fits(window) == []
+    window.start_page.welcome.show_slide("demos")
+    _settle()
     assert _check_fits(window) == []
 
 
@@ -181,6 +181,7 @@ def test_the_start_window_follows_the_workspace_as_panels_change(look, opened, w
         _settle()
         assert _check_fits(window) == [], ws.key
     window.code_action.setChecked(True)
+    window.start_page.welcome.show_slide("demos")
     _settle()
     assert _check_fits(window) == []
     for size in ((1024, 600), (width, height)):  # 1024 by 600 with every panel: little room, so it scrolls

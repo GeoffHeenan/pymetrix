@@ -6,6 +6,10 @@ applied to each new session as a recorded step, ``set_figure_defaults(gaps=...)`
 so the session's script (``set_figure_defaults('connect')``) and a project saved from it draw the same charts on a machine without the preference. A
 project opened later sets its own defaults from its steps. The built-in default is not recorded: a session that
 keeps it has no extra step.
+
+Appearance: **Reduce motion** (key ``appearance/reduce_motion``, off by default) makes the Start window's tour change
+its preview at once instead of fading it in. Qt tells no platform's reduced-motion preference reliably, so the app
+keeps its own; it is not part of any project.
 """
 
 from __future__ import annotations
@@ -13,11 +17,15 @@ from __future__ import annotations
 import contextlib
 from typing import Any
 
-__all__ = ["GAPS_KEY", "apply_at_start", "preferences_dialog", "save_gaps", "saved_gaps"]
+__all__ = ["GAPS_KEY", "MOTION_KEY", "apply_at_start", "preferences_dialog", "reduce_motion", "save_gaps",
+           "save_reduce_motion", "saved_gaps"]
 
 GAPS_KEY = "charts/gaps"  # in QSettings("pymetrix", "desktop")
 GAPS_CHOICES = (("break", "Break the line (a gap where periods are missing)"),
                 ("connect", "Connect with a straight line across them"))
+
+
+MOTION_KEY = "appearance/reduce_motion"
 
 
 def _settings() -> Any:
@@ -47,6 +55,23 @@ def save_gaps(gaps: str) -> None:
     with contextlib.suppress(Exception):
         settings = _settings()
         settings.setValue(GAPS_KEY, gaps)
+        settings.sync()
+
+
+def reduce_motion() -> bool:
+    """Whether to change things at once rather than animate them (off when unset or unreadable)."""
+    try:
+        value = _settings().value(MOTION_KEY, False)
+    except Exception:  # noqa: BLE001 - a preference that cannot be read is the default
+        return False
+    return value is True or str(value).lower() in ("true", "1")
+
+
+def save_reduce_motion(on: bool) -> None:
+    """Keep Reduce motion (a setting that cannot be written is let go)."""
+    with contextlib.suppress(Exception):
+        settings = _settings()
+        settings.setValue(MOTION_KEY, bool(on))
         settings.sync()
 
 
@@ -89,6 +114,15 @@ def preferences_dialog(parent: Any, run_step: Any) -> Any:
     note = QtWidgets.QLabel("Kept for the next start; recorded in the session's script as set_figure_defaults(...).", dialog)
     note.setWordWrap(True)
     layout.addWidget(note)
+    appearance = QtWidgets.QGroupBox("Appearance", dialog)
+    box = QtWidgets.QVBoxLayout(appearance)
+    motion = QtWidgets.QCheckBox("Reduce motion", appearance)
+    motion.setChecked(reduce_motion())
+    motion.setToolTip("change the Start window's previews at once instead of fading them in; kept for this computer, "
+                      "not in the project")
+    box.addWidget(motion)
+    layout.addWidget(appearance)
+    dialog.motion = motion
     buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.StandardButton.Ok | QtWidgets.QDialogButtonBox.StandardButton.Cancel,
                                          dialog)
     layout.addWidget(buttons)
@@ -97,6 +131,7 @@ def preferences_dialog(parent: Any, run_step: Any) -> Any:
     def accept() -> None:
         chosen = gaps.currentData()
         save_gaps(chosen)
+        save_reduce_motion(motion.isChecked())
         if chosen != figure_defaults()["gaps"] and not run_step(FigureDefaults(gaps=chosen)):
             return
         dialog.accept()

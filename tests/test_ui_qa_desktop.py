@@ -140,7 +140,11 @@ def _settle(app, n=30):
 
 
 def test_the_start_window_has_one_obvious_path(app, first_run):
-    from pymetrix.ui.qt import FIRST_DEMO, FIRST_WALKTHROUGH, OPEN_FIRST_DEMO, OPEN_WALKTHROUGH, main_window
+    from pymetrix.ui.qt import main_window
+    from pymetrix.ui.welcome import slide
+
+    forecast = slide("forecast")
+    FIRST_DEMO, FIRST_WALKTHROUGH = forecast.primary.target, forecast.secondary.target
 
     window = main_window(Session())
     helped = []
@@ -149,15 +153,16 @@ def test_the_start_window_has_one_obvious_path(app, first_run):
         window.show()
         _settle(app)
         sub = window.start_page
-        assert list(sub.primary) == [OPEN_FIRST_DEMO, OPEN_WALKTHROUGH]
-        demo_button, walk = sub.primary[OPEN_FIRST_DEMO], sub.primary[OPEN_WALKTHROUGH]
+        tour = sub.welcome
+        assert tour.current().id == "forecast"  # the first task: the forecast demo and its walkthrough
+        demo_button, walk = tour.primary, tour.secondary
+        assert demo_button.text() == forecast.primary.label and walk.text() == forecast.secondary.label
         assert demo_button.font().bold() and demo_button.isDefault() and not walk.font().bold()
         # beside each other, above the other ways in
         assert demo_button.mapTo(sub, demo_button.rect().topLeft()).y() == walk.mapTo(sub, walk.rect().topLeft()).y()
-        for label in ("Load example data…", "Open a project…"):
-            other = sub.buttons[label]
-            assert other.mapTo(sub, other.rect().topLeft()).y() > demo_button.mapTo(sub, demo_button.rect().topLeft()).y()
-            assert not other.font().bold()
+        other = sub.buttons["Load example data…"]
+        assert other.mapTo(sub, other.rect().topLeft()).y() > demo_button.mapTo(sub, demo_button.rect().topLeft()).y()
+        assert not other.font().bold() and not sub.buttons["Open a project…"].font().bold()
         from pymetrix import howto
 
         assert FIRST_WALKTHROUGH in {p.id for p in howto.pages()}  # the forecast round's how-to
@@ -182,7 +187,7 @@ def test_the_start_window_has_one_obvious_path(app, first_run):
         window.close()
 
 
-def test_the_start_window_without_demos_has_no_demo_button(app):
+def test_the_start_window_without_a_way_to_open_demos_says_so(app):
     from pymetrix.ui.qt import main_window, start_page
 
     s = Session()
@@ -190,7 +195,9 @@ def test_the_start_window_without_demos_has_no_demo_button(app):
     window = main_window(s)  # no Start window of its own: it has data
     try:
         sub = start_page(window, lambda *a: None, lambda *a: None, lambda *a: None)  # no open_demo
-        assert sub.primary == {} and "Load example data…" in sub.buttons
+        assert "Load example data…" in sub.buttons
+        sub.welcome.primary.click()  # Open forecast demo: said on the card, the window stays
+        assert sub.isVisible() and "cannot be opened from here" in sub.welcome.problem.text()
         sub.close()
     finally:
         window.state["session"].dirty = False

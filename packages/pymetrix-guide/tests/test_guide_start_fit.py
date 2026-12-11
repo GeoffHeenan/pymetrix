@@ -45,8 +45,8 @@ def test_the_start_window_fits_beside_the_guide_panel(workspace, size):
         for button in sub.buttons.values():
             corner = button.mapTo(scroll.viewport(), button.rect().topLeft())
             assert scroll.viewport().rect().contains(QRect(corner, button.size())), button.text()
-        demos = sub.lists["Demo projects"]
-        assert all(demos.contentsRect().contains(e.geometry()) for e in demos.entries)  # wrapped to the list's width
+        tour = sub.welcome
+        assert all(b.geometry().right() <= tour.chooser.width() for b in tour.tasks)  # the tasks wrapped to its width
         assert not scroll.horizontalScrollBar().isVisible()
     finally:
         window.close()

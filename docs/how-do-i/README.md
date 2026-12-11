@@ -9,6 +9,18 @@ into those.
 The pages are listed first, then by audience. The rest of the page is for contributors: the template each page
 follows, how readers reach the pages, where they live and how they are tested.
 
+## Start here
+
+New to PyMetrix? In the app, **Help → Start here** opens the Start window's tour: a task at a time, with a preview,
+a demo project where there is one, and the page that takes it step by step. The same pages, by task:
+
+- Forecast: [Run a forecast round](../../src/pymetrix/howto/run-a-forecast-round.md) (demo `forecast_round`)
+- Data: [Load data with Browse series](../../src/pymetrix/howto/load-data-with-browse-series.md)
+- Estimation: [Estimate an equation and test its residuals](../../src/pymetrix/howto/estimate-and-test-an-equation.md) (demo `consumption`)
+- Nowcasting: [Nowcast GDP](../../src/pymetrix/howto/nowcast-gdp.md)
+- Models: [Bring an IRIS or Dynare model across](../../src/pymetrix/howto/bring-in-an-iris-or-dynare-model.md) (demo `policy_and_nonlinear`, the `pymetrix-macro` plugin)
+- Reproducibility: [Save, reopen and share a project](../../src/pymetrix/howto/save-and-share-a-project.md) and [Make a report](../../src/pymetrix/howto/make-a-report.md)
+
 ## The pages
 
 The tasks most readers meet first are at the top:

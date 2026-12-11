@@ -5876,6 +5876,28 @@ def main_window(session: Session) -> Any:
     contents_action = help_menu.addAction("Help contents")
     contents_action.setShortcut(QKeySequence(QKeySequence.StandardKey.HelpContents))
     contents_action.triggered.connect(lambda: open_help())
+
+    def show_start() -> Any:
+        """Help → Start here: the Start window, brought forward if it is open, else opened again; the project, its
+        windows and its editors stay as they are."""
+        page = getattr(window, "start_page", None)
+        try:
+            if page is not None and page.isVisible():
+                page.showNormal()
+                page.raise_()
+                mdi.setActiveSubWindow(page)
+                return page
+        except RuntimeError:  # closed by its own actions
+            pass
+        window.start_page = start_page(window, run_dialog, open_project, open_help, recent_projects(), open_demo)
+        window.start_page.raise_()
+        mdi.setActiveSubWindow(window.start_page)
+        return window.start_page
+
+    start_action = help_menu.addAction("Start here")
+    start_action.setToolTip("The Start window: a tour of what the app does by task, with a demo and a guide for each")
+    start_action.triggered.connect(show_start)
+    window.show_start = show_start
     howto_action = help_menu.addAction(_howto.INDEX_TITLE)  # the task pages' index (pymetrix.howto)
     howto_action.setToolTip("Pages that take one task from start to finish, in the app and in code; most can be followed "
                             "step by step in the Guide (Walk me through this)")
@@ -6171,11 +6193,9 @@ def shortcuts_dialog(window: Any) -> Any:
 
 
 DATA_FILES = (".csv", ".xlsx", ".xls", ".parquet", ".dta", ".sav", ".json", ".txt")  # dropped on the window: Load data
-START_SIZE = (620, 640)  # the Start window's natural size, at most: where the workspace has room for it
+START_SIZE = (900, 720)  # the Start window's natural size, at most: where the workspace has room for it (the tour's
+# copy beside its preview)
 START_LEAST = (360, 260)  # and its least, unless the workspace is smaller still (its content then scrolls)
-FIRST_DEMO = "forecast_round"  # the Start window's first path: this demo, and its how-to beside it
-FIRST_WALKTHROUGH = "howto-run-a-forecast-round"
-OPEN_FIRST_DEMO, OPEN_WALKTHROUGH = "Open forecast demo", "Open the walkthrough"
 FOLDED, UNFOLDED = "\u25b8", "\u25be"  # ▸ and ▾ before a folded and an unfolded section's toggle
 
 
@@ -6217,42 +6237,79 @@ def breakable(text: str) -> str:
     return text.replace("_", "_" + BREAK).replace("-", "-" + BREAK)
 
 
+def assistant_dock(window: Any) -> Any:
+    """The Assistant plugin's panel (its dock), where it is installed and no loaded course turns the assistant off;
+    else None. Looking does not show it, start anything or send anything."""
+    dock = (getattr(window, "plugin_docks", None) or {}).get("Assistant")
+    if dock is None:
+        return None
+    from .. import help as _hp
+
+    if any(getattr(c, "assistant", "") == "off" for c in _hp.courses()):
+        return None
+    return dock
+
+
+def ask_assistant(window: Any, topic: str, question: str) -> Any:
+    """Show the Assistant panel on Ask with ``question`` as a draft about the help topic ``topic``, for the user to edit
+    and send (the panel's ``open_ask_draft``; a version without it is opened on Ask with no draft). Nothing is sent,
+    no provider chosen and no connection started here. The panel's widget, or None where it is not available."""
+    dock = assistant_dock(window)
+    if dock is None:
+        return None
+    dock.setVisible(True)
+    dock.raise_()
+    panel = dock.widget()
+    draft = getattr(panel, "open_ask_draft", None)
+    if callable(draft):
+        draft(topic, question)
+    else:  # an earlier release of the plugin: its Ask tab, as View → Assistant shows it
+        tabs = getattr(panel, "tabs", None)
+        with contextlib.suppress(Exception):
+            tabs.setCurrentIndex(0)
+    return panel
+
+
 def start_page(window: Any, run_dialog: Any, open_project: Any, open_help: Any, recent: list[str] | None = None,
                open_demo: Any = None) -> Any:
-    """A first window for an empty workspace: where to begin (data, a recent project, a demo), the workspaces, and
-    that every step becomes Python."""
+    """The Start window: the project actions, a tour of what the app does by task (``pymetrix.ui.welcome_qt``), more
+    ways to start (example data, recent projects) and, folded, how the window works. It opens for an empty workspace,
+    and Help → Start here opens it again over an open project without changing it. Its actions leave it open when
+    they are cancelled or fail; opening a demo or project closes it with the session it belonged to."""
     Qt = _qt()
     from PySide6.QtCore import Qt as QtNS
 
     from ..commands import LoadData, LoadExample
 
     from .fit import EntryList, KeepInViewport, WrapButton, WrapLabel, scroll_area
+    from .welcome_qt import WelcomeTour
 
     page = Qt.QWidget()
     layout = Qt.QVBoxLayout(page)
     metrics.set_margins(layout, "normal")  # a page in the workspace: Qt's 9 for a page, on the grid (a dialog's 12 cost a
     # narrow workspace the room that kept the page from scrolling sideways)
-    text = WrapLabel(  # short: on a small or scaled screen the demos and the ways to start come first
-        f"<h2>{NAME}</h2>"
-        "<p>New here? <b>Open the forecast demo</b> to see a finished forecast round, step by step, and follow the "
-        "walkthrough beside it. Or start with data: the example economy used in the course labs, a file of your own, "
-        "or a saved project.</p>")
-    text.setWordWrap(True)
-    text.setTextFormat(QtNS.TextFormat.RichText)
-    layout.addWidget(text)
-    # a short window scrolls rather than squashes its lists; a narrow one never scrolls sideways: everything on the
-    # page wraps to its width, its text breaking a word where the word alone is wider (WrapLabel: a workspace
-    # narrower than the page's longest word on Windows CI, all panels open)
-    sub = window.mdi.addSubWindow(scroll_area(page, sideways=False))
+    sub = window.mdi.addSubWindow(scroll_area(page, sideways=False))  # never sideways: everything on it wraps
     sub.setAttribute(QtNS.WidgetAttribute.WA_DeleteOnClose)
     sub.setWindowTitle("Start")
     buttons: dict[str, Any] = {}
-    groups: list[tuple[Any, Any, list[Any]]] = []  # (row, its grid, its buttons): the first path, then the other ways in
+    groups: list[tuple[Any, Any, list[Any]]] = []  # (row, its grid, its buttons): two columns where they fit, else one
 
-    def button_row(entries: list[tuple[str, Any, str]]) -> Any:
-        """Buttons two by two (half the height of a column), one under another when narrow, their text wrapped where
-        even one column is narrower than it (a large font in a narrow workspace): the window never held wider than the
-        workspace by a button."""
+    def session() -> Any:
+        return window.state["session"]
+
+    def dialog(cls: Any) -> bool:
+        """Run a dialog into this session; the Start window goes once it has run a step (not when cancelled)."""
+        before = len(session().history)
+        run_dialog(cls)
+        s = session()
+        ran = len(s.history) > before and s.history[-1].ok
+        if ran:
+            sub.close()
+        return ran
+
+    def button_row(entries: list[tuple[str, Any, str]], into: Any = layout) -> list[Any]:
+        """Buttons side by side where they fit, one under another when narrow, their text wrapped where even one
+        column is narrower than it (a large font in a narrow workspace): never wider than the workspace."""
         row = Qt.QWidget()
         grid = Qt.QGridLayout(row)
         grid.setContentsMargins(0, 0, 0, 0)
@@ -6261,48 +6318,81 @@ def start_page(window: Any, run_dialog: Any, open_project: Any, open_help: Any, 
             button = WrapButton(label)
             if tip:
                 button.setToolTip(tip)
-            if label == OPEN_WALKTHROUGH:  # the how-to beside the Start window: it stays, its demo a click away
-                button.clicked.connect(lambda _=False, a=action: a())
-            else:
-                button.clicked.connect(lambda _=False, a=action: (sub.close(), a()))
+            button.clicked.connect(lambda _=False, a=action: a())  # the Start window stays unless the action succeeds
             buttons[label] = button
             made.append(button)
         groups.append((row, grid, made))
-        layout.addWidget(row)
+        into.addWidget(row)
         return made
 
-    primary: dict[str, Any] = {}
-    from ..demos import demos as _demos
+    header = Qt.QWidget()  # the app's name, and what can be done whatever the task
+    top = Qt.QVBoxLayout(header)
+    top.setContentsMargins(0, 0, 0, 0)
+    title = WrapLabel(f"<h2>{NAME}</h2>")
+    title.setTextFormat(QtNS.TextFormat.RichText)
+    title.setAccessibleName(f"{NAME}: Start here")
+    top.addWidget(title)
+    button_row([("Load a data file…", lambda: dialog(LoadData), "a CSV, Excel, Parquet, Stata, SPSS or JSON file"),
+                ("Open a project…", lambda: open_project(), "a saved .pymx project"),
+                ("Help contents", lambda: open_help(), "every help page, searchable")], into=top)
+    layout.addWidget(header)
 
-    if open_demo is not None and FIRST_DEMO in _demos():  # one obvious first path: the forecast demo and its how-to
-        first, walk = button_row([
-            (OPEN_FIRST_DEMO, lambda: open_demo(FIRST_DEMO),
-             "a finished quarterly VAR forecast round with judgement: its fan chart opens, and History shows each step"),
-            (OPEN_WALKTHROUGH, lambda: open_help(f"pymetrix:topic/{FIRST_WALKTHROUGH}"),
-             "the forecast round's how-to: each step in the app and in Python, what to expect, and what goes wrong")])
-        bold = first.font()
-        bold.setBold(True)
-        first.setFont(bold)  # the first thing to do, set apart from the other ways in
-        first.setDefault(True)
-        primary = {OPEN_FIRST_DEMO: first, OPEN_WALKTHROUGH: walk}
-        more = WrapLabel("Or start another way:")
-        more.setWordWrap(True)
-        metrics.space_above(more)
-        layout.addWidget(more)
-    button_row([("Load example data…", lambda: run_dialog(LoadExample), ""), ("Load a data file…", lambda: run_dialog(LoadData), ""),
-                ("Open a project…", open_project, ""), ("Help contents", lambda: open_help(), "")])
+    from ..demos import missing
+
+    def topic(id: str) -> Any:
+        return open_help(f"pymetrix:topic/{id}")  # beside the Start window: it stays
+
+    def demo(name: str) -> None:
+        if open_demo is None:
+            from ..errors import NotFoundError
+
+            raise NotFoundError("demo projects cannot be opened from here")
+        open_demo(name)  # asks about unsaved work; opened, the new session closes this window
+
+    import pymetrix.commands as _commands
+
+    routes = {"demo": demo, "topic": topic, "dialog": lambda name: dialog(getattr(_commands, name)), "missing": missing,
+              "assistant": lambda: assistant_dock(window) is not None,
+              "ask": lambda s: ask_assistant(window, s.topic, s.question)}
+    from . import preferences
+
+    routes["reduce_motion"] = preferences.reduce_motion
+    tour = WelcomeTour(routes)
+    tour.setObjectName("welcomeTour")
+    layout.addWidget(tour)
+
+    more = metrics.section_heading("More ways to start")
+    layout.addWidget(more)
+    extra = [("Load example data…", lambda: dialog(LoadExample),
+              "a dataset that ships with pymetrix (sample_macro: the example economy of the course labs)")]
+    dock = assistant_dock(window)
+    if dock is not None and callable(getattr(dock.widget(), "open_connect", None)):  # its Connect tab, listener left off
+        def connect() -> None:
+            d = assistant_dock(window)
+            if d is not None:
+                d.setVisible(True)
+                d.raise_()
+                d.widget().open_connect()
+
+        extra.append(("Connect an external agent…", connect,
+                      ("the Assistant panel's Connect tab: an assistant on this computer can use this session once you "
+                       "tick Allow connections there")))
+    button_row(extra)
 
     def arrange(width: int) -> None:
-        # two columns where they fit beside each other in ``width`` (the scroll area's viewport): each column as wide as
+        # as many columns as fit beside each other in ``width`` (the scroll area's viewport): each column as wide as
         # its widest button with its text on one line (its size hint, not its least size: that wraps the text), the
-        # grid's spacing across between them and the page's margins around. Not spacing(), which is -1 where a
-        # style's spacing across and down differ or it spaces by the kind of widget
+        # grid's spacing across between them and the page's margins around
+        margins = layout.contentsMargins()
         for row, grid, made in groups:
-            least = [b.sizeHint().expandedTo(b.minimumSize()).width() for b in made]
-            margins = layout.contentsMargins()
-            both = (max(least[0::2]) + max(least[1::2], default=0) + _spacing_across(grid, row)
-                    + margins.left() + margins.right())
-            columns = 2 if width >= both else 1
+            hints = [b.sizeHint().expandedTo(b.minimumSize()).width() for b in made]
+            gap = _spacing_across(grid, row)
+            columns = 1
+            for n in range(len(made), 1, -1):
+                need = sum(max(hints[c::n]) for c in range(n)) + gap * (n - 1) + margins.left() + margins.right()
+                if width >= need:
+                    columns = n
+                    break
             if getattr(row, "columns", None) == columns:
                 continue
             row.columns = columns
@@ -6316,6 +6406,8 @@ def start_page(window: Any, run_dialog: Any, open_project: Any, open_help: Any, 
         def eventFilter(self, watched: Any, event: Any) -> bool:  # noqa: N802 - Qt's name
             if event.type() == event.Type.Resize:
                 arrange(watched.width())
+            elif event.type() == event.Type.Close and watched is sub:
+                tour.stop()  # nothing left running once the window goes
             return False
 
     arrange(START_SIZE[0])
@@ -6330,7 +6422,7 @@ def start_page(window: Any, run_dialog: Any, open_project: Any, open_help: Any, 
         gallery.setTextInteractionFlags(QtNS.TextInteractionFlag.LinksAccessibleByMouse
                                         | QtNS.TextInteractionFlag.LinksAccessibleByKeyboard)
         gallery.linkActivated.connect(lambda _=None, f=gallery_file: open_file(f))
-        layout.addWidget(gallery)  # under the buttons, so it shows whatever the window's height
+        layout.addWidget(gallery)
     lists: dict[str, Any] = {}
 
     def listing(title: str, items: list[tuple[str, str, Any]]) -> None:
@@ -6339,42 +6431,39 @@ def start_page(window: Any, run_dialog: Any, open_project: Any, open_help: Any, 
         if not items:
             return
         heading = WrapLabel(f"<b>{title}</b>")
-        heading.setWordWrap(True)  # nothing on the page holds it wider than a word
+        heading.setWordWrap(True)
         metrics.space_above(heading)  # the same room above every section's heading
         layout.addWidget(heading)
         widget = EntryList([(breakable(text), tip) for text, tip, _ in items])
         widget.setAccessibleName(title)
-        widget.activated.connect(lambda row: (sub.close(), items[row][2]()))
+        widget.activated.connect(lambda row: items[row][2]())  # opened, the project's session closes this window
         layout.addWidget(widget)
         lists[title] = widget
 
-    if open_demo is not None:  # first: a demo shows the app at work at once
-        from ..demos import demos
-
-        listing("Demo projects", [(f"{n}: {d}", f"{n}: {d}", lambda n=n: open_demo(n)) for n, d in demos().items()])
     from pathlib import Path as _Path
 
     listing("Recent projects", [(_Path(p).name, p, lambda p=p: open_project(p)) for p in (recent or [])[:6]])
-    about = WrapButton(f"{FOLDED} About this window")  # the tour of the window, folded: there when wanted, not
-    about.setToolTip("the workspaces, Find anything, and the Python every step records")  # pushing the demos down
+    about = WrapButton(f"{FOLDED} About this window")  # how the window works, folded: there when wanted
+    about.setToolTip("the workspaces, Find anything, and the Python every step records")
     about.setCheckable(True)
     about.setFlat(True)
-    tour = WrapLabel(
+    about_text = WrapLabel(
         "<p>The bar above picks a <b>workspace</b> for each stage: <b>Explore</b> the data, <b>Estimate</b>, "
         "<b>Model</b>, <b>Forecast</b>, <b>Report</b>, or <b>All</b>; <b>Next ▸</b> on a result leads on. "
         f"<b>{key_text('Ctrl+K')}</b> finds any command. Every step is recorded as Python in the <b>History</b> and "
-        "<b>Script</b> windows, and <b>File → Export → Script</b> saves it. Files can be dropped on the window to open them.</p>")
-    tour.setWordWrap(True)
-    tour.setTextFormat(QtNS.TextFormat.RichText)
-    tour.setVisible(False)
+        "<b>Script</b> windows, and <b>File → Export → Script</b> saves it. Files can be dropped on the window to open "
+        "them. <b>Help → Start here</b> brings this window back.</p>")
+    about_text.setWordWrap(True)
+    about_text.setTextFormat(QtNS.TextFormat.RichText)
+    about_text.setVisible(False)
 
     def unfold(on: bool) -> None:
-        tour.setVisible(on)
+        about_text.setVisible(on)
         about.setText(f"{UNFOLDED if on else FOLDED} About this window")
 
     about.toggled.connect(unfold)
     layout.addWidget(about, 0, QtNS.AlignmentFlag.AlignLeft)
-    layout.addWidget(tour)
+    layout.addWidget(about_text)
     layout.addStretch()
 
     def natural() -> Any:
@@ -6397,10 +6486,11 @@ def start_page(window: Any, run_dialog: Any, open_project: Any, open_help: Any, 
     sub.show()
     sub.keep_fitted = KeepInViewport(sub, natural, QSize(*START_LEAST))  # sized and centred in the workspace's free area
     follow = _FollowWidth(sub)
-    sub.widget().viewport().installEventFilter(follow)  # two columns of buttons, or one, as the window's width allows
+    sub.widget().viewport().installEventFilter(follow)  # columns of buttons, as many as the window's width allows
+    sub.installEventFilter(follow)
     arrange(sub.widget().viewport().width())
-    sub.buttons, sub.lists, sub.gallery, sub.about, sub.tour, sub.follow_width = buttons, lists, gallery, about, tour, follow
-    sub.primary = primary
+    sub.buttons, sub.lists, sub.gallery, sub.about, sub.about_text = buttons, lists, gallery, about, about_text
+    sub.follow_width, sub.welcome, sub.header = follow, tour, header
     return sub
 
 

@@ -14,7 +14,7 @@ from typing import Any
 
 from .errors import NotFoundError
 
-__all__ = ["demo", "demos", "headline"]
+__all__ = ["demo", "demos", "headline", "missing", "needs"]
 
 _DEMOS = {
     "forecast_round": "Lab 3: a quarterly VAR forecast round with judgement (sample_macro, 2025Q1-2026Q4).",
@@ -36,6 +36,14 @@ _HEADLINES = {  # the windows the app opens with a demo, the last on top, each o
                              "the zero-lower-bound episode is open (optimal policy behind it); the rest is in Objects"),
 }
 
+_NEEDS = {  # the dialogs (pymetrix.commands names) each demo's steps run: missing() checks they can be had
+    "forecast_round": ("LoadExample", "GenerateSeries", "FitVAR", "Forecast", "MakeRound", "AdjustRound"),
+    "consumption": ("LoadExample", "FitEquation"),
+    "nk_estimation": ("LoadTemplate", "EstimateModel", "RunMCMC", "CheckIdentification", "DataContributions"),
+    "policy_and_nonlinear": ("LoadTemplate", "OccasionallyBinding", "SolveOptimalPolicy", "OptimalSimpleRule",
+                             "ParameterSweep", "SolveSecondOrder"),
+}
+
 _NK_DATA = '''nk_truth = nk.solve().simulate(120, nk.shock_sd, seed=11)
 nk_truth.index = pd.period_range("1995Q1", periods=120, freq="Q", name="time")
 data = nk.measurement.apply(Dataset.from_frame(nk_truth))'''
@@ -51,6 +59,26 @@ def headline(name: str) -> tuple[tuple[tuple[str, str], ...], str]:
     """What a demo shows first: its result windows, as (object, view) pairs to open in order (the last on top), and a
     note on what is open and where to go next. Nothing for an unknown demo."""
     return _HEADLINES.get(name, ((), ""))
+
+
+def needs(name: str) -> tuple[str, ...]:
+    """The dialogs a demo's steps run (their ``pymetrix.commands`` names); nothing for an unknown demo."""
+    return _NEEDS.get(name, ())
+
+
+def missing(name: str) -> dict[str, str]:
+    """What a demo needs that this installation cannot give: dialog name -> why (a plugin's install line, from the
+    name's own message), empty when the demo can be opened. Checked by importing each dialog as the demo's steps do,
+    so a plugin is found however it was installed; nothing is run."""
+    from . import commands
+
+    out = {}
+    for dialog in needs(name):
+        try:
+            getattr(commands, dialog)
+        except AttributeError as exc:  # a plugin's dialog without the plugin: its message says how to install it
+            out[dialog] = str(exc)
+    return out
 
 
 def demo(name: str = "forecast_round") -> Any:

@@ -80,3 +80,25 @@ def test_an_unreadable_setting_is_the_built_in_default(app, built_in):
     QSettings(QSettings.defaultFormat(), QSettings.Scope.UserScope, "pymetrix", "desktop").setValue(preferences.GAPS_KEY, "sideways")
     assert preferences.saved_gaps() == "break"
     assert preferences.apply_at_start(Session()) is False
+
+
+def test_reduce_motion_is_kept_for_this_computer_and_not_recorded(app, built_in):
+    """Appearance → Reduce motion (the Start window's previews change at once): an app setting, off by default, and
+    no step in the session."""
+    from PySide6.QtCore import QSettings
+
+    from pymetrix.ui.qt import main_window
+
+    QSettings(QSettings.defaultFormat(), QSettings.Scope.UserScope, "pymetrix", "desktop").remove(preferences.MOTION_KEY)
+    assert preferences.reduce_motion() is False
+    window = main_window(Session())
+    try:
+        dialog = window.open_preferences()
+        assert dialog.motion.isChecked() is False
+        dialog.motion.setChecked(True)
+        dialog.findChild(QtWidgets.QDialogButtonBox).button(QtWidgets.QDialogButtonBox.StandardButton.Ok).click()
+        assert preferences.reduce_motion() is True and window.state["session"].history == []
+        assert window.open_preferences().motion.isChecked()
+    finally:
+        preferences.save_reduce_motion(False)
+        _close(window)

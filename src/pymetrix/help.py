@@ -372,6 +372,9 @@ def home_markdown(open_sections: Any = None, details: bool = False) -> str:
     opened = set(keys) if open_sections == "all" or details else set(open_sections or ()) & set(keys)  # unknown keys: ignored
     out = ["# PyMetrix help", "", "Search above, or choose a page. Each dialog's **Help** button shows the page for that dialog "
            "and for what is chosen in it."]
+    if "start-here" in _TOPICS:  # new to the app: the tasks, a page each (Help → Start here opens the Start window)
+        out += ["", f"New here? [{_TOPICS['start-here'].title}]({link('topic', 'start-here')}): a task at a time, with "
+                    "its demo and its page."]
     if "coming-from-eviews" in _TOPICS and "coming-from-iris" in _TOPICS:  # orientation for users of other packages
         out += ["", f"Used to another package? [{_TOPICS['coming-from-eviews'].title}]({link('topic', 'coming-from-eviews')}) · "
                     f"[{_TOPICS['coming-from-iris'].title}]({link('topic', 'coming-from-iris')})"]
@@ -3975,6 +3978,17 @@ def _howto_topics() -> None:
 
 
 _howto_topics()
+
+
+def _start_here_topic() -> None:
+    """"Start here": the Start window's tasks, each with its task page (``pymetrix.ui.welcome``, no Qt), first in the
+    help contents."""
+    from .ui.welcome import START_HERE, start_here_markdown
+
+    add_topic(START_HERE, "Start here", start_here_markdown(), (), ("how-do-i",))
+
+
+_start_here_topic()
 
 
 def _exercises_topic() -> None:

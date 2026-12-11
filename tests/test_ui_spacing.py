@@ -151,7 +151,9 @@ def test_the_start_windows_headings_and_the_model_editors_group_box(app):
         window.show()
         app.processEvents()
         start = window.start_page
-        headings = [w for w in start.widget().widget().findChildren(QtWidgets.QLabel) if w.text().startswith("<b>")]
+        demos = start.welcome.demo_list  # the tour's demo list: each demo's name in bold, not a heading
+        headings = [w for w in start.widget().widget().findChildren(QtWidgets.QLabel)
+                    if w.text().startswith("<b>") and not demos.isAncestorOf(w)]
         assert headings and all(h.contentsMargins().top() == room for h in headings)
         assert _margins(start.widget().widget().layout()) == (px("normal"),) * 4  # a page in the workspace
     finally:

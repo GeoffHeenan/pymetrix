@@ -166,13 +166,27 @@ def create_panel(app: Any, client_factory: Callable[[], Any] | None = None,
     panel.allow = allow
     panel.ask = ask_tab
     panel.tabs = tabs
+
+    def open_ask_draft(topic_id: str, suggested_question: str) -> None:
+        """The Ask tab, with ``suggested_question`` (about the help topic ``topic_id``) in the question box for the user
+        to edit and send with Ask; where a question is already being written, the suggestion is offered on a button
+        instead of replacing it. Nothing is sent, no provider chosen and no setting changed (the app's Start window
+        calls this)."""
+        tabs.setCurrentWidget(ask_tab)
+        ask_tab.offer_draft(topic_id, suggested_question)
+
+    def open_connect() -> None:
+        """The Connect tab, as it is: connections stay off until the user ticks Allow connections."""
+        tabs.setCurrentWidget(connect_tab)
+
+    panel.open_ask_draft, panel.open_connect = open_ask_draft, open_connect
     return panel
 
 
 # --- Ask -----------------------------------------------------------------------------------------------------------
 
 def _ask_tab(app: Any, client_factory: Callable[[], Any] | None, local_request: Callable[..., Any] | None) -> Any:
-    from PySide6 import QtCore, QtWidgets
+    from PySide6 import QtCore, QtGui, QtWidgets
 
     from pymetrix.disclosure import describe_session, to_text
 
@@ -308,6 +322,12 @@ def _ask_tab(app: Any, client_factory: Callable[[], Any] | None, local_request: 
     question.setObjectName("assistant-question")
     question.setPlaceholderText("Ask about this project, e.g. \"fit a consumption function on data\"")
     question.setMaximumHeight(80)
+    suggestion = QtWidgets.QPushButton()
+    suggestion.setObjectName("assistant-suggestion")
+    suggestion.setFlat(True)
+    suggestion.setToolTip("Put this question in the box (your own text is replaced); nothing is sent until you choose Ask")
+    suggestion.hide()  # shown when a suggested question arrives while one is being written
+    layout.addWidget(suggestion)
     layout.addWidget(question)
     buttons = QtWidgets.QHBoxLayout()
     new = QtWidgets.QPushButton("New conversation")
@@ -633,6 +653,27 @@ def _ask_tab(app: Any, client_factory: Callable[[], Any] | None, local_request: 
         state["worker"] = threading.Thread(target=work, name="pymetrix assistant question", daemon=True)
         state["worker"].start()
 
+    def offer_draft(topic_id: str, text: str) -> None:
+        """A suggested question: in the box if it is empty (or already holds it), else on a button above it."""
+        state["draft_topic"] = topic_id
+        written = question.toPlainText().strip()
+        if not written or written == text.strip():
+            question.setPlainText(text)
+            suggestion.hide()
+        else:
+            suggestion.setText(f"Use the suggested question: {text}")
+            suggestion.suggested = text
+            suggestion.show()
+        question.setFocus()
+        question.moveCursor(QtGui.QTextCursor.MoveOperation.End)
+
+    def use_suggestion() -> None:
+        question.setPlainText(getattr(suggestion, "suggested", ""))
+        suggestion.hide()
+        question.setFocus()
+
+    suggestion.clicked.connect(use_suggestion)
+
     def new_conversation() -> None:
         if state["busy"]:
             return
@@ -682,6 +723,8 @@ def _ask_tab(app: Any, client_factory: Callable[[], Any] | None, local_request: 
     tab.local_url, tab.local_model, tab.find_models, tab.local_full = local_url, local_model, find, local_full
     tab.resume, tab.new_conversation = resume, new
     tab.confirm_mode = confirm_mode
+    tab.offer_draft, tab.suggestion = offer_draft, suggestion
+    tab.draft_topic = lambda: state.get("draft_topic")
     return tab
 
 

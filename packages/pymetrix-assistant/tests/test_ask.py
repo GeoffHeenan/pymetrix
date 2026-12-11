@@ -508,3 +508,44 @@ def test_a_conversation_goes_back_only_where_it_came_from(session):
     assert audit.resumable(audit.read(session), "local", "local_model", False) == (None, [])
     number, entries = audit.resumable(audit.read(session), "local", "local_model", True)
     assert number == 1 and [e["reply"] for e in entries] == ["The coefficient is 0.75"]
+
+
+def test_a_draft_from_the_start_window_is_put_in_the_box_and_nothing_is_sent(qapp, panel_with, session):
+    """The Start window's Ask Assistant about this task (``open_ask_draft``): the Ask tab with the question in the box,
+    and no request, no mode chosen, no connection, until Ask is pressed."""
+    from pymetrix_assistant.app import project_mode, set_project_mode
+
+    client = FakeClient(reply(text("In its Judgement view.")))
+    panel, _ = panel_with(client)
+    panel.tabs.setCurrentIndex(1)
+    mode = project_mode(session)
+    panel.open_ask_draft("howto-run-a-forecast-round", "Where do I find the judgemental adjustment?")
+    tab = panel.ask
+    assert panel.tabs.currentWidget() is tab and tab.question.toPlainText() == "Where do I find the judgemental adjustment?"
+    assert tab.draft_topic() == "howto-run-a-forecast-round" and not tab.suggestion.isVisibleTo(tab)
+    qapp.processEvents()
+    assert client.requests == [] and tab.worker() is None and project_mode(session) == mode
+    assert panel.server() is None and not panel.allow.isChecked()
+    set_project_mode(session, "metadata_only")
+    tab.ask_button.click()  # only now
+    _wait(qapp, tab)
+    assert len(client.requests) == 1 and "judgemental adjustment" in repr(client.requests[0]["messages"])
+
+
+def test_a_draft_does_not_replace_a_question_being_written(panel_with):
+    client = FakeClient()
+    panel, _ = panel_with(client)
+    tab = panel.ask
+    tab.question.setPlainText("my own question")
+    panel.open_ask_draft("howto-nowcast-gdp", "How does the nowcast show the news?")
+    assert tab.question.toPlainText() == "my own question" and tab.suggestion.isVisibleTo(tab)
+    assert "How does the nowcast show the news?" in tab.suggestion.text()
+    tab.suggestion.click()  # the user's choice
+    assert tab.question.toPlainText() == "How does the nowcast show the news?" and not tab.suggestion.isVisibleTo(tab)
+    assert client.requests == []
+
+
+def test_open_connect_shows_the_connect_tab_with_connections_left_off(panel_with):
+    panel, _ = panel_with(FakeClient())
+    panel.open_connect()
+    assert panel.tabs.currentIndex() == 1 and not panel.allow.isChecked() and panel.server() is None

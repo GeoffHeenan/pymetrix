@@ -35,6 +35,7 @@ def test_the_start_page_lists_recent_projects_and_demos(app, tmp_path):
     from PySide6.QtCore import Qt
     from PySide6.QtTest import QTest
 
+    from pymetrix.demos import demos as all_demos
     from pymetrix.ui.qt import main_window
 
     s = Session()
@@ -46,8 +47,8 @@ def test_the_start_page_lists_recent_projects_and_demos(app, tmp_path):
         page = window.start_page
         recent = page.lists["Recent projects"]
         assert recent.entries[0].text() == "earlier.pymx" and recent.entries[0].toolTip() == str(project)
-        demos = page.lists["Demo projects"]
-        assert len(demos.entries) >= 1 and ":" in demos.entries[0].text()
+        assert "Demo projects" not in page.lists  # the demos are the tour's Demos task now
+        assert list(page.welcome.demo_rows) == list(all_demos())
         QTest.mouseClick(recent.entries[0], Qt.MouseButton.LeftButton)  # a click opens it
         assert "data" in window.state["session"].objects
     finally:
@@ -55,35 +56,37 @@ def test_the_start_page_lists_recent_projects_and_demos(app, tmp_path):
         _settings().remove("recent_projects")
 
 
-def test_the_start_page_lists_open_with_the_keyboard(app):
+def test_the_start_page_lists_open_with_the_keyboard(app, tmp_path):
     """Tab reaches the entries, Up and Down move between them, Enter opens one."""
     from PySide6.QtCore import Qt
     from PySide6.QtTest import QTest
 
-    from pymetrix.demos import demos as all_demos
     from pymetrix.ui.qt import main_window
 
+    paths = []
+    for name in ("one", "two"):
+        s = Session()
+        s.objects["data"] = Dataset.example("sample_macro")
+        paths.append(str(save_project(s, tmp_path / f"{name}.pymx")))
+    _settings().setValue("recent_projects", paths)
     window = main_window(Session())
     opened = []
     try:
         window.show()
         page = window.start_page
-        demos = page.lists["Demo projects"]
-        assert all(e.focusPolicy() & Qt.FocusPolicy.TabFocus for e in demos.entries)
-        demos.activated.disconnect()  # the row opened, not the demo itself
-        demos.activated.connect(opened.append)
-        demos.entries[0].setFocus()
-        QTest.keyClick(demos.entries[0], Qt.Key.Key_Down)
-        assert window.focusWidget() is demos.entries[1]  # the window's focus (it may not be the active one)
-        QTest.keyClick(demos.entries[1], Qt.Key.Key_Up)
-        QTest.keyClick(demos.entries[0], Qt.Key.Key_Up)  # the first stays the first
-        assert window.focusWidget() is demos.entries[0]
-        QTest.keyClick(demos.entries[0], Qt.Key.Key_Down)
-        QTest.keyClick(demos.entries[1], Qt.Key.Key_Return)
+        recent = page.lists["Recent projects"]
+        assert all(e.focusPolicy() & Qt.FocusPolicy.TabFocus for e in recent.entries)
+        recent.activated.disconnect()  # the row opened, not the project itself
+        recent.activated.connect(opened.append)
+        recent.entries[0].setFocus()
+        QTest.keyClick(recent.entries[0], Qt.Key.Key_Down)
+        assert window.focusWidget() is recent.entries[1]  # the window's focus (it may not be the active one)
+        QTest.keyClick(recent.entries[1], Qt.Key.Key_Up)
+        QTest.keyClick(recent.entries[0], Qt.Key.Key_Up)  # the first stays the first
+        assert window.focusWidget() is recent.entries[0]
+        QTest.keyClick(recent.entries[0], Qt.Key.Key_Down)
+        QTest.keyClick(recent.entries[1], Qt.Key.Key_Return)
         assert opened == [1]
-        names = list(all_demos())
-        for entry, name in zip(demos.entries, names):
-            assert entry.toolTip().startswith(f"{name}: ")
     finally:
         window.close()
         _settings().remove("recent_projects")

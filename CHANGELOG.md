@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+### Added
+
+- **The Start window has a welcome tour, and Help → Start here opens it again.** Under the always-there **Load a data
+  file…**, **Open a project…** and **Help contents**, *What would you like to do?* offers seven tasks: Forecast, Data,
+  Estimation, Nowcasting, Models, Reproducibility and Demos. Each has a title, one line of copy, a small packaged
+  preview (it works offline) and a primary and a secondary action that open an existing demo, How do I page or
+  dialog; the steps stay in the How do I pages. **Demos** lists every demo project with an **Open** button, disabled
+  with "Requires the macro plugin." where its dialogs cannot be imported (`pymetrix.demos.needs` and `missing`); the
+  long demo list under the buttons is gone, and **More ways to start** keeps **Load example data…** and the recent
+  projects. Tasks change by a click, the arrow keys or **Previous**/**Next**, never on a timer; the preview fades in
+  over 180 ms, at once with the new **Edit → Preferences → Reduce motion**. The card stacks its copy and actions
+  above the preview in a narrow workspace or at a large font, without a sideways scroll. A cancelled or failed action
+  leaves the Start window open (a failure is said on the card); before, its buttons closed it first. **Help → Start
+  here** reopens it over an open project without changing the project, and the help contents start with a **Start
+  here** page listing the tasks and their pages. With the Assistant plugin, **Ask Assistant about this task** opens
+  **Ask** with a suggested question to edit (nothing is sent until **Ask**), and **Connect an external agent…** opens
+  the **Connect** tab with connections left off. The previews are drawn by `scripts/make_welcome_previews.py`.
+- **pymetrix-assistant: `open_ask_draft(topic_id, question)` and `open_connect()` on the panel.** The first shows the
+  Ask tab with the question in the box, or, where a question is already being written, offers it on a button
+  instead of replacing it; the second shows the Connect tab. Neither sends anything, chooses a provider or starts
+  the server.
+
 ### Fixed
 
 - **Next → Forecast… forecasts from the data the model was estimated on.** From a fit, the Forecast dialog filled in
