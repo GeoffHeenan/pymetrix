@@ -2,7 +2,8 @@
 Transform): the quantile bridge equation and its growth-at-risk nowcast (pymetrix.QuantileBridge), targeted
 predictors (pymetrix.TargetedPredictors), the mixed-frequency BVAR (pymetrix.MixedFrequencyBVAR), weekly data made
 monthly (pymetrix.weekly_to_monthly), ALFRED vintages and their revisions (pymetrix.read_vintages,
-pymetrix.revision_analysis), a release calendar from a table (pymetrix.ReleaseCalendar.from_table) and FRED-MD
+pymetrix.revision_analysis), a release calendar from a table, from FRED or from rules (pymetrix.ReleaseCalendar.from_table,
+from_fred, from_rules) and FRED-MD
 transformation codes (pymetrix.apply_tcodes)."""
 
 from __future__ import annotations
@@ -374,7 +375,9 @@ class ReadVintages(_Runs, Command):
 
     ALFRED needs a FRED API key (free from FRED): set FRED_API_KEY, or type it in File → Browse series… (kept for the
     session only, never saved; the step's code does not hold it). Give dates under Vintages for the data as they
-    stood on those days only, instead of every vintage. Next ▸ Revision analysis describes the revisions; the table
+    stood on those days only, instead of every vintage. ALFRED's answer is kept on disk (~/.pymetrix/cache/alfred,
+    never the key): a day for every vintage, for good for vintages all in the past; Read ALFRED afresh (under Advanced)
+    reads it afresh. Next ▸ Revision analysis describes the revisions; the table
     makes a nowcast backtest real-time (vintages=, in code) and its first releases the outturns it is scored against
     (outturn="first").
     """
@@ -390,6 +393,9 @@ class ReadVintages(_Runs, Command):
     start: Annotated[str, Widget("period", help="the first period kept, e.g. 2000Q1; empty = from the start")] = ""
     end: Annotated[str, Widget("period", help="the last period kept; empty = to the latest")] = ""
     name: str = "vintages"
+    refresh: Annotated[bool, Widget("checkbox", advanced=True, label="Read ALFRED afresh",
+                                    help="read ALFRED rather than the copy of its answer kept on disk (kept a day for every "
+                                         "vintage, for good for vintages all in the past)")] = False
 
     def _dates(self) -> list[str]:
         return _names(self.vintages)
@@ -406,7 +412,8 @@ class ReadVintages(_Runs, Command):
 
     def to_call(self) -> Any:
         return _call("pymetrix:read_vintages", output=self.name, recorded_by=self.command_id, series=self.series.strip(),
-                     vintages=self._dates() or None, start=self.start.strip() or None, end=self.end.strip() or None)
+                     vintages=self._dates() or None, start=self.start.strip() or None, end=self.end.strip() or None,
+                     refresh=bool(self.refresh))
 
 
 @command(menu="Estimate/Revision analysis...")
@@ -514,6 +521,123 @@ class ReleaseCalendarFromTable(_Runs, Command):
 
         with linked_files(self.linked):  # a linked file is checked against its SHA-256 when a project is opened
             return self.to_call().run(session)
+
+
+def _pairs(text: str) -> dict[str, str]:
+    """``"emp=PAYEMS, gdp=GDPC1"`` -> {"emp": "PAYEMS", "gdp": "GDPC1"}; an ID alone maps to itself."""
+    out = {}
+    for part in [p for p in text.replace(";", ",").split(",") if p.strip()]:
+        name, eq, value = part.partition("=")
+        out[name.strip()] = value.strip() if eq else name.strip()
+    return out
+
+
+@command(menu="Estimate/Release calendar from FRED...")
+@dataclass(frozen=True)
+class ReleaseCalendarFromFred(_Runs, Command):
+    """The day each figure was published, and the days scheduled for those to come, from FRED's release calendar.
+
+    Each series' release (the Employment Situation, Gross Domestic Product...) and its days are read from FRED; each
+    day publishes the latest period ended before it, less the series' own delay (from its latest figure), and only a
+    period's first day is kept (later days are revised estimates). Name each FRED series as the data name it, e.g.
+    emp=PAYEMS, gdp=GDPC1 (an ID alone is named in lower case). Monthly, quarterly and annual series. FRED needs an
+    API key (free from FRED): set FRED_API_KEY, or type it in File → Browse series… (kept for the session only, never
+    saved; the step's code does not hold it). For releases FRED does not list, Release calendar from rules… gives the
+    days by weekday and holiday rules.
+    """
+
+    maturity: ClassVar[str] = "beta"
+    topics: ClassVar[tuple[str, ...]] = (*_REAL_TIME_TOPICS, "data-connectors")
+    results: ClassVar[tuple[tuple[str, str], ...]] = (("Summary", "each release, its series and the days it came out or will"),)
+
+    series: Annotated[str, Widget("text", help="FRED series, each as name=ID, e.g. emp=PAYEMS, gdp=GDPC1; an ID alone is named in lower case")]
+    start: Annotated[str, Widget("text", help="the first release day read, e.g. 2015-01-01; empty = every one")] = ""
+    end: Annotated[str, Widget("text", help="the last release day read; empty = every scheduled one")] = ""
+    name: str = "calendar"
+
+    def _series(self) -> dict[str, str] | list[str]:
+        pairs = _pairs(self.series)
+        return list(pairs.values()) if all(k == v for k, v in pairs.items()) else pairs
+
+    def validate(self, session: Session) -> list[str]:
+        from ..connectors import api_key
+
+        errors = [] if _pairs(self.series) else ["give FRED series, e.g. emp=PAYEMS, gdp=GDPC1"]
+        for d in (self.start.strip(), self.end.strip()):
+            if d:
+                errors += _day_errors(d, True)
+        if not api_key("fred"):
+            errors.append("FRED needs an API key: set FRED_API_KEY, or enter it in File → Browse series… (kept for this session only)")
+        return errors
+
+    def to_call(self) -> Any:
+        return _call("pymetrix:release_calendar.from_fred", output=self.name, recorded_by=self.command_id, series=self._series(),
+                     start=self.start.strip() or None, end=self.end.strip() or None)
+
+
+@command(menu="Estimate/Release calendar from rules...")
+@dataclass(frozen=True)
+class ReleaseCalendarFromRules(_Runs, Command):
+    """Release days by rule, for releases no table or provider lists: a survey out on the first business day, a
+    report on the first Friday, another about the 28th (the next business day when that is not one).
+
+    Rules: name: rule; name: rule, each rule one of first (second, third, fourth, last) Monday...Sunday, first (2nd,
+    3rd... last) business day, day 28 or about the 28th, in the month after the period; add ", 2 months after" for a
+    later month. Weekends are skipped, and US federal holidays unless Skip US federal holidays is off. The periods run
+    from First period to Last period (months like 2025-01, or quarters like 2025Q1: a quarter's month after is the one
+    after its last month). In code, cal.merge(other) puts calendars together.
+    """
+
+    maturity: ClassVar[str] = "beta"
+    topics: ClassVar[tuple[str, ...]] = _REAL_TIME_TOPICS
+    results: ClassVar[tuple[tuple[str, str], ...]] = (("Summary", "each series and the days its figures come out"),)
+
+    rules: Annotated[str, Widget("text", help="name: rule; name: rule, e.g. pmi: first business day; emp: first Friday; cpi: about the 13th")]
+    start: Annotated[str, Widget("period", help="the first period, e.g. 2024-01 or 2024Q1")]
+    end: Annotated[str, Widget("period", help="the last period, e.g. 2026-12 (the same frequency as the first)")]
+    us_holidays: Annotated[bool, Widget("checkbox", label="Skip US federal holidays",
+                                        help="a release day on a US federal holiday moves to the next business day; off: weekends only")] = True
+    releases: Annotated[str, Widget("text", help="release: series; release: series, e.g. surveys: pmi, ism; empty = each series alone")] = ""
+    name: str = "calendar"
+
+    def _rules(self) -> dict[str, str]:
+        out = {}
+        for part in [p for p in self.rules.split(";") if p.strip()]:
+            series, _, rule = (x.strip() for x in part.partition(":"))
+            out[series] = rule
+        return out
+
+    def validate(self, session: Session) -> list[str]:
+        import pandas as pd
+
+        from ..release_calendar import ReleaseCalendarError, parse_rule
+
+        errors = []
+        for part in [p for p in self.rules.split(";") if p.strip()]:
+            series, colon, rule = (x.strip() for x in part.partition(":"))
+            if not colon or not series or not rule:
+                errors.append(f"write each rule as name: rule, e.g. pmi: first business day; not {part.strip()!r}")
+                continue
+            try:
+                parse_rule(rule)
+            except ReleaseCalendarError as exc:
+                errors.append(str(exc))
+        if not self.rules.strip():
+            errors.append("give a rule for each series, e.g. pmi: first business day")
+        try:
+            first, last = pd.Period(self.start.strip()), pd.Period(self.end.strip())
+            if first.freqstr != last.freqstr:
+                errors.append("the first and last periods are of one frequency, e.g. 2024-01 and 2026-12")
+            elif last < first:
+                errors.append("the last period is before the first")
+        except ValueError:
+            errors.append("give the first and last periods, e.g. 2024-01 and 2026-12")
+        return errors
+
+    def to_call(self) -> Any:
+        return _call("pymetrix:release_calendar.from_rules", output=self.name, recorded_by=self.command_id, rules=self._rules(),
+                     start=self.start.strip(), end=self.end.strip(), holidays="US" if self.us_holidays else None,
+                     releases=_releases(self.releases))
 
 
 # -- your own vintage archive (Data → Import vintages) ----------------------------------------------------------------

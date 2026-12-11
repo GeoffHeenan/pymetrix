@@ -14,7 +14,8 @@ import pytest
 from pymetrix import (Dataset, MixedFrequencyBVAR, QuantileBridge, ReleaseCalendar, TargetedPredictors, apply_tcodes, read_vintages,
                       revision_analysis, weekly_to_monthly)
 from pymetrix.commands import (AnalyseRevisions, ApplyTransformCodes, BacktestNowcasts, FitMixedFrequencyBVAR, FitQuantileBridge,
-                               FitTargetedPredictors, NowcastQuantiles, ReadVintages, ReleaseCalendarFromTable, Session, WeeklyToMonthly)
+                               FitTargetedPredictors, NowcastQuantiles, ReadVintages, ReleaseCalendarFromFred, ReleaseCalendarFromRules,
+                               ReleaseCalendarFromTable, Session, WeeklyToMonthly)
 from pymetrix.metadata import Variable
 from pymetrix.testing import check_project, fingerprint
 
@@ -129,7 +130,7 @@ def test_weekly_to_monthly(tmp_path):
 
 
 @pytest.fixture()
-def alfred(monkeypatch):
+def alfred(monkeypatch, tmp_path):
     from pymetrix import connectors
     from pymetrix.ext import connectors as ext
 
@@ -139,6 +140,7 @@ def alfred(monkeypatch):
         raise AssertionError(f"unexpected URL {url}")
 
     monkeypatch.setattr(ext, "_get", fake)
+    monkeypatch.setenv("PYMETRIX_HOME", str(tmp_path / "home"))  # ALFRED's cached answers: this test's own
     monkeypatch.delenv("FRED_API_KEY", raising=False)
     connectors.set_api_key("fred", "abc123")
     yield
@@ -188,6 +190,55 @@ def test_release_calendar_from_a_table(tmp_path):
     assert ReleaseCalendarFromTable(str(tmp_path / "none.csv")).validate(s)[0].startswith("no file")
 
 
+@pytest.fixture()
+def fred_releases(monkeypatch):
+    from pymetrix import connectors
+    from pymetrix.ext import connectors as ext
+
+    folder = FIXTURES / "fred_releases"
+
+    def fake(url: str) -> bytes:
+        path, _, query = url.split("/fred/", 1)[1].partition("?")
+        args = dict(p.split("=", 1) for p in query.split("&"))
+        return (folder / {"series": f"series_{args.get('series_id')}.json", "series/release": f"release_{args.get('series_id')}.json",
+                          "release/dates": f"dates_{args.get('release_id')}.json"}[path]).read_bytes()
+
+    monkeypatch.setattr(ext, "_get", fake)
+    monkeypatch.delenv("FRED_API_KEY", raising=False)
+    connectors.set_api_key("fred", "abc123fakekey")
+    yield
+    connectors.set_api_key("fred", None)
+
+
+def test_release_calendars_from_fred_and_from_rules(fred_releases, tmp_path):
+    s = _session()
+    run = ReleaseCalendarFromFred("emp=PAYEMS, gdp=GDPC1", start="2026-01-01")
+    assert run.validate(s) == []
+    check_project(s, run, tmp_path)
+    assert run.to_code() == "calendar = ReleaseCalendar.from_fred({'emp': 'PAYEMS', 'gdp': 'GDPC1'}, start='2026-01-01')"
+    assert "abc123fakekey" not in s.script()
+    direct = ReleaseCalendar.from_fred({"emp": "PAYEMS", "gdp": "GDPC1"}, start="2026-01-01")
+    pd.testing.assert_frame_equal(s["calendar"].table, direct.table)
+    pd.testing.assert_frame_equal(_replayed(run).table, direct.table)
+    assert "ReleaseCalendar.from_fred(['PAYEMS'])" in ReleaseCalendarFromFred("PAYEMS").to_code()
+    rules = ReleaseCalendarFromRules("pmi: first business day; emp: first Friday", "2024-01", "2025-03", us_holidays=False,
+                                     releases="surveys: pmi", name="rules")
+    assert rules.validate(s) == []
+    check_project(s, rules, tmp_path)
+    expected = ReleaseCalendar.from_rules({"pmi": "first business day", "emp": "first Friday"}, "2024-01", "2025-03", holidays=None,
+                                          releases={"surveys": ["pmi"]})
+    pd.testing.assert_frame_equal(s["rules"].table, expected.table)
+    pd.testing.assert_frame_equal(_replayed(rules).table, expected.table)
+    assert ReleaseCalendarFromRules("pmi first Friday", "2024-01", "2025-03").validate(s)[0].startswith("write each rule")
+    assert "not a release rule" in ReleaseCalendarFromRules("pmi: soon", "2024-01", "2025-03").validate(s)[0]
+    assert ReleaseCalendarFromRules("pmi: first Friday", "2024-01", "2025Q1").validate(s) == [
+        "the first and last periods are of one frequency, e.g. 2024-01 and 2026-12"]
+    from pymetrix import connectors
+
+    connectors.set_api_key("fred", None)
+    assert ReleaseCalendarFromFred("PAYEMS").validate(s)[0].startswith("FRED needs an API key")
+
+
 def test_apply_transformation_codes(tmp_path):
     m = Dataset.example("sample_monthly")
     s = _session(monthly=m)
@@ -229,7 +280,8 @@ def test_menus_next_steps_and_display_names(data, alfred):
                         ("NowcastQuantiles", "Quantile nowcast and growth at risk…"), ("FitTargetedPredictors", "Targeted predictors…"),
                         ("FitMixedFrequencyBVAR", "Mixed-frequency BVAR…"), ("WeeklyToMonthly", "Weekly to monthly…"),
                         ("ReadVintages", "Vintages from ALFRED…"), ("AnalyseRevisions", "Revision analysis…"),
-                        ("ReleaseCalendarFromTable", "Release calendar from a table…")):
+                        ("ReleaseCalendarFromTable", "Release calendar from a table…"),
+                        ("ReleaseCalendarFromFred", "Release calendar from FRED…"), ("ReleaseCalendarFromRules", "Release calendar from rules…")):
         assert paths[name] == f"Estimate → Mixed frequency → {label}"
     assert paths["ApplyTransformCodes"] == "Data → Transform → Apply transformation codes…"
     q, m = data

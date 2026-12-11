@@ -1776,6 +1776,8 @@ DynamicFactor(monthly=["gr", "gip", "gemp", "pmi"], quarterly=["gy"], factors=bl
 DynamicFactor(monthly=["gr", "pmi"], quarterly=["gy"], full_sample=True)  # each series from its first month
 later = dfm.update(quarterly, monthly.as_of("2025-04-15"))        # same model, newer data
 later.news(dfm, "gy").by_series                                   # how each series' new figures moved it
+later.news(dfm, "gy").revisions_by_series                         # and each series' revised figures
+bridge.news(quarterly, monthly.as_of("2025-04-15"), quarterly, known)   # a bridge equation's news, figure by figure
 
 combine({"bridge": b, "dfm": d}, weights={"bridge": 1, "dfm": 2})  # weighted average of nowcasts
 PCA(["gr", "gip", "gemp", "pmi"], n=2).fit(monthly).scores         # principal components
@@ -1800,7 +1802,14 @@ series carry no measurement error; `refine=False` keeps EM's estimates). With an
 active sample on the indicators, the months before its start are lag history: the
 Kalman filter runs through them and the likelihood counts from the start (the
 mixed-frequency BVAR likewise takes its first lags from before the start). Its news adds up exactly to the change in the
-nowcast between two data sets. `factors` is a number of common factors or a dict of
+nowcast between two data sets, and its revisions are split by series and figure (`revisions_by_series`,
+`revision_details`, statsmodels' detailed revision impacts). A bridge equation's or MIDAS model's `news(low, high,
+previous_low, previous_high)` is figure by figure too, with the parameters held fixed: the revisions (each series'
+together), then each new figure in the order it was published (a `calendar=`'s days, else the publication lags) are
+added to the earlier data one at a time, each impact the change in the nowcast it makes, its expected value the
+indicator's autoregressive forecast; the parts add up to the change exactly, and as the missing months are forecast
+from those known, an impact depends on the figures added before it (the order is in `order` and the provenance).
+`factors` is a number of common factors or a dict of
 each series' blocks (statsmodels' convention); every series needs at least one. The
 sample starts when every monthly series has data; `full_sample=True` keeps each
 series' whole history, the months before a series starts treated as missing.
@@ -1837,10 +1846,11 @@ level, a lead such as `x[+1]` with the next period's figure), re-estimates the m
 only, keeping the parameters in between), and records the forecast, nowcast or backcast
 it gives; `workers=` runs the re-estimations in other processes. Any function
 `(low, high) -> nowcasts by quarter` can stand in for the model. The data are not
-revised, so the evaluation is pseudo-real-time. `nowcast_tracking` chains the factor
-model's news from day to day, so every change in the nowcast is accounted for by the
-figures published in between, revisions and, on days the model is re-estimated, the
-new parameters; the parts add up to the change exactly. `plot_news_flow` draws that
+revised, so the evaluation is pseudo-real-time. `nowcast_tracking` chains the model's
+news from day to day (a factor model's, a bridge equation's or a MIDAS model's), so
+every change in the nowcast is accounted for by the figures published in between,
+revisions and, on days the model is re-estimated, the new parameters; the parts add up
+to the change exactly. `plot_news_flow` draws that
 news flow by group, indicator, component or kind (`by=`), the parts beyond the largest
 `top=` as "other", so each day's bars add up to its step; `plot_waterfall` goes from
 the first nowcast to the last, and `contributions_table` gives the numbers.
@@ -1854,9 +1864,13 @@ dfm.masked                                    # what was set to missing: series,
 
 cal = ReleaseCalendar.from_table("releases.csv", releases={"Employment situation": ["emp", "unrate", "hours"]})
 monthly.as_of("2025-02-15", calendar=cal)     # what was known that day, by the actual release dates
+fred = ReleaseCalendar.from_fred({"emp": "PAYEMS", "gdpc1": "GDPC1"})   # FRED's release days, scheduled ones too
+rules = ReleaseCalendar.from_rules({"pmi": "first business day"}, "2024-01", "2026-12")   # releases FRED does not list
+cal = fred.merge(rules)
 track = nowcast_tracking(dfm.spec, quarterly, monthly, "gy", "2025Q1", step=0, calendar=cal)   # on release days, news by release
 
-gdp = read_vintages("GDPC1")                  # every ALFRED vintage (needs FRED_API_KEY)
+gdp = read_vintages("GDPC1")                  # every ALFRED vintage (needs FRED_API_KEY); kept on disk a day
+tables = read_vintages(["GDPC1", "PAYEMS"], refresh=True)   # several series; ask ALFRED again (cache=False: no copy)
 revision_analysis(gdp.transform("400*dlog"))  # revisions by release; Mankiw-Shapiro news and noise tests
 bt = nowcast_backtest(Bridge("gy ~ gr + pmi"), quarterly, monthly, "gy", quarters=("2015Q1", "2019Q4"),
                       vintages={"gdpc1": gdp})  # real time: each day's vintage, recorded in bt.nowcasts["vintage"]
@@ -1872,8 +1886,17 @@ interquartile ranges from each series' median to missing (`outlier_method="mad"`
 deviations); a bridge equation's or MIDAS model's `mask` leaves those quarters out of the estimation sample. A
 `ReleaseCalendar` holds each figure's release day, by series or by release; `as_of`, `nowcast_backtest` and
 `nowcast_tracking` take it as `calendar=` (series and periods it does not list keep their publication lag;
-`ReleaseCalendar.from_lags` reproduces the lags exactly). `read_vintages` reads ALFRED through FRED's web service
-(`realtime_start`, `realtime_end`, `output_type=1`), and a `VintageTable` gives each period's first, k-th and latest
+`ReleaseCalendar.from_lags` reproduces the lags exactly). `ReleaseCalendar.from_fred` reads FRED's release calendar
+(`fred/series/release` for each series' release, `fred/release/dates` for its days, scheduled ones included; the FRED
+API key as `read_vintages` takes it): FRED gives the days, not the period each publishes, so each day is taken to
+publish the latest period ended before it, less the series' own delay (from its latest figure), and a period keeps its
+first day (later ones are revised estimates). `ReleaseCalendar.from_rules` gives days by rule ("first Friday", "third
+Wednesday", "last Thursday", "first business day", "10th business day", "about the 28th", ", 2 months after"), weekends
+and US federal holidays (or `holidays=`) skipped. `read_vintages` reads ALFRED through FRED's web service
+(`realtime_start`, `realtime_end`, `output_type=1`), a list of series in turn with a pause between requests, and keeps
+ALFRED's answer on disk (`~/.pymetrix/cache/alfred`, never the key): a copy of every vintage for a day, one of vintages
+all in the past for good; `refresh=True` asks again, `cache=False` (or `connectors.configure_cache(enabled=False)`)
+uses none, and what is made from a cached copy says so in its provenance, with when the copy was fetched. A `VintageTable` gives each period's first, k-th and latest
 release; with `vintages=` a backtest uses on each day the vintage in force then, recomputing series derived from
 it, so the evaluation is in real time. The errors are measured against the latest data unless `outturn="first"` (or
 a release number k) scores them against each quarter's first (or k-th) release: from the target's own vintage table,
@@ -1883,7 +1906,8 @@ of their vintages; a quarter without that release is not scored.
 In the app: **Masked periods** under Advanced in the bridge, MIDAS and factor model dialogs; **Estimate → Mixed
 frequency → Vintages from ALFRED…** (`read_vintages`; the FRED API key from `FRED_API_KEY` or File → Browse series…,
 never in the step's code), **Revision analysis…** (`revision_analysis`, also Next ▸ from a vintage table) and
-**Release calendar from a table…** (`ReleaseCalendar.from_table`); **Data → Transform → Apply transformation codes…**
+**Release calendar from a table…**, **from FRED…** and **from rules…** (`ReleaseCalendar.from_table`, `from_fred`,
+`from_rules`); **Data → Transform → Apply transformation codes…**
 (`apply_tcodes`, from series=code pairs or a FRED-MD file).
 
 `nowcast_refresh` runs the models headless from a TOML or JSON specification and appends the day's nowcasts, bands

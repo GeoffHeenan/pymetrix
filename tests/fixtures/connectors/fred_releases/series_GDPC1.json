@@ -1,0 +1,19 @@
+{
+ "realtime_start": "2026-12-10",
+ "realtime_end": "2026-12-10",
+ "seriess": [
+  {
+   "realtime_start": "2026-12-10",
+   "realtime_end": "2026-12-10",
+   "id": "GDPC1",
+   "title": "GDPC1",
+   "observation_start": "1990-01-01",
+   "observation_end": "2026-07-01",
+   "frequency": "Quarterly",
+   "frequency_short": "Q",
+   "units": "",
+   "seasonal_adjustment_short": "SA",
+   "last_updated": "2026-11-25 07:56:03-06"
+  }
+ ]
+}

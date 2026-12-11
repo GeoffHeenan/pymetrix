@@ -752,6 +752,45 @@ class FittedBridge:
             prov = replace(prov, vintage_request=data_request(high, low) or prov.vintage_request)
         return NowcastDensity(self._label(), point.rename(self._label()), np.sqrt(variance).rename("se"), coverage, source, prov)
 
+    def _used(self, low: Dataset, high: Dataset) -> tuple[list[str], list[str]]:
+        """The quarterly and the monthly series the equation reads (named in its formula)."""
+        import re
+
+        def named(n: str) -> bool:
+            return re.search(rf"(?<![\w.]){re.escape(n)}(?![\w(])", self.spec.formula) is not None
+
+        return [n for n in low.names if named(n)], [n for n in high.names if named(n)]
+
+    def _point(self, low: Dataset, high: Dataset, period: pd.Period) -> tuple[float, Dataset]:
+        """The nowcast of ``period`` (as ``nowcast(low, high, through=period)``), and the monthly data as completed."""
+        low, high, _ = self._historical(low, high, period)
+        start, end, month = self._edge(low, high, period)
+        filled = fill_edge(high, self.spec.fill_lags, through=month)
+        forecast = self.equation.forecast(self.spec._combine(low, filled), (str(start), str(end)))["forecast"]
+        index = pd.PeriodIndex([pd.Period(str(p), freq=period.freq) for p in forecast.index])
+        return float(pd.Series(forecast.to_numpy(float), index=index)[period]), filled
+
+    def news(self, low: Dataset, high: Dataset, previous_low: Dataset, previous_high: Dataset, period: Any = None,
+             calendar: Any = None, lags: Mapping[str, int] | None = None) -> News:
+        """How the figures new in ``low`` and ``high`` since ``previous_low`` and ``previous_high`` (the data as known
+        earlier, e.g. two ``as_of`` days), and the revisions between them, moved the nowcast of ``period`` (default: the
+        quarter of the latest month), with this fit's parameters held fixed.
+
+        The figures are added one at a time to the earlier data (``pymetrix.nowcast_news``): the revisions first, each
+        series' together, then each new figure in the order it was published, by ``calendar`` (a ``ReleaseCalendar``)
+        when given, else by each series' publication lag (``lags``, else ``Variable.release_lag``). Each impact is the
+        change in the nowcast when that figure is added; ``expected`` is the value its indicator's autoregression had
+        filled in, so ``news`` is the surprise and ``weight`` the impact per unit. The impacts and revisions add up to
+        the change in the nowcast exactly; with the months still missing forecast from those known, a figure's impact
+        depends on what was added before it (the order is in ``order`` and the provenance)."""
+        from .nowcast_news import figure_news, news_result
+
+        freq = low.frame.index.freqstr
+        target = pd.Period(str(period), freq=freq) if period is not None else self._edge(*self._historical(low, high, None)[:2], None)[1]
+        found = figure_news(lambda lo, hi: self._point(lo, hi, target), (previous_low, previous_high), (low, high),
+                            self._used(low, high), calendar, lags)
+        return news_result(self._label(), str(target), found, self.provenance, "bridge equation", (previous_low, previous_high), (low, high))
+
     def summary(self) -> Table:
         table = self.equation.summary()
         notes = [*table.notes, f"Bridge equation: indicators averaged within quarters ({self.spec.how}); missing months "
@@ -1143,7 +1182,8 @@ class FittedDynamicFactor(BackendResult):
         """How the new figures in this model's data, compared with ``previous`` (an earlier ``update``), moved the
         nowcast of ``variable`` for ``period`` (default: the quarter of the latest month)."""
         end = self._end_month(period)
-        raw = self.result.news(previous.result, impact_date=end, impacted_variable=variable, comparison_type="previous")
+        raw = self.result.news(previous.result, impact_date=end, impacted_variable=variable, comparison_type="previous",
+                               revisions_details_start=True)  # each revised figure's impact, not only their sum
         details = raw.details_by_impact.reset_index()
         details = details[["update date", "updated variable", "observed", "forecast (prev)", "news", "weight", "impact"]].copy()
         details.columns = ["period", "series", "observed", "expected", "news", "weight", "impact"]
@@ -1152,8 +1192,11 @@ class FittedDynamicFactor(BackendResult):
         after = float(np.asarray(raw.post_impacted_forecasts.loc[end, variable]).ravel()[0])
         revisions = raw.revision_impacts
         revised = float(np.nan_to_num(np.asarray(revisions.loc[end, variable], dtype=float).ravel()[0])) if revisions is not None and len(revisions) else 0.0
+        revision_details = _revision_details(raw, revised)
         label = str(end.asfreq("Q")) if variable in self.spec.quarterly else str(end)
         details, revised, note = _reconciled(details, revised, before, after, f"{variable} {label}")
+        if note:
+            revision_details = revision_details.assign(impact=np.nan)
         from ._capture import derived_provenance
 
         old = getattr(previous, "provenance", None)
@@ -1162,7 +1205,8 @@ class FittedDynamicFactor(BackendResult):
                                   "previous data": {"sample": list(old.sample) if old is not None and old.sample else None,
                                                     "fingerprint": old.data_fingerprint if old is not None else None,
                                                     "asked for": getattr(old, "vintage_request", None)}})
-        return News(variable, label, before, after, details.reset_index(drop=True), revised, prov, note)
+        return News(variable, label, before, after, details.reset_index(drop=True), revised, prov, note, revision_details,
+                    "all figures at once (the Kalman filter's weights, parameters held fixed); revisions before the new figures")
 
     def summary(self) -> Table:
         notes = [f"Dynamic factor model: {self.spec._describe_factors()}, VAR({self.spec.factor_order}); monthly "
@@ -1207,6 +1251,30 @@ class FittedDynamicFactor(BackendResult):
         return self.summary()._repr_html_()
 
 
+REVISION_COLUMNS = ["period", "series", "previous", "revised", "revision", "weight", "impact"]
+
+
+def _revision_details(raw: Any, total: float) -> pd.DataFrame:
+    """Each revised figure's impact (statsmodels' ``revision_details_by_impact``): period, series, previous and revised
+    value, the revision, its weight and impact. Impacts statsmodels leaves grouped, or that the rows do not account for,
+    are a row "other revisions", so the rows add up to the revisions' total."""
+    try:
+        frame = raw.revision_details_by_impact.reset_index()
+    except (AttributeError, KeyError, ValueError):
+        frame = pd.DataFrame()
+    if len(frame):
+        frame = frame[["revision date", "revised variable", "observed (prev)", "revised", "revision", "weight", "impact"]].copy()
+        frame.columns = ["period", "series", "previous", "revised", "revision", "weight", "impact"]
+        frame["period"] = frame["period"].astype(str)
+        frame["series"] = frame["series"].astype(str)
+    else:
+        frame = pd.DataFrame(columns=REVISION_COLUMNS)
+    rest = total - float(frame["impact"].astype(float).sum()) if len(frame) else total
+    if abs(rest) > 1e-12 * (1.0 + abs(total)):
+        frame = pd.concat([frame, pd.DataFrame([{"period": "", "series": "other revisions", "impact": rest}])], ignore_index=True)
+    return frame.reset_index(drop=True)
+
+
 def _reconciled(details: pd.DataFrame, revisions: float, before: float, after: float, what: str
                 ) -> tuple[pd.DataFrame, float, str]:
     """The impacts and revisions when they add up to ``after - before`` (to a relative 1e-6); otherwise missing, with a
@@ -1238,6 +1306,8 @@ class News:
     revisions: float = 0.0  # the impact of revised earlier figures
     provenance: Any = field(default=None, repr=False)  # the updated model's, with the comparison under its method (pymetrix.metadata.Provenance)
     note: str = ""  # set when the breakdown is unavailable (it did not add up to the change)
+    revision_details: Any = field(default=None, repr=False)  # one row per revised figure (period, series, previous, revised, revision, weight, impact)
+    order: str = ""  # how the figures were taken: all at once (a factor model) or one at a time, in a stated order (bridge, MIDAS)
 
     @property
     def available(self) -> bool:
@@ -1254,6 +1324,22 @@ class News:
         """The impact of each series' new figures, added up (missing when the breakdown is unavailable)."""
         return self.details.groupby("series")["impact"].sum(min_count=1 if self.note else 0)
 
+    @property
+    def revisions_by_series(self) -> pd.Series:
+        """The impact of each series' revised figures, added up; they add up to ``revisions`` (missing when the breakdown
+        is unavailable). Empty when nothing was revised (or for news made before revisions were split by series)."""
+        frame = self.revision_details
+        if frame is None or not len(frame):
+            return pd.Series(dtype=float, name="impact")
+        return frame.groupby("series", sort=False)["impact"].sum(min_count=1 if self.note else 0)
+
+    def revisions_table(self) -> Table:
+        """Each revised figure: its previous and revised value, the revision, its weight and its impact on the nowcast."""
+        frame = self.revision_details if self.revision_details is not None else pd.DataFrame(columns=REVISION_COLUMNS)
+        notes = [f"Revisions in all: {self.revisions:+.4g}" if self.available else "Breakdown unavailable"]
+        return Table.from_frame(frame.set_index("series") if len(frame) else frame, title=f"Revisions: {self.variable} {self.period}",
+                                notes=notes)
+
     def _requests(self) -> tuple[Any, Any]:
         """Which data the nowcast before and after were made from (their vintage requests; None: not recorded)."""
         prov = self.provenance
@@ -1269,6 +1355,11 @@ class News:
                  (f"from revised data {self.revisions:+.4g})" if self.available else "breakdown unavailable)")]
         if self.note:
             notes.append(self.note)
+        if self.order:
+            notes.append(f"Figures taken {self.order}")
+        by = self.revisions_by_series
+        if len(by) and self.available:
+            notes.append("Revisions by series: " + "; ".join(f"{k} {v:+.4g}" for k, v in by.items()))
         before, after = self._requests()
         days = [r.get("date") if cutoff_text(r) else None for r in (before, after)]
         if any(days):

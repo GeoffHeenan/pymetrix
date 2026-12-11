@@ -60,7 +60,12 @@
   (for a project you did not save, as before), and every round it needs is written there; then **Recalculate
   comparison**. The comparison's Status reads "waiting", and its right-click menu offers the same action. Opening
   still writes nothing, and each step's own **Run export…** stays in History.
-
+- **Tracking and the refresh store split a bridge equation's or MIDAS model's change figure by figure.**
+  `nowcast_tracking` of a `Bridge` or `MIDAS` now chains their news between days as it does a factor model's: the
+  path's columns are news, revisions and re-estimation (no longer new data and re-estimation), `track.news` has a row
+  per figure, and the news flow, waterfall and contributions show each series or release. `nowcast_refresh` stores
+  their news, revisions and the rest (re-estimation) and writes their figures to the news file, where it stored the
+  whole change as other. A plain function of the data, and a component bridge's non-factor components, keep new data.
 - **A project's model files open on every system.** A project keeps a copy of each model file its steps read (a
   Dynare `.mod`, an IRIS `.model`, a release calendar's table...), under the file's path. That key was the path as the
   saving system wrote it, and opening looked it up as the opening system wrote it, so a project saved on Linux or
@@ -131,6 +136,31 @@
 
 ### Added
 
+- **ALFRED's vintages cached, several series in one call.** `read_vintages` keeps ALFRED's answer on disk
+  (`~/.pymetrix/cache/alfred`, or under `$PYMETRIX_HOME`; only the observations and the request without its key,
+  never the key): a copy of every vintage is used for a day (`CACHE_DAYS`), one of vintages all in the past for good.
+  `refresh=True` asks ALFRED again, `cache=False` neither reads nor writes a copy, and
+  `connectors.configure_cache(enabled=False)` turns it off for the session. A table read from a copy says when the
+  copy was fetched (`cached`, `retrieved`), and so does the provenance of a revision analysis or real-time backtest
+  made from it. `read_vintages(["GDPC1", "PAYEMS"])` reads several series in turn, with a pause between requests
+  (`PAUSE`), and gives `{"gdpc1": ..., "payems": ...}`. Vintages from ALFRED… has Read ALFRED afresh under Advanced.
+- **Release calendars from FRED and from rules.** `ReleaseCalendar.from_fred(series)` reads FRED's release calendar:
+  each series' release (`fred/series/release`) and its days (`fred/release/dates`, scheduled days to come included).
+  FRED gives the days, not the period each publishes, so each day is taken to publish the latest period ended before
+  it, less the series' own delay (read from its latest figure), and a period keeps its first day (later days are
+  revised estimates). It needs a FRED API key, read as `read_vintages` reads it and never kept.
+  `ReleaseCalendar.from_rules({"pmi": "first business day", "emp": "first Friday"}, start, end)` gives days by weekday,
+  business-day and day-of-month rules ("about the 13th"), skipping weekends and US federal holidays (or `holidays=`), for releases FRED does
+  not list. Estimate → Mixed frequency → Release calendar from FRED… and Release calendar from rules… make them.
+- **News figure by figure for bridge equations and MIDAS, and revisions by series.** `FittedBridge.news(low, high,
+  previous_low, previous_high)` and `FittedMIDAS.news(...)` split the change in a nowcast between two data sets into
+  each new figure's impact, with the parameters held fixed: the revisions first (each series' together), then each
+  figure in the order it was published (by `calendar=`, a `ReleaseCalendar`, when given, else each series'
+  publication lag) is added to the earlier data, its impact the change in the nowcast it makes, its expected value the
+  indicator's autoregressive forecast; the parts add up to the change exactly. The result is the same `News` a factor
+  model gives, with each figure's release and release day, and records the order in `order` and its provenance. A
+  factor model's `News` now shows each revised figure's impact (statsmodels' detailed revision impacts:
+  `revision_details`, `revisions_by_series`, a Revisions tab), which add up to `revisions`.
 - **Estimation samples for backtests.** A backtest's window has an Estimation samples tab, which a report can include:
   for each origin, the first and last period of its refit and the rows it used, a different count from the forecasts
   scored. Its notes give the row condition every refit kept (inherited from the dataset's active sample, or none

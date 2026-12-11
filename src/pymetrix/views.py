@@ -1206,7 +1206,9 @@ def _register_late() -> None:
 
     @register_view(News)
     def _(obj: News) -> list[Section]:
-        return [("News", obj.summary()), ("By series", _frame_table(obj.by_series.to_frame("impact"), "Impact of each series' new figures")), *_provenance(obj)]
+        revised = [("Revisions", obj.revisions_table())] if obj.revision_details is not None and len(obj.revision_details) else []
+        return [("News", obj.summary()), ("By series", _frame_table(obj.by_series.to_frame("impact"), "Impact of each series' new figures")),
+                *revised, *_provenance(obj)]
 
     @register_view(NowcastDensity)
     def _(obj: NowcastDensity) -> list[Section]:

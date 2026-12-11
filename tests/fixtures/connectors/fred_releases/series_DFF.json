@@ -1,0 +1,19 @@
+{
+ "realtime_start": "2026-12-10",
+ "realtime_end": "2026-12-10",
+ "seriess": [
+  {
+   "realtime_start": "2026-12-10",
+   "realtime_end": "2026-12-10",
+   "id": "DFF",
+   "title": "DFF",
+   "observation_start": "1990-01-01",
+   "observation_end": "2026-12-08",
+   "frequency": "Daily, 7-Day",
+   "frequency_short": "D",
+   "units": "",
+   "seasonal_adjustment_short": "SA",
+   "last_updated": "2026-12-09 15:16:02-06"
+  }
+ ]
+}

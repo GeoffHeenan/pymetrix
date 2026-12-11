@@ -2,6 +2,8 @@
 
     gdp = read_vintages("GDPC1")                         # every ALFRED vintage (needs a FRED API key)
     gdp = read_vintages("GDPC1", vintages=["2020-01-30", "2021-07-29"])   # the data as they stood on those days
+    tables = read_vintages(["GDPC1", "PAYEMS"])          # several series in one call: {"gdpc1": ..., "payems": ...}
+    read_vintages("GDPC1", refresh=True)                 # ask ALFRED again rather than use the cached copy (cache=False: no cache)
     gdp.values                                           # rows: reference periods; columns: vintage dates
     gdp.as_of("2020-02-15")                              # the series as it stood that day
     gdp.first_release(), gdp.latest(), gdp.triangle()    # first estimates, latest, each release by number
@@ -18,6 +20,15 @@ which needs an API key (free from FRED): ``FRED_API_KEY`` in the environment or 
 The key is never kept in results, provenance or messages. Reading one vintage (``fred://GDPC1?vintage=...``) needs
 none.
 
+What ALFRED returns is kept on disk, in ``~/.pymetrix/cache/alfred`` (or under ``$PYMETRIX_HOME``), so the same request
+is not sent again: a copy of every vintage (or of vintages up to a day not yet past when it was fetched) for a day
+(``CACHE_DAYS``), since a new release adds a vintage; a copy of vintages all in the past for good, since ALFRED does
+not change them. ``refresh=True`` asks ALFRED again and replaces the copy; ``cache=False`` neither reads nor writes it
+(``pymetrix.connectors.configure_cache(enabled=False)`` turns it off for the session). Only ALFRED's observations and
+the request without its key are kept: never the key. A table read from a copy says so (``cached``: when the copy was
+fetched), as does the provenance of what is made from it (a revision analysis, a real-time backtest). Several series are read one after another,
+with a pause between requests (``PAUSE`` seconds) to stay well inside FRED's limit of 120 requests a minute.
+
 Revision analysis follows Mankiw and Shapiro (1986) and Aruoba (2008): with ``r = final - first`` the revision,
 "news" says the first release is an efficient forecast of the final value, so ``r`` is unrelated to the first release
 (``r = a + b*first + e``, a = b = 0); "noise" says the first release is the final value measured with error, so ``r``
@@ -26,11 +37,16 @@ is unrelated to the final value (``r = a + b*final + e``, a = b = 0). Each is te
 
 from __future__ import annotations
 
+import hashlib
 import json
+import os
+import re
+import time
 import urllib.parse
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -43,11 +59,13 @@ from .output import Table
 if TYPE_CHECKING:
     from .data import Dataset
 
-__all__ = ["RevisionAnalysis", "VintageError", "VintageTable", "read_vintages", "revision_analysis"]
+__all__ = ["RevisionAnalysis", "VintageError", "VintageTable", "read_vintages", "revision_analysis", "vintage_cache_dir"]
 
 ALFRED_API = "https://api.stlouisfed.org/fred/series/observations"
 EARLIEST, LATEST = "1776-07-04", "9999-12-31"  # ALFRED's whole real-time range
 PAGE = 100000  # FRED's largest page of observations
+CACHE_DAYS = 1.0  # how long a cached copy that a new vintage could change is used (days)
+PAUSE = 0.5  # seconds between requests to FRED when reading several series (its limit: 120 a minute)
 
 
 class VintageError(PyMetrixError, ValueError):
@@ -67,7 +85,8 @@ class VintageTable:
     variable: str
     values: pd.DataFrame
     source: str = ""
-    retrieved: str = ""
+    retrieved: str = ""  # when the vintages were fetched (from ALFRED: the request's time, also for a cached copy)
+    cached: str = ""  # set when read from a cached copy: where, and when that copy was fetched
 
     def __post_init__(self) -> None:
         frame = self.values.copy()
@@ -170,7 +189,7 @@ class VintageTable:
         else:
             raise SpecificationError(f"transform is dlog, pch or d (with a factor, e.g. 400*dlog), not {how!r}")
         out = out * factor_value * (scale if scale is not None else 1.0)
-        return VintageTable(self.variable, out, f"{self.source}; {how}" if self.source else how, self.retrieved)
+        return VintageTable(self.variable, out, f"{self.source}; {how}" if self.source else how, self.retrieved, self.cached)
 
     def to_frame(self, view: str | None = None) -> pd.DataFrame:
         """The vintages (rows: periods; columns: vintage dates as text), or the table of the window's ``view``."""
@@ -241,19 +260,19 @@ class VintageTable:
 # ALFRED
 
 
-def _alfred_key(api_key: str | None) -> str:
+def _alfred_key(api_key: str | None, what: str = "reading ALFRED's vintages") -> str:
     from .connectors import api_key as stored
 
     key = api_key or stored("fred")
     if not key:
-        raise VintageError("reading ALFRED's vintages needs a FRED API key (free, from fred.stlouisfed.org/docs/api/api_key.html): set "
+        raise VintageError(f"{what} needs a FRED API key (free, from fred.stlouisfed.org/docs/api/api_key.html): set "
                            "FRED_API_KEY in the environment or call pymetrix.connectors.set_api_key('fred', ...) before running "
                            "(a key given as api_key= is used for that call only, and never kept in the session's history, "
                            "script or project). Reading one vintage (fred://GDPC1?vintage=2020-01-30) needs none.")
     return key
 
 
-def _fetch(url: str) -> dict[str, Any]:
+def _fetch(url: str, service: str = "ALFRED") -> dict[str, Any]:
     from .connectors import _redact_secrets, _url_secrets
     from .ext import connectors as transport
 
@@ -261,28 +280,65 @@ def _fetch(url: str) -> dict[str, Any]:
     try:
         payload = json.loads(transport._get(url))  # looked up when called: tests answer from recorded responses
     except ConnectionError as exc:
-        raise VintageError(_redact_secrets(f"ALFRED could not be read: {exc}", values=hidden)) from None
+        raise VintageError(_redact_secrets(f"{service} could not be read: {exc}", values=hidden)) from None
     if "error_message" in payload:
         raise VintageError(_redact_secrets(f"FRED: {payload['error_message']}", values=hidden))
     return payload
 
 
-@api("pymetrix:read_vintages", secrets=("api_key",))
-def read_vintages(series: str, vintages: Sequence[Any] | None = None, start: Any = None, end: Any = None,
-                  api_key: str | None = None) -> VintageTable:
-    """Every ALFRED vintage of FRED series ``series`` (e.g. "GDPC1"), or the data as they stood on each day of
-    ``vintages``: a ``VintageTable`` with a row per period and a column per vintage date. ``start`` and ``end``
-    (periods) keep the periods between them. Needs a FRED API key (``FRED_API_KEY``, ``set_api_key``, or ``api_key``,
-    which is used for the request only and never kept: the recorded step, its Python and the project leave it out, so
-    a replay uses ``FRED_API_KEY`` or ``set_api_key``)."""
-    from .ext.connectors import _from_dates, _ident
+def vintage_cache_dir() -> Path:
+    """Where ALFRED's answers are kept: ``cache/alfred`` in ``~/.pymetrix`` (or ``$PYMETRIX_HOME``)."""
+    from .connectors import cache_dir
 
-    sid = str(series).strip().upper()
-    if not sid:
-        raise SpecificationError("give a FRED series ID, e.g. GDPC1")
-    key = _alfred_key(api_key)
-    chosen = sorted({_day(v) for v in vintages}) if vintages else []
-    window = (str(chosen[0].date()), str(chosen[-1].date())) if chosen else (EARLIEST, LATEST)
+    return cache_dir().parent / "alfred"
+
+
+def _cache_path(sid: str, window: tuple[str, str]) -> Path:
+    digest = hashlib.sha256(f"{sid}|{window[0]}|{window[1]}".encode()).hexdigest()[:16]
+    return vintage_cache_dir() / f"{re.sub(r'[^A-Z0-9]+', '_', sid)}-{digest}.json"
+
+
+def _cache_on(cache: bool) -> bool:
+    from .connectors import _ENABLED
+
+    return bool(cache) and bool(_ENABLED["on"])
+
+
+def _from_cache(sid: str, window: tuple[str, str], request: str) -> tuple[list[dict[str, Any]], str] | None:
+    """The observations of a cached copy still to be used, and when it was fetched; None to ask ALFRED."""
+    path = _cache_path(sid, window)
+    try:
+        entry = json.loads(path.read_text(encoding="utf-8"))
+        if entry.get("request") != request:
+            return None
+        fetched = datetime.fromisoformat(str(entry["fetched"]))
+        rows = list(entry["observations"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None  # none, or unreadable: ask again
+    final = window[1] != LATEST and pd.Timestamp(window[1]) < pd.Timestamp(fetched.date())  # vintages all past when fetched
+    if not final and (datetime.now() - fetched).total_seconds() > CACHE_DAYS * 86400:
+        return None
+    return rows, fetched.isoformat(timespec="seconds")
+
+
+def _to_cache(sid: str, window: tuple[str, str], request: str, rows: list[dict[str, Any]], fetched: str, key: str) -> None:
+    """Keep ALFRED's observations and the request without its key (an answer that echoed the key has it taken out)."""
+    from .connectors import _known_secrets
+
+    text = json.dumps({"series": sid, "request": request, "fetched": fetched, "observations": rows})
+    for value in _known_secrets([key]):
+        text = text.replace(value, "***")
+    path = _cache_path(sid, window)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(text, encoding="utf-8")
+        os.replace(tmp, path)
+    except OSError:
+        pass  # a cache that cannot be written is only slower
+
+
+def _observations(sid: str, window: tuple[str, str], key: str) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     offset = 0
     while True:
@@ -294,6 +350,63 @@ def read_vintages(series: str, vintages: Sequence[Any] | None = None, start: Any
         offset += len(found)
         if not found or offset >= int(payload.get("count", offset)):
             break
+    return rows
+
+
+@api("pymetrix:read_vintages", secrets=("api_key",))
+def read_vintages(series: str | Sequence[str], vintages: Sequence[Any] | None = None, start: Any = None, end: Any = None,
+                  api_key: str | None = None, cache: bool = True, refresh: bool = False) -> Any:
+    """Every ALFRED vintage of FRED series ``series`` (e.g. "GDPC1"), or the data as they stood on each day of
+    ``vintages``: a ``VintageTable`` with a row per period and a column per vintage date. ``start`` and ``end``
+    (periods) keep the periods between them. A list of series reads each in turn (a pause between requests) and gives
+    {name: VintageTable}, each named as ``fred://`` names it (gdpc1). Needs a FRED API key (``FRED_API_KEY``,
+    ``set_api_key``, or ``api_key``, which is used for the request only and never kept: the recorded step, its Python
+    and the project leave it out, so a replay uses ``FRED_API_KEY`` or ``set_api_key``).
+
+    ALFRED's answers are kept on disk (``vintage_cache_dir()``; never the key): a copy that a new vintage could change
+    is used for a day, one of past vintages for good. ``refresh`` asks ALFRED again; ``cache=False`` uses no copy and
+    keeps none. A table read from a copy says so (``cached``), and when it was fetched (``retrieved``)."""
+    if not isinstance(series, str):
+        ids = [str(s) for s in series]
+        if not ids:
+            raise SpecificationError("give FRED series IDs, e.g. ['GDPC1', 'PAYEMS']")
+        out: dict[str, VintageTable] = {}
+        asked = False
+        for sid in ids:
+            if asked and PAUSE > 0:
+                time.sleep(PAUSE)  # polite: FRED allows 120 requests a minute
+            table, asked = _read_one(sid, vintages, start, end, api_key, cache, refresh)
+            if table.variable in out:
+                raise SpecificationError(f"{sid} is given twice")
+            out[table.variable] = table
+        return out
+    return _read_one(series, vintages, start, end, api_key, cache, refresh)[0]
+
+
+def _read_one(series: str, vintages: Sequence[Any] | None, start: Any, end: Any, api_key: str | None, cache: bool,
+              refresh: bool) -> tuple[VintageTable, bool]:
+    """One series' vintages, and whether ALFRED was asked (not a cached copy)."""
+    from .connectors import redact
+    from .ext.connectors import _from_dates, _ident
+
+    sid = str(series).strip().upper()
+    if not sid:
+        raise SpecificationError("give a FRED series ID, e.g. GDPC1")
+    key = _alfred_key(api_key)
+    chosen = sorted({_day(v) for v in vintages}) if vintages else []
+    window = (str(chosen[0].date()), str(chosen[-1].date())) if chosen else (EARLIEST, LATEST)
+    request = redact(f"{ALFRED_API}?{urllib.parse.urlencode({'series_id': sid, 'realtime_start': window[0], 'realtime_end': window[1], 'output_type': 1})}")
+    use = _cache_on(cache)
+    found = _from_cache(sid, window, request) if use and not refresh else None
+    if found is not None:
+        rows, fetched = found
+        cached = f"a cached copy of ALFRED's answer (fetched {fetched}; {_cache_path(sid, window).name})"
+        asked = False
+    else:
+        rows = _observations(sid, window, key)
+        fetched, cached, asked = datetime.now().isoformat(timespec="seconds"), "", True
+        if use and rows:
+            _to_cache(sid, window, request, rows, fetched, key)
     if not rows:
         raise VintageError(f"ALFRED returned no observations of {sid}")
     obs = pd.DataFrame(rows)
@@ -317,7 +430,7 @@ def read_vintages(series: str, vintages: Sequence[Any] | None = None, start: Any
         hi = pd.Period(str(end), freq=periods.freq) if end is not None else periods[-1]
         frame = frame.loc[(frame.index >= lo) & (frame.index <= hi)]
     note = f"ALFRED, Federal Reserve Bank of St. Louis: {sid}" + (f", vintages of {', '.join(str(c.date()) for c in chosen)}" if chosen else ", every vintage")
-    return VintageTable(_ident(sid), frame, note, datetime.now().isoformat(timespec="seconds"))
+    return VintageTable(_ident(sid), frame, note, fetched, cached), asked
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -432,6 +545,7 @@ def revision_analysis(vintages: VintageTable, releases: int = 4, final: Any = "l
 
     dates = vintages.values.columns
     prov = input_provenance({"variable": vintages.variable, "source": vintages.source, "retrieved": vintages.retrieved,
+                             **({"cached": vintages.cached} if vintages.cached else {}),
                              "vintages": [str(dates[0].date()), str(dates[-1].date()), len(dates)] if len(dates) else None,
                              "releases": int(releases), "final": str(final), "periods": [str(p) for p in periods] if periods else None},
                             {"type": "revision analysis", "tests": "news and noise regressions (Mankiw and Shapiro 1986)"},

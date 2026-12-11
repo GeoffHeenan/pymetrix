@@ -61,8 +61,9 @@ def test_each_run_appends_the_days_nowcasts_and_their_news(spec, tmp_path):
     news = second.news[second.news["model"] == "dfm"]
     assert len(news) and np.isclose(news["impact"].sum(), row["news"])
     assert set(news["series"]) <= {"gr", "gip", "gemp", "pmi"}
-    bridge = second.rows.set_index("model").loc["bridge"]
-    assert np.isnan(bridge["news"]) and np.isclose(bridge["other"], bridge["change"])
+    bridge = second.rows.set_index("model").loc["bridge"]  # a bridge equation's news figure by figure too
+    assert np.isfinite(bridge["news"]) and np.isclose(bridge["change"], bridge["news"] + bridge["revisions"] + bridge["other"])
+    assert np.isclose(second.news.loc[second.news["model"] == "bridge", "impact"].sum(), bridge["news"])
     stored = pd.read_csv(store)
     assert len(stored) == 4 and list(stored["day"]) == ["2025-02-15", "2025-02-15", "2025-04-15", "2025-04-15"]
     assert len(pd.read_csv(tmp_path / "out" / "nowcasts_news.csv")) == len(second.news)

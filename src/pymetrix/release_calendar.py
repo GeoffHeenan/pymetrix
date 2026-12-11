@@ -4,6 +4,8 @@
     cal = ReleaseCalendar.from_table(frame, releases={"Employment situation": ["payrolls", "unrate", "hours"]})
     cal = ReleaseCalendar.from_lags(monthly)                        # period end plus each series' release_lag
     cal = ReleaseCalendar.from_vintages({"gdpc1": vintages})       # the first ALFRED vintage with each figure
+    cal = ReleaseCalendar.from_fred({"emp": "PAYEMS", "gdpc1": "GDPC1"})   # FRED's release dates, scheduled ones too
+    cal = ReleaseCalendar.from_rules({"pmi": "first business day", "cpi": "about the 13th"}, "2024-01", "2026-12")
     monthly.as_of("2025-02-15", calendar=cal)                       # what was known that day, by the calendar
     cal.between("2025-02-01", "2025-02-28")                         # the figures published in February
     nowcast_tracking(dfm, q, m, "gy", "2025Q1", calendar=cal)      # the news grouped by release
@@ -12,6 +14,14 @@ A fixed publication lag (``Variable.release_lag``, days after the period's end) 
 offices publish on set days of the week, move around holidays, and publish several series together (the Employment
 Situation: payrolls, the unemployment rate and hours). A calendar holds the actual days. A release groups series
 published together; news can then be added up by release.
+
+FRED's release calendar (``fred/series/release`` names a series' release, ``fred/release/dates`` its days, past and
+scheduled) gives the days but not which period each one publishes: ``from_fred`` takes each day to publish the latest
+period ended before it, less as many periods as the series' latest figure says (a release two months after its month
+is two periods back), and keeps a period's first day (later days are revised estimates). Rules
+(``from_rules``) give the days of releases FRED does not list: "first Friday", "third Wednesday", "last Thursday",
+"first business day", "10th business day", "day 28" or "about the 28th" (that day, or the next business day), in the
+month after the period (", 2 months after" for later), weekends and US federal holidays (or ``holidays=``) skipped.
 
 Series or periods the calendar does not list fall back to the fixed lag, so a calendar can cover just the series and
 periods whose dates matter. A series made from others (``with_series`` or ``derive``: ``gemp = 1200*dlog(emp)``) that
@@ -161,6 +171,80 @@ class ReleaseCalendar:
                     rows.append((str(name), str(p), when, group_of.get(str(name), str(name))))
         return cls(pd.DataFrame(rows, columns=list(COLUMNS)), _groups(rows, groups), "vintage dates")
 
+    @classmethod
+    @api("pymetrix:release_calendar.from_fred", secrets=("api_key",))
+    def from_fred(cls, series: Any, start: Any = None, end: Any = None, api_key: str | None = None) -> ReleaseCalendar:
+        """FRED's release dates for each series: ``series`` is FRED IDs (named in lower case, as ``fred://`` reads them)
+        or a dict {name in the data: FRED ID}. Each series' release (``fred/series/release``) and its days
+        (``fred/release/dates``, scheduled days to come included) are read; each day publishes the latest period ended
+        before it, less the series' own delay (from its latest figure and the last release day before FRED updated it),
+        and a period's first day is kept. ``start`` and ``end`` (days) narrow the release days read; each release is its
+        own (the Employment Situation: payrolls and the unemployment rate together). Monthly, quarterly and annual
+        series. Needs a FRED API key, as ``read_vintages`` does (``FRED_API_KEY``, ``set_api_key``, or ``api_key``, used
+        for the requests only and never kept)."""
+        from .vintages import EARLIEST, LATEST, _alfred_key
+
+        names = {str(v).strip().lower(): str(v).strip().upper() for v in ([series] if isinstance(series, str) else series)} \
+            if not isinstance(series, Mapping) else {str(k): str(v).strip().upper() for k, v in series.items()}
+        if not names or not all(names.values()):
+            raise ReleaseCalendarError("give FRED series IDs, e.g. ['PAYEMS', 'GDPC1'], or {name: ID}")
+        key = _alfred_key(api_key, "a release calendar from FRED")
+        window = (str(_day(start).date()) if start is not None else EARLIEST, str(_day(end).date()) if end is not None else LATEST)
+        rows, dates_of = [], {}
+        for name, sid in names.items():
+            info = _fred(f"series?series_id={sid}", key, "seriess")
+            found = _fred(f"series/release?series_id={sid}", key, "releases")
+            if not info or not found:
+                raise ReleaseCalendarError(f"FRED has no release for {sid}")
+            freq = _FRED_FREQ.get(str(info[0].get("frequency_short", "")).upper())
+            if freq is None:
+                raise ReleaseCalendarError(f"{sid} is {info[0].get('frequency', 'of another frequency')}: a calendar from FRED takes "
+                                           "monthly, quarterly and annual series")
+            release_id, release = found[0]["id"], str(found[0].get("name") or sid)
+            if release_id not in dates_of:
+                dates_of[release_id] = _release_dates(release_id, key, window)
+            days = dates_of[release_id]
+            back = _delay(days, freq, info[0])
+            seen: set[str] = set()
+            for day in days:
+                period = str(pd.Period(day, freq=freq) - 1 - back)
+                if period not in seen:  # a period's first day: the later ones publish revised estimates
+                    seen.add(period)
+                    rows.append((name, period, day, release))
+        if not rows:
+            raise ReleaseCalendarError("FRED gave no release dates" + (f" between {window[0]} and {window[1]}" if start or end else ""))
+        return cls(pd.DataFrame(rows, columns=list(COLUMNS)), _groups(rows, {}), "FRED release dates (fred/release/dates)")
+
+    @classmethod
+    @api("pymetrix:release_calendar.from_rules")
+    def from_rules(cls, rules: Mapping[str, str], start: Any, end: Any, holidays: Any = "US",
+                   releases: Mapping[str, Sequence[str]] | None = None) -> ReleaseCalendar:
+        """Release days by rule, for each period from ``start`` to ``end`` (periods: 2024-01 for months, 2024Q1 for
+        quarters): ``rules`` {series: rule}, a rule being "first Friday", "second Tuesday", "last Thursday", "first
+        business day", "3rd business day", "last business day", "day 28" or "about the 28th" (that day, moved to the
+        next business day), in the month after the period, or later with ", 2 months after". A day that is not a business
+        day (a weekend, or one of ``holidays``: "US" for US federal holidays, a list of days, or None for weekends only)
+        moves to the next business day. ``releases`` puts series published together in one release."""
+        first, last = pd.Period(str(start)), pd.Period(str(end))
+        if first.freqstr != last.freqstr:
+            raise ReleaseCalendarError(f"start and end are periods of one frequency (2024-01 and 2026-12, or 2024Q1 and 2026Q4); not {start} "
+                                       f"and {end}")
+        if last < first:
+            raise ReleaseCalendarError(f"end ({end}) is before start ({start})")
+        groups = {str(k): [str(s) for s in ([v] if isinstance(v, str) else v)] for k, v in (releases or {}).items()}
+        group_of = {s: g for g, names in groups.items() for s in names}
+        periods = pd.period_range(first, last, freq=first.freq)
+        days_off = _holidays(holidays, periods[0].start_time, periods[-1].end_time + pd.DateOffset(years=1))
+        rows = []
+        for name, rule in dict(rules).items():
+            parsed = parse_rule(rule)
+            for p in periods:
+                rows.append((str(name), str(p), rule_day(parsed, p, days_off), group_of.get(str(name), str(name))))
+        if not rows:
+            raise ReleaseCalendarError("give a rule for each series, e.g. {'pmi': 'first business day'}")
+        source = "rules: " + "; ".join(f"{k} {v}" for k, v in dict(rules).items())
+        return cls(pd.DataFrame(rows, columns=list(COLUMNS)), _groups(rows, groups), source)
+
     def merge(self, other: ReleaseCalendar) -> ReleaseCalendar:
         """This calendar with ``other``'s rows added (``other`` wins where both list a series and period)."""
         return ReleaseCalendar(pd.concat([self.table, other.table], ignore_index=True), {**self.releases, **other.releases},
@@ -283,6 +367,128 @@ class ReleaseCalendar:
 
     def __reduce__(self) -> Any:  # the lookups are rebuilt from the table
         return (ReleaseCalendar, (self.table, dict(self.releases), self.source))
+
+
+# -- FRED's release calendar ------------------------------------------------------------------------------------------
+
+FRED_API = "https://api.stlouisfed.org/fred"
+_FRED_FREQ = {"M": "M", "Q": "Q", "A": "Y"}
+
+
+def _fred(path: str, key: str, field: str, **query: Any) -> list[dict[str, Any]]:
+    """One FRED web service answer's list ``field``; the key goes in the request only (never in an error)."""
+    import urllib.parse
+
+    from .vintages import _fetch
+
+    sep = "&" if "?" in path else "?"
+    params = urllib.parse.urlencode({**query, "file_type": "json", "api_key": key})
+    return list(_fetch(f"{FRED_API}/{path}{sep}{params}", "FRED").get(field, []))
+
+
+def _release_dates(release_id: Any, key: str, window: tuple[str, str]) -> list[pd.Timestamp]:
+    """A release's days in ``window``, scheduled days included (FRED leaves them out unless asked), earliest first."""
+    out, offset = [], 0
+    while True:
+        page = _fred(f"release/dates?release_id={release_id}", key, "release_dates", realtime_start=window[0], realtime_end=window[1],
+                     include_release_dates_with_no_data="true", sort_order="asc", limit=10000, offset=offset)
+        out += [_day(r["date"]) for r in page if r.get("date")]
+        offset += len(page)
+        if len(page) < 10000:
+            break
+    return sorted(set(out))
+
+
+def _delay(days: Sequence[pd.Timestamp], freq: str, info: Mapping[str, Any]) -> int:
+    """How many periods before the latest one ended a release day publishes: the series' latest figure
+    (``observation_end``) against the latest period ended before the last release day by the day FRED last updated
+    the series (0 when either is missing)."""
+    try:
+        latest = pd.Period(str(info["observation_end"])[:10], freq=freq)
+        updated = _day(str(info["last_updated"])[:10])
+    except (KeyError, ValueError, TypeError):
+        return 0
+    past = [d for d in days if d <= updated]
+    if not past:
+        return 0
+    return max(0, (pd.Period(past[-1], freq=freq) - 1 - latest).n)
+
+
+# -- release rules ----------------------------------------------------------------------------------------------------
+
+_ORDINALS = {"first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5, "last": -1}
+_WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+RULE_HELP = ('a rule is "first Friday", "third Wednesday", "last Thursday", "first business day", "3rd business day", '
+             '"last business day", "day 28" or "about the 28th", with ", 2 months after" for a month after the next')
+
+
+def _ordinal(word: str) -> int | None:
+    word = word.strip().lower()
+    if word in _ORDINALS:
+        return _ORDINALS[word]
+    m = re.fullmatch(r"(\d+)(st|nd|rd|th)?", word)
+    return int(m.group(1)) if m and int(m.group(1)) >= 1 else None
+
+
+def parse_rule(rule: str) -> tuple[str, int, int, int]:
+    """A rule as (kind, n, weekday, months after): kind "weekday" (the n-th weekday, n=-1 the last), "business" (the
+    n-th business day) or "day" (day n, or the next business day)."""
+    text = re.sub(r"\s+", " ", str(rule).strip().lower())
+    months = 1
+    m = re.fullmatch(r"(.*?),? (\d+) months? after", text)
+    if m:
+        text, months = m.group(1).strip(), int(m.group(2))
+    m = re.fullmatch(r"(\w+) (monday|tuesday|wednesday|thursday|friday|saturday|sunday)", text)
+    if m and _ordinal(m.group(1)) is not None and _ordinal(m.group(1)) <= 5:
+        return "weekday", int(_ordinal(m.group(1))), _WEEKDAYS.index(m.group(2)), months
+    m = re.fullmatch(r"(\w+) business day", text)
+    if m and _ordinal(m.group(1)) is not None:
+        return "business", int(_ordinal(m.group(1))), 0, months
+    m = re.fullmatch(r"(?:about the |around the |day |the )?(\d+)(st|nd|rd|th)?", text)
+    if m and 1 <= int(m.group(1)) <= 31:
+        return "day", int(m.group(1)), 0, months
+    raise ReleaseCalendarError(f"{rule!r} is not a release rule: {RULE_HELP}")
+
+
+def _holidays(holidays: Any, first: pd.Timestamp, last: pd.Timestamp) -> set[pd.Timestamp]:
+    """The days that are not business days besides weekends: US federal holidays ("US"), the days given, or none."""
+    if holidays is None or (isinstance(holidays, str) and not holidays.strip()):
+        return set()
+    if isinstance(holidays, str):
+        if holidays.strip().upper() != "US":
+            raise ReleaseCalendarError(f'holidays is "US" (US federal holidays), a list of days, or None; not {holidays!r}')
+        from pandas.tseries.holiday import USFederalHolidayCalendar
+
+        return {_day(d) for d in USFederalHolidayCalendar().holidays(first, last)}
+    return {_day(d) for d in holidays}
+
+
+def _business(day: pd.Timestamp, off: set[pd.Timestamp]) -> bool:
+    return day.weekday() < 5 and day not in off
+
+
+def rule_day(rule: tuple[str, int, int, int], period: pd.Period, off: set[pd.Timestamp]) -> pd.Timestamp:
+    """The release day of ``period`` by a parsed rule (``parse_rule``), moved to the next business day if it is not one."""
+    kind, n, weekday, months = rule
+    month = period.asfreq("M", "e") + months
+    first, last = month.start_time.normalize(), month.end_time.normalize()
+    if kind == "weekday":
+        if n > 0:
+            day = first + pd.Timedelta(days=(weekday - first.weekday()) % 7 + 7 * (n - 1))
+            if day > last:
+                raise ReleaseCalendarError(f"{month} has no {n}th {_WEEKDAYS[weekday].title()}")
+        else:
+            day = last - pd.Timedelta(days=(last.weekday() - weekday) % 7)
+    elif kind == "business":
+        days = [d for d in pd.date_range(first, last, freq="D") if _business(d, off)]
+        if n > len(days):
+            raise ReleaseCalendarError(f"{month} has only {len(days)} business days, not {n}")
+        day = days[n - 1] if n > 0 else days[-1]
+    else:
+        day = min(first + pd.Timedelta(days=n - 1), last)
+    while not _business(day, off):
+        day += pd.Timedelta(days=1)
+    return day
 
 
 # How a value in period t uses a source: ("at", k) its value in period t + k (a lag or a lead); ("upto", k) every value

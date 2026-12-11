@@ -1,0 +1,19 @@
+{
+ "realtime_start": "2026-12-10",
+ "realtime_end": "2026-12-10",
+ "seriess": [
+  {
+   "realtime_start": "2026-12-10",
+   "realtime_end": "2026-12-10",
+   "id": "PAYEMS",
+   "title": "PAYEMS",
+   "observation_start": "1990-01-01",
+   "observation_end": "2026-11-01",
+   "frequency": "Monthly",
+   "frequency_short": "M",
+   "units": "",
+   "seasonal_adjustment_short": "SA",
+   "last_updated": "2026-12-04 07:47:01-06"
+  }
+ ]
+}
