@@ -113,7 +113,8 @@ def test_a_demo_whose_dialogs_cannot_be_had_is_missing_them(monkeypatch):
     monkeypatch.delattr(commands, "OccasionallyBinding", raising=False)
     monkeypatch.setattr(commands, "__getattr__", without_macro)
     gone = missing("policy_and_nonlinear")
-    assert set(gone) == {"LoadTemplate", "OccasionallyBinding"} and "pymetrix-macro" in gone["LoadTemplate"]
+    # those two at least (without pymetrix-macro installed, as in the no-extras job, all of its dialogs)
+    assert {"LoadTemplate", "OccasionallyBinding"} <= set(gone) and "pymetrix-macro" in gone["LoadTemplate"]
     assert demo_note(gone) == "Requires the macro plugin."
     assert demo_note({}) == ""
 
