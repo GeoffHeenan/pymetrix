@@ -5306,6 +5306,8 @@ data.entity("WSM"); data.cross_section("2020Q1")
 data.coverage("gdp"); data.balance(keep="periods"); data.complete()
 data.describe_panel("gdp")             # overall, between and within variation
 data.derive(gap="y - mean(y, time)", dev="demean(y, country)", w="share(gdp, time)")
+data.derive(high="kmeans(y, 3, country) == 3")   # each country's highest of three k-means clusters
+data.add_from(weo, "gdp")              # another dataset's series: annual GDP in each quarter, by country code
 ```
 
 Panels are long pandas frames with a MultiIndex (entity, time); `data.frame` gives
@@ -5313,7 +5315,12 @@ the frame itself for any pandas operation. Group-wise functions (`mean`, `sum`, 
 `min`, `max`, `median`, `count`, `demean`, `share`, `rank`) take an axis or a
 category series to group by, as `mean(y, country)` or `mean(y, by=country)`, and
 work in expressions, derived series and regressors. `max` and `min` group only
-with `by=`: `max(a, b)` is the larger of two values, period by period. **Data → Panel → Pivot table…, Panel to wide…, Wide to panel…, One entity or
+with `by=`: `max(a, b)` is the larger of two values, period by period.
+`kmeans(y, k, country)` is each value's cluster among its group's values, from 1
+(the lowest centre) to k (the highest): one-dimensional k-means, the best of ten
+seeded starts, so the same each time. `add_from` (**Data → Add series from another
+dataset…**) brings another dataset's series in, matched by entity code and period;
+a lower-frequency series (annual GDP) is repeated in each period it covers. **Data → Panel → Pivot table…, Panel to wide…, Wide to panel…, One entity or
 period…, Balance panel…, Panel statistics…** in the app.
 
 ## Selections and loops

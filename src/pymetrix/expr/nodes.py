@@ -60,7 +60,10 @@ MARKERS = frozenset({"fe", "C", "seasonal"})  # only valid as terms of a linear-
 # Group-wise functions of series: ``mean(y, country)`` (or ``mean(y, by=country)``) is each country's mean of y, on
 # every row; without a group, over all rows. ``max`` and ``min`` group only with ``by=``. They need series (pandas), so work in data.eval, derived series
 # and linear-form regressors, not inside model solvers.
-GROUPWISE = frozenset({"mean", "sum", "min", "max", "sd", "median", "count", "demean", "share", "rank"})
+GROUPWISE = frozenset({"mean", "sum", "min", "max", "sd", "median", "count", "demean", "share", "rank", "kmeans"})
+# ``kmeans(x, k)`` (or ``kmeans(x, k, country)``, ``kmeans(x, k, by=country)``): each value's k-means cluster among
+# the group's values of x, numbered by the clusters' centres, 1 the lowest to k the highest (one dimension; the best of
+# ten k-means++ starts with seed 0, so the same each time); missing where x is, or where the group has k or fewer values.
 # Moving-window statistics over the time axis (see pymetrix.expr.functions): the name and how many series each takes
 # (the window length comes last). Stored with every lag explicit: movavg(x, 3) is Call("movavg", (x, x[-1], x[-2])).
 _TRAILING: dict[str, int] = {"movavg": 1, "movsum": 1, "movsd": 1, "movvar": 1, "movmin": 1, "movmax": 1,

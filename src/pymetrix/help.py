@@ -872,7 +872,13 @@ add_topic("panel-data-tools", "Working with panel data", """
     and demean(), share(), rank(), sum(), sd(), count(), min(), max() and median() follow
     the same pattern; group by an axis or by a series of categories such as region, as
     mean(y, country) or mean(y, by=country). For max and min, write by=: max(a, b) is the
-    larger of two values in each period.
+    larger of two values in each period. kmeans(y, 3, country) puts each value in one of
+    three k-means clusters of its country's values, numbered from the lowest centre (1)
+    to the highest (3): kmeans(y, 3, country) == 3 marks the high readings.
+
+    Data → Add series from another dataset… brings series in from another dataset,
+    matched by entity code and period: annual GDP into a quarterly panel is repeated in
+    each quarter of its year.
 
     Before estimating, check coverage: which entity has data when, and where the gaps
     are. balance() keeps the periods (or entities) with complete data. The overall,

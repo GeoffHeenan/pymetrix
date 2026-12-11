@@ -185,6 +185,21 @@ def _series_op(node: Call, resolve: Resolver, params: Mapping[str, float]) -> pd
         raise ExpressionError(f"{node}: {exc}") from exc
 
 
+def _kmeans_1d(values: pd.Series, k: int) -> pd.Series:
+    """One group's k-means clusters of its values (``kmeans(x, k, group)``): 1 for the cluster with the lowest centre to
+    k for the highest; missing where a value is, or for all when there are k or fewer values."""
+    from ..clusters import _fit
+
+    out = pd.Series(np.nan, index=values.index)
+    known = values.dropna()
+    if len(known) <= k:
+        return out
+    labels, centres, *_ = _fit(known.to_numpy(float).reshape(-1, 1), k, starts=10, seed=0, max_iter=300)
+    order = np.argsort(np.argsort(centres[:, 0]))  # each cluster's place among the centres, lowest first
+    out[known.index] = order[labels] + 1.0
+    return out
+
+
 def _groupwise(node: Call, resolve: Resolver, params: Mapping[str, float]) -> pd.Series:
     x = _eval(node.args[0], resolve, params)
     data = rows.dataset_of(resolve)
@@ -194,8 +209,9 @@ def _groupwise(node: Call, resolve: Resolver, params: Mapping[str, float]) -> pd
         raise ExpressionError(f"{node}: group-wise functions work on series (data.eval, derived series, "
                               "linear-form regressors); make it a derived series first")
     keys: Any = np.zeros(len(x))
-    if len(node.args) == 2:
-        level = node.args[1]
+    at = 2 if node.fn == "kmeans" else 1  # where the grouping argument is
+    if len(node.args) == at + 1:
+        level = node.args[at]
         assert isinstance(level, Level)
         if level.id in (x.index.names or []):
             keys = np.asarray(x.index.get_level_values(level.id))
@@ -207,6 +223,10 @@ def _groupwise(node: Call, resolve: Resolver, params: Mapping[str, float]) -> pd
     x = x.astype(float)
     g = x.groupby(keys)
     fn = node.fn
+    if fn == "kmeans":
+        k = node.args[1]
+        assert isinstance(k, Num)
+        return g.transform(lambda v: _kmeans_1d(v, int(k.value)))
     if fn == "rank":
         return g.rank(method="average")
     if fn == "count":

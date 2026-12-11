@@ -125,6 +125,50 @@ class ToWide(_OnData):
         return self.to_call().to_code()
 
 
+@command(menu="Data/Add series from another dataset...")
+@dataclass(frozen=True)
+class AddSeriesFrom(_OnData):
+    """Add series from another dataset, matched to this one's rows: annual GDP from the World Economic Outlook into a
+    quarterly balance of payments panel, or a world price into every country of a panel.
+
+    Rows are matched by period and, in a panel, by entity (the same codes, whatever the axes are called). A series
+    of lower frequency is repeated in each period it covers (annual GDP in each quarter of its year); convert one of
+    higher frequency first (Convert frequency). Periods or entities the other dataset lacks are left missing. The
+    series keep their labels, units and sources. File → Refresh data… adds them again from the refreshed datasets.
+    """
+
+    topics: ClassVar[tuple[str, ...]] = _TOPICS
+
+    data: Annotated[str, Widget("object", source="Dataset", help="the dataset to add to")] = "data"
+    other: Annotated[str, Widget("object", source="Dataset", help="the dataset the series come from")] = ""
+    series: Annotated[str, Widget("series", depends_on="other", multiple=True, help="series to add; empty = all")] = ""
+
+    def validate(self, session: Session) -> list[str]:
+        from ..data import Dataset
+
+        errors = self._check_data(session)
+        other = session.objects.get(self.other)
+        if not isinstance(other, Dataset):
+            return [*errors, f"no dataset named {self.other!r}"]
+        if self.other == self.data:
+            errors.append("choose another dataset to add from")
+        errors += [f"no series {n!r} in {self.other}" for n in _names(self.series) if n not in other.names]
+        return errors
+
+    def to_call(self) -> Any:
+        from ..calls import make_call
+        from ..codec import Ref
+
+        return make_call("pymetrix:dataset.add_from", Ref(self.data), output=self.data, recorded_by=self.command_id,
+                         other=Ref(self.other), names=tuple(_names(self.series)))
+
+    def run(self, session: Session) -> Any:
+        return self.to_call().run(session)
+
+    def to_code(self) -> str:
+        return self.to_call().to_code()
+
+
 @command(menu="Data/Wide to panel...")
 @dataclass(frozen=True)
 class ToLong(_OnData):

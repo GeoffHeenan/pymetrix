@@ -97,6 +97,18 @@ def _ident(value: Any) -> str:
     return text if text and not text[0].isdigit() else f"_{text}"
 
 
+def _frequency_word(freq: str, noun: int) -> str:
+    """"annual"/"year", "quarterly"/"quarter", "monthly"/"month"... for a pandas frequency (``noun`` 1 for the noun)."""
+    words = {"Y": ("annual", "year"), "A": ("annual", "year"), "Q": ("quarterly", "quarter"), "M": ("monthly", "month"),
+             "W": ("weekly", "week"), "D": ("daily", "day"), "B": ("daily", "business day")}
+    return words.get(freq.upper()[:1], (freq, freq))[noun]
+
+
+def _per_year(freq: str) -> float:
+    """Periods a year at a pandas period frequency ("Y-DEC" 1, "Q-DEC" 4, "M" 12...), to compare two frequencies."""
+    return float(len(pd.period_range("2001-01-01", "2001-12-31", freq=freq)))
+
+
 def _flat(names: tuple[Any, ...]) -> tuple[str, ...]:
     """Series names given one by one, as a list, or as a Selection: ``keep("c", "i")``, ``keep(["c", "i"])`` and
     ``keep(data.series("c", "i"))`` are the same."""
@@ -1286,6 +1298,69 @@ class Dataset:
         axes = tuple(a for a in self.axes if a.name != by)
         return Dataset(frame.sort_index(), axes, variables, meta=self.meta)
 
+    @api("pymetrix:dataset.add_from")
+    def add_from(self, other: Dataset, *names: str) -> Dataset:
+        """Series of ``other`` (all its numeric series, or those named) added to this dataset, matched to its rows: by
+        period, and in a panel by entity (the same entity names, whatever the axes are called; series without an
+        entity axis, such as a world price, the same for every entity). A series of lower frequency is repeated in
+        each period it covers: annual GDP in each quarter of its year. One of higher frequency is refused (convert it
+        first: ``convert``), as is a name this dataset already has. Rows ``other`` lacks are missing. The series keep
+        their labels, units and sources."""
+        names = _flat(names)
+        wanted = list(names) or [str(c) for c in other.frame.select_dtypes("number").columns]
+        if not wanted:
+            raise DataError("the other dataset has no numeric series to add")
+        missing = [n for n in wanted if n not in other.frame.columns]
+        if missing:
+            raise NotFoundError(f"no series {', '.join(missing)} in the other dataset")
+        taken = [n for n in wanted if n in self.frame.columns]
+        if taken:
+            raise DataError(f"this dataset already has {', '.join(taken)}: rename it in one of the two first")
+        mine, theirs = self.time_axis, other.time_axis
+        if (mine is None) != (theirs is None):
+            raise DataError("one dataset has periods and the other has not: add series between two with periods, or two without")
+        if len(self.entity_axes) > 1 or len(other.entity_axes) > 1:
+            raise DataError("series are added between datasets with at most one entity axis each")
+        if other.entity_axes and not self.entity_axes:
+            raise DataError("the other dataset is a panel and this one is not: take one entity first (entity()), or add to a panel")
+        keys: list[np.ndarray] = []
+        their_levels: list[str] = []
+        repeated = False
+        if self.entity_axes and other.entity_axes:
+            keys.append(np.asarray(self.frame.index.get_level_values(self.entity_axes[0].name)).astype(str))
+            their_levels.append(other.entity_axes[0].name)
+        if mine is not None and theirs is not None:
+            here = pd.PeriodIndex(self.frame.index.get_level_values(mine.name))
+            there = pd.PeriodIndex(other.frame.index.get_level_values(theirs.name))
+            here_freq = here.freqstr
+            if here.freqstr != there.freqstr:
+                if _per_year(there.freqstr) > _per_year(here.freqstr):
+                    raise DataError(f"the other dataset's periods ({there.freqstr}) are shorter than this one's ({here.freqstr}): "
+                                    "convert it to this frequency first (Convert frequency)")
+                here = here.asfreq(there.freqstr, how="end")
+                repeated = True
+            keys.append(np.asarray(here.astype(str)))
+            their_levels.append(theirs.name)
+        if not keys:
+            raise DataError("nothing to match the rows on: the datasets share neither periods nor entities")
+        source = other.frame[wanted].copy()
+        arrays = [np.asarray(source.index.get_level_values(level).astype(str)) for level in their_levels]
+        source.index = pd.MultiIndex.from_arrays(arrays) if len(arrays) > 1 else pd.Index(arrays[0])
+        if source.index.duplicated().any():
+            raise DataError("the other dataset has more than one row for a period (or entity and period)")
+        values = source.reindex(pd.MultiIndex.from_arrays(keys) if len(keys) > 1 else pd.Index(keys[0]))
+        frame = self.frame.copy()
+        variables = dict(self.variables)
+        static = other._static()
+        for n in wanted:
+            frame[n] = values[n].to_numpy()
+            var = static.get(n, Variable(n))
+            if repeated:
+                note = f"{_frequency_word(there.freqstr, 0)} values repeated in each {_frequency_word(here_freq, 1)} of the year"
+                var = replace(var, description=" ".join(filter(None, [var.description, f"({note})"])))
+            variables[n] = replace(var, name=n)
+        return Dataset(frame, self.axes, variables, self.flags, self.meta)
+
     @api("pymetrix:dataset.long")
     def long(self, entity: str = "entity", stubs: Sequence[str] | None = None, name: str | None = None,
              sep: str = "_") -> Dataset:
@@ -1738,15 +1813,20 @@ class Dataset:
         return Table(["lag", "autocovariance", "autocorrelation"], rows, title=f"Autocovariances of {name}", notes=notes)
 
     @api("pymetrix:dataset.filter")
-    def filter(self, names: str | Sequence[str], method: Any, derived: bool = True) -> Dataset:
+    def filter(self, names: str | Sequence[str], method: Any, derived: bool = True,
+               gaps: Literal["refuse", "last"] = "refuse") -> Dataset:
         """Add ``{name}_trend`` and ``{name}_cycle`` from a trend-cycle filter (HP, BaxterKing, ...).
 
         By default they are derived series, recomputed when ``name`` changes;
-        ``derived=False`` stores plain values.
+        ``derived=False`` stores plain values. A series with a gap (a blank between its first and last value) is
+        refused, or with ``gaps="last"`` its last unbroken stretch is filtered (each entity's, in a panel), the
+        periods before it left without trend or cycle.
         """
         from ..filters import apply
 
-        return apply(self, list(names) if not isinstance(names, str) else names, method, derived)
+        if gaps not in ("refuse", "last"):
+            raise DataError("gaps is 'refuse' or 'last'")
+        return apply(self, list(names) if not isinstance(names, str) else names, method, derived, gaps)
 
     @api("pymetrix:dataset.seasonal_adjust")
     def seasonal_adjust(self, names: str | Sequence[str], method: Any = None, derived: bool = True) -> Dataset:
