@@ -7,8 +7,10 @@ The panel docks on the right (View → Lab book). It shows:
 - **Brief…**, **Skip…** and **Note…**, which write ``brief``, ``brief_skipped`` and ``note`` entries;
 - the brief's objectives and hypotheses, with ticks: steps run while one is ticked are linked to it;
 - the brief's checks (``verify.brief_report``) and the latest entries;
-- **Verify workfile**, which runs ``verify`` on the project as last saved, and **Verify submission…**, which runs
-  ``verify_submission`` on a publication deposit's folder; each shows the report, as the command line prints it.
+- **Verify workfile**, which runs ``verify`` on the project as last saved, **Verify submission…**, which runs
+  ``verify_submission`` on a publication deposit's folder, and **Preview submission…**, which lists what
+  ``export_submission`` would write into a deposit folder (``preview_submission``: files, sizes, citations and
+  warnings), writing nothing; each shows the report, as the command line prints it, with Copy.
 
 Qt is imported only when the panel is built, so the lab book works without the app. The forms' text is parsed by
 plain functions (``parse_pairs``, ``parse_lines``), tested without a window.
@@ -136,7 +138,10 @@ def create_panel(app: Any) -> Any:
     verify_button.setToolTip("Check the saved project's lab book: its chain, save log and steps, and a replay of its results")
     submission_button = QtWidgets.QPushButton("Verify submission…")
     submission_button.setToolTip("Check a publication deposit (its SUBMISSION.json) against the workfile it names")
-    for b in (curve_button, verify_button, submission_button):
+    preview_button = QtWidgets.QPushButton("Preview submission…")
+    preview_button.setToolTip("List what an export of the saved workfile into a deposit folder would write, and the "
+                              "warnings, without writing anything")
+    for b in (curve_button, verify_button, submission_button, preview_button):
         more.addWidget(b)
     more.addStretch(1)
     layout.addLayout(more)
@@ -403,9 +408,36 @@ def create_panel(app: Any) -> Any:
         app.status(f"Verify submission: {result.headline}")
         return show_report("Verify submission", str(result))
 
+    def preview_deposit(folder: str | None = None) -> Any:
+        """``preview_submission`` of the saved workfile into a deposit folder (asked for when not given; the
+        workfile's own by default): what ``export_submission`` would write, and the warnings. Nothing is written."""
+        from pathlib import Path
+
+        from .submission import preview_submission
+
+        session = app.session
+        if session.path is None:
+            QtWidgets.QMessageBox.information(panel, "Preview submission", "Save the project first: a submission is "
+                                                                           "made from the saved workfile.")
+            return None
+        if folder is None:
+            folder = QtWidgets.QFileDialog.getExistingDirectory(panel, "The deposit's folder (it must hold the workfile)",
+                                                                str(Path(session.path).parent))
+            if not folder:
+                return None
+        try:
+            result = checking(lambda: preview_submission(session.path, folder, session=session))
+        except (ValueError, OSError) as exc:
+            QtWidgets.QMessageBox.warning(panel, "Preview submission", f"{folder} cannot be previewed: {exc}")
+            return None
+        app.status(f"Preview submission: {len(result.files)} publication file(s), {len(result.warnings)} warning(s)")
+        return show_report("Preview submission", str(result))
+
     verify_button.clicked.connect(verify_workfile)
     submission_button.clicked.connect(lambda: verify_deposit())
+    preview_button.clicked.connect(lambda: preview_deposit())
     panel.verify_workfile, panel.verify_submission = verify_workfile, verify_deposit  # for tests
+    panel.preview_submission = preview_deposit
     plan_button.clicked.connect(write_plan)
     skip_button.clicked.connect(skip)
     note_button.clicked.connect(add_note)

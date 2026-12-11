@@ -265,6 +265,32 @@
 
 ### Plugins
 
+- **pymetrix-labbook writes a review bundle for a referee.** `export_review_bundle(project, path)` and
+  `pymetrix-labbook review-bundle study.pymx [-o FILE] [--deposit DIR] [--no-replay] [--trust]` write one zip a
+  reviewer can check offline: the workfile, its lab book (`labbook.jsonl`), the deposit's `SUBMISSION.json` and the
+  publication files it lists (at their paths, so `verify-submission .` runs in the unpacked bundle), and `REVIEW.md`:
+  the verify headline, the sessions with their authors and environments, each fit with its recorded estimates and
+  replay status, what was tried, the declared branches and their verdicts, the declared external preparation steps,
+  the deposit's files, every file's SHA-256, and "How to check this" with the exact commands. Its entries are sorted,
+  with a fixed time and permissions, so the same inputs give the same bytes; it records no personal path or host name
+  of its own, and says (without naming them) when the hash-chained lab book quotes the folders the work was done in.
+  The bundle is written whether the checks pass or not; the command exits 1 when they do not.
+- **pymetrix-labbook records preparation done outside PyMetrix.** `declare_external_step(session, name, command=...,
+  inputs=[...], outputs=[...], note=...)` and `pymetrix-labbook declare-external-step study.pymx NAME --command ...
+  --input FILE --output FILE` (which saves in place) record a Stata do-file, an R script or an edit by hand as an
+  `external_step` entry: each file by its name, SHA-256 and size (no folder), and the command with each absolute path
+  reduced to its file name. `verify` lists each step under its session and checks each output present beside the
+  workfile (or given with `--source`): "Prepared input matches declared step", "Prepared input differs from declared
+  step" (a warning, and not complete for `--strict`) or, when absent, "not checked". A first input that is a declared
+  step's output gives the "Verified from prepared input" headline, naming the step. Lab books stay readable by
+  pymetrix-labbook 0.1.0a1, which verifies them and lists the new entries.
+- **pymetrix-labbook previews a submission before writing it.** `preview_submission(project)`,
+  `export_submission(..., dry_run=True)` and `pymetrix-labbook submission ... --dry-run` list what the export would
+  write (the inventory and each file, with its size, whether it is new or replaces a file, and the citations and
+  terms it carries) and the warnings (files in the deposit no inventory lists, files an existing inventory lists that
+  are missing, an inventory it would refuse to replace or the hand declarations replacing it drops, exports that
+  failed or carry no numbers, a session's unsaved changes), and write nothing. The Lab book panel has a **Preview
+  submission…** button beside Verify workfile and Verify submission…, showing the same text with Copy.
 - **pymetrix-text, phase 2: topic models and conceptual complexity** (docs/design/text-plugin.md, section 14; from a
   clone, `pip install -e packages/pymetrix-text`).
   - `TopicModel(topics=8, seed=20261208).fit(corpus.terms(min_df=2, max_df=0.9))` fits latent Dirichlet allocation
