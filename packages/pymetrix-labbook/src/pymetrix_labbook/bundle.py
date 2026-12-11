@@ -229,8 +229,9 @@ def _review(project: Path, name: str, chain: Any, result: Any, submission: Any, 
              "checks found when it was made; **How to check this**, at the end, repeats each one.", "",
              "## Verification", "", f"**{submission.headline if submission is not None else result.headline}**", "",
              f"- Workfile: `{name}`, SHA-256 `{digest}`",
-             f"- Lab book: {result.entries} entries, head `{result.head}`",
-             f"- Workfile check: {result.headline}"]
+             f"- Lab book: {result.entries} entries, head `{result.head}`"]
+    if submission is not None:
+        lines.append(f"- Workfile check: {result.headline}")
     if result.replay != "not run":
         lines.append(f"- {result.replayed} result(s) replayed" + (f" · {len(result.unchecked)} object(s) not checked"
                                                                    if result.unchecked else ""))

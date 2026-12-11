@@ -746,7 +746,8 @@ def _external(result: Verification, chain: Chain, path: Path, sources: Any) -> N
             else:
                 result.external.append(f"Prepared input differs from declared step: {name} (SHA-256 {now[:16]}…; "
                                        f"declared {declared[:16]}…, {step})")
-                result.warnings.append(f"the prepared input {name} is not the file the {step} declared it produced")
+                result.warnings.append(f"the prepared input {name} is not the file that external step "
+                                       f"{data.get('name') or '?'} (entry {entry.get('seq')}) declared it produced")
                 result.prepared[name] = "differs"
 
 
