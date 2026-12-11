@@ -12,19 +12,35 @@
   and Hamilton's (2018) regression filter, inflows more than one standard deviation above its trend. A second
   heatmap counts sudden stops by the same rules read at the other end (Forbes and Warnock's stops, Ghosh et al.'s
   outflows, the Hamilton cycle more than one standard deviation below trend). Two more apply all eight to net flows
-  (inflows less residents' outflows, reserves and derivatives left out), Ghosh et al.'s own measure. Behind it, a heatmap of each country's inflows (4-quarter sum, % of GDP) as a z-score against its
-  own 2008Q4-2019Q4 history, by region with a composite, and one of the group's inflows by type. Built from the app's
-  own dialogs (Load example, Generate series, Aggregate over entities, Filter, Panel to wide, Surveillance heatmap),
-  with the k-means rule as a step in code (clustering each country separately); its script shows the live IMF SDMX
-  calls.
-- **Example dataset `em_capital_flows`:** a snapshot of the IMF's balance of payments (BPM6) and WEO GDP for those 20
-  economies, 2000Q1-2026Q2 (balanced from 2008Q1; each country's unbroken run of quarters, China's from 2007Q1,
-  India's from 2008Q1, Malaysia's from 2002Q1), with the SDR allocations within other investment as their own series
-  and gross outflows (direct, portfolio and other investment abroad; China's from 2005Q1, Pakistan's from 2002Q3),
-  read through the SDMX connector on 11 December 2026 and redistributed with attribution under the IMF's terms for
-  data (the source, changes and terms are in its metadata); `scripts/make_em_capital_flows.py` rebuilds it. The
-  countries are the 20 largest emerging market and developing economies (WEO group, 2019 US dollar GDP) with all four
-  inflow series complete from 2008Q1.
+  (inflows less residents' outflows, reserves and derivatives left out), Ghosh et al.'s own measure. Behind them, a
+  heatmap of each country's inflows (4-quarter sum, % of GDP) as a z-score against its own 2008Q4-2019Q4 history, by
+  region with a composite, and one of the group's inflows by type. Every step is one of the app's dialogs.
+- **The capital inflows demo, live:** `pymetrix.demo("capital_inflows", live=True)` runs the same steps on the IMF's
+  data as they are today, read through the SDMX connector (File → Load from connector…), and `countries=[...]` for
+  other economies (grouped by region where known, "Other" otherwise). File → Refresh data… reads the IMF again and
+  the results are recomputed from it. Totals over the countries are left blank in a quarter some have not yet
+  reported. The rules that use the whole sample (Ghosh et al.'s, the Hamilton fit) can change past flags when a
+  quarter is added.
+- **Example datasets `em_capital_flows` and `em_gdp`:** the demo's two reads, exactly as the SDMX connector returned
+  them on 11 December 2026: the IMF's balance of payments (BPM6; gross inflows and outflows by direct, portfolio and
+  other investment, and the SDR allocations; quarterly, US dollars, 2000Q1-2026Q2, complete from 2008Q1, earlier
+  gaps as the IMF has them) and its World Economic Outlook GDP in US dollars, for the 20 largest emerging market and
+  developing economies (WEO group, 2019 US dollar GDP) with complete gross inflows from 2008Q1. Redistributed with
+  attribution under the IMF's terms for data (the source and terms are in their metadata);
+  `scripts/make_em_capital_flows.py` rebuilds them, from the same addresses the live demo reads
+  (`pymetrix.demos.imf_reads`).
+- **Data → Add series from another dataset…** (`Dataset.add_from`): series from another dataset matched to this one's
+  rows by period and, in a panel, by entity code (whatever the axes are called); a lower-frequency series is repeated
+  in each period it covers (annual GDP in each quarter of its year), and a series without entities (a world price)
+  goes to every entity. File → Refresh data… adds them again from the refreshed datasets.
+- **`kmeans(x, k, group)` in formulas:** each value's k-means cluster among its group's values, numbered from the
+  lowest centre (1) to the highest (k), one-dimensional, the best of ten seeded starts (the same each time):
+  `kmeans(inflows, 3, country) == 3` marks each country's high readings, as Ghosh et al.'s cluster rule does.
+- **Filters: Gaps** (Advanced; `data.filter(..., gaps="last")`): a series with a gap inside it can be filtered over its
+  last unbroken stretch (each entity's, in a panel) instead of refused, the periods before left without trend or
+  cycle. Refusing stays the default.
+- **File → Refresh data…** reads datasets again in the order they were first read (it was alphabetical), so a dataset
+  that took series from another (Add series from another dataset) takes the other's refreshed ones.
 
 ## 0.1.0a27: a welcome tour, weak-instrument diagnostics, news for bridge equations and a Lab Book for referees (11 December 2026)
 

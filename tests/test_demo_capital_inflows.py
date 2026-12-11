@@ -1,5 +1,6 @@
-"""The capital inflows demo (pymetrix.demo("capital_inflows")): built offline from the bundled IMF snapshot, with the
-numbers its heatmaps show."""
+"""The capital inflows demo (pymetrix.demo("capital_inflows")): built offline from the bundled IMF snapshots, with the
+numbers its heatmaps show, each surge and stop rule recomputed by hand, and its live version (live=True) built, and
+refreshed, from a stand-in for the IMF's service."""
 
 import socket
 
@@ -8,6 +9,8 @@ import pandas as pd
 import pytest
 
 from pymetrix import Dataset, demo
+
+HEATMAPS = ("inflows_heatmap", "types_heatmap", "surges_heatmap", "stops_heatmap", "net_surges_heatmap", "net_stops_heatmap")
 
 
 @pytest.fixture
@@ -19,53 +22,85 @@ def offline(monkeypatch):
     monkeypatch.setattr(socket, "create_connection", refuse)
 
 
-def test_the_snapshot_says_where_it_comes_from():
-    data = Dataset.example("em_capital_flows")
-    assert data.kind == "panel" and len(data.frame) == 20 * 106  # 20 countries, 2000Q1-2026Q2
-    assert list(data.names) == ["fdi", "pdebt", "pequity", "other", "sdr", "fdi_out", "portfolio_out", "other_out", "gdp"]
-    assert data.frame.loc[(slice(None), slice(pd.Period("2008Q1", "Q"), None)), :].notna().all().all()  # balanced from 2008Q1
-    first = data.frame["fdi"].dropna().reset_index().groupby("country")["time"].min().astype(str)
-    assert first[first != "2000Q1"].to_dict() == {"CHN": "2007Q1", "IND": "2008Q1", "MYS": "2002Q1"}  # unbroken runs
-    first_out = data.frame["fdi_out"].dropna().reset_index().groupby("country")["time"].min().astype(str)
-    assert first_out[first_out != "2000Q1"].to_dict() == {"CHN": "2005Q1", "PAK": "2002Q3"}
-    sdr = data.frame["sdr"].groupby(level="time").sum()
-    assert sdr[sdr.abs() > 1000].index.astype(str).tolist() == ["2009Q3", "2021Q3"]  # the IMF's two allocations
-    assert "International Monetary Fund" in data.meta.license and "copyright-and-terms" in data.meta.license
-    assert data.meta.extra["retrieved"] == "2026-12-11" and len(data.meta.extra["countries"]) == 20
-    assert data.variables["pdebt"].source_key == "IMF.STA,BOP/*.L_NIL_T.P_F3.USD.Q"
-    assert data.variables["sdr"].source_key == "IMF.STA,BOP/*.L_NIL_T.O_F12_S1N.USD.Q"
-    assert data.variables["portfolio_out"].source_key == "IMF.STA,BOP/*.A_NFA_T.P_F.USD.Q"
-    assert data.variables["gdp"].source_key == "IMF.RES,WEO/*.NGDPD.A"
+@pytest.fixture
+def imf(monkeypatch, offline):
+    """The IMF's SDMX service, stood in for by the snapshots: the countries the address asks for, up to ``until``,
+    without the (country, quarter) rows in ``unreported``."""
+    from pymetrix.io import registry
+
+    served = {"until": "2026Q2", "unreported": [], "asked": []}
+
+    def read(source, **kw):
+        served["asked"].append(source)
+        which = "em_gdp" if "IMF.RES,WEO" in source else "em_capital_flows"
+        data = Dataset.example(which)
+        countries = source.split("/")[-1].split(".")[0].split("+")
+        rows = data.frame.index.get_level_values("COUNTRY").isin(countries)
+        time = data.frame.index.get_level_values("time")
+        cut = pd.Period(served["until"], "Q")
+        rows &= (time <= cut) if which == "em_capital_flows" else (time.year <= cut.year)
+        if which == "em_capital_flows":
+            rows &= ~data.frame.index.isin([(c, pd.Period(p, "Q")) for c, p in served["unreported"]])
+        return Dataset(data.frame[rows], data.axes, data.variables, data.flags, data.meta)
+
+    monkeypatch.setitem(registry._READERS, "sdmx", read)
+    return served
+
+
+def test_the_snapshots_are_the_two_reads_as_the_connector_returns_them():
+    from pymetrix.demos import imf_reads
+
+    flows, gdp = Dataset.example("em_capital_flows"), Dataset.example("em_gdp")
+    countries = flows.meta.extra["countries"]
+    assert len(countries) == 20 and flows.kind == gdp.kind == "panel" and flows.entity_axes[0].name == "COUNTRY"
+    assert flows.names == ["a_nfa_t_d_f", "a_nfa_t_o_f", "a_nfa_t_p_f", "a_nfa_t_p_f3", "a_nfa_t_p_f5", "l_nil_t_d_f",
+                           "l_nil_t_o_f", "l_nil_t_o_f12_s1n", "l_nil_t_p_f", "l_nil_t_p_f3", "l_nil_t_p_f5"]
+    assert gdp.names == ["gdp"] and gdp.time_axis.freq.startswith("Y")
+    assert flows.variables["l_nil_t_p_f3"].source_key == "IMF.STA,BOP/ZAF.L_NIL_T.P_F3.USD.Q"  # each series' IMF code
+    assert gdp.variables["gdp"].source_key == "IMF.RES,WEO/ZAF.NGDPD.A"
+    bop, weo = imf_reads(countries)  # the live version reads these addresses
+    assert bop == f"IMF/IMF.STA,BOP/{'+'.join(countries)}.L_NIL_T+A_NFA_T.D_F+P_F3+P_F5+O_F+O_F12_S1N+P_F.USD.Q"
+    assert weo == f"IMF/IMF.RES,WEO/{'+'.join(countries)}.NGDPD.A"
+    used = ["l_nil_t_d_f", "l_nil_t_p_f3", "l_nil_t_p_f5", "l_nil_t_o_f", "a_nfa_t_d_f", "a_nfa_t_p_f", "a_nfa_t_o_f"]
+    later = flows.frame.loc[(slice(None), slice(pd.Period("2008Q1", "Q"), None)), used]
+    assert later.notna().all().all() and len(later) == 20 * 74  # complete from 2008Q1
+    assert np.isnan(flows.frame.loc[("CHN", pd.Period("2006Q2", "Q")), "l_nil_t_p_f3"])  # a gap, as the IMF has it
+    sdr = flows.frame["l_nil_t_o_f12_s1n"].groupby(level="time").sum()
+    assert sdr[sdr.abs() > 1e9].index.astype(str).tolist() == ["2009Q3", "2021Q3"]  # the IMF's two allocations
+    for data in (flows, gdp):
+        assert "International Monetary Fund" in data.meta.license and "copyright-and-terms" in data.meta.license
+        assert data.meta.extra["retrieved"] == "2026-12-11"
 
 
 def test_the_demo_builds_offline_with_the_numbers_it_shows(offline):
     s = demo("capital_inflows")
     assert all(r.ok for r in s.history) and not s.dirty
+    assert [type(r.command).__name__ for r in s.history].count("RunCode") == 1  # the note on the live version
     countries = s["inflows_heatmap"].to_frame()
     types = s["types_heatmap"].to_frame()
     assert countries.shape == (24, 71) and types.shape == (5, 71)  # 20 countries, 3 regions and the composite; 2008Q4-2026Q2
-    assert {s[f"{w}_heatmap"].to_frame().shape for w in ("surges", "stops", "net_surges", "net_stops")} == {(23, 78)}  # 20 countries and 3 regional averages; 2007Q1-2026Q2
+    assert {s[f"{w}_heatmap"].to_frame().shape for w in ("surges", "stops", "net_surges", "net_stops")} == {(23, 78)}
     q = lambda p: pd.Period(p, "Q")
     em = s["em"].frame
-    assert em.loc[q("2009Q2"), "total_gdp"] == pytest.approx(2.303, abs=1e-3)  # the 20's inflows, % of their GDP
-    assert em.loc[:q("2008Q3"), "total_gdp"].isna().all()  # totals over the 20 from 2008, when all 20 report
-    assert types.loc["total_gdp", q("2009Q2")] == pytest.approx(-1.320, abs=1e-3)  # the stop after Lehman
-    assert types.loc["total_gdp", q("2015Q4")] == pytest.approx(-1.836, abs=1e-3)  # China's devaluation and outflows
-    assert types.loc["pdebt_gdp", q("2022Q4")] == pytest.approx(-2.733, abs=1e-3)  # portfolio debt as the Fed tightened
-    assert types.loc["other_gdp", q("2021Q3")] == pytest.approx(0.123, abs=1e-3)  # the SDR allocation left out
+    assert em.loc[q("2009Q2"), "em_total_gdp"] == pytest.approx(2.303, abs=1e-3)  # the 20's inflows, % of their GDP
+    assert em.loc[:q("2008Q3"), "em_total_gdp"].isna().all()  # totals over the 20 from 2008, when all 20 report
+    assert types.loc["em_total_gdp", q("2009Q2")] == pytest.approx(-1.320, abs=1e-3)  # the stop after Lehman
+    assert types.loc["em_total_gdp", q("2015Q4")] == pytest.approx(-1.836, abs=1e-3)  # China's devaluation and outflows
+    assert types.loc["em_pdebt_gdp", q("2022Q4")] == pytest.approx(-2.733, abs=1e-3)  # portfolio debt as the Fed tightened
+    assert types.loc["em_other_gdp", q("2021Q3")] == pytest.approx(0.123, abs=1e-3)  # the SDR allocation left out
     assert countries.loc["Composite", q("2026Q2")] == pytest.approx(-0.2320, abs=1e-4)
-    count = s["flows"].frame["surges"].unstack("country")
+    f = s["flows"].frame
+    count = f["surges"].unstack("COUNTRY")
     assert count.loc[q("2007Q4")].mean() == pytest.approx(2.471, abs=1e-3)  # the pre-crisis boom: 17 countries with all four rules
     assert count.loc[q("2009Q2")].mean() == pytest.approx(0.389, abs=1e-3)  # after Lehman
     assert count["BRA"].loc[q("2007Q2"):q("2008Q2")].tolist() == [4, 4, 3, 3, 0]
-    stops = s["flows"].frame["stops"].unstack("country")
+    stops = f["stops"].unstack("COUNTRY")
     assert stops.loc[q("2007Q4")].mean() == 0  # no stops in the boom
     assert stops.loc[q("2009Q2")].mean() == pytest.approx(2.0, abs=1e-3)  # after Lehman
     assert stops.loc[q("2020Q2")].mean() == pytest.approx(1.05, abs=1e-3)  # COVID
     assert stops["BRA"].loc[q("2008Q3"):q("2009Q4")].tolist() == [0, 0, 2, 2, 2, 0]
-    net_stops = s["flows"].frame["net_stops"].unstack("country")
-    assert net_stops.loc[q("2009Q2")].mean() == pytest.approx(1.389, abs=1e-3)  # milder than gross: residents brought money home
-    assert s["flows"].frame.loc[("CHN", q("2015Q4")), "net_gdp"] == pytest.approx(-3.8, abs=0.05)  # China's capital flight
+    assert f["net_stops"].unstack("COUNTRY").loc[q("2009Q2")].mean() == pytest.approx(1.389, abs=1e-3)  # residents brought money home
+    assert f.loc[("CHN", q("2015Q4")), "net_gdp"] == pytest.approx(-3.8, abs=0.05)  # China's capital flight
     assert {c: str(count[c].first_valid_index()) for c in ("CHN", "IND", "MYS")} == {"CHN": "2013Q3", "IND": "2014Q3", "MYS": "2008Q3"}
 
 
@@ -77,10 +112,12 @@ def test_a_cell_is_the_z_score_against_the_countrys_own_reference_span():
     assert np.allclose(s["inflows_heatmap"].to_frame().loc["inflows_MEX"].to_numpy(float), z.loc["2008Q4":].to_numpy(), equal_nan=True)
 
 
-def test_its_script_shows_the_live_imf_call_and_reads_the_snapshot():
+def test_its_script_reads_the_snapshots_and_says_how_to_read_them_live():
     script = demo("capital_inflows").script()
-    assert 'Dataset.read("sdmx://IMF/IMF.STA,BOP/ARG+BRA+' in script and ".L_NIL_T.D_F+P_F3+P_F5+O_F+O_F12_S1N.USD.Q" in script and ".A_NFA_T.D_F+P_F+O_F.USD.Q" in script
-    assert "flows = Dataset.example('em_capital_flows')" in script
+    assert 'pymetrix.demo("capital_inflows", live=True)' in script
+    assert "flows = Dataset.example('em_capital_flows')" in script and "gdp = Dataset.example('em_gdp')" in script
+    assert "flows = flows.add_from(gdp, 'gdp')" in script
+    assert "kmeans(inflows, 3, COUNTRY) == 3" in script and "flows.filter('inflows', Hamilton(), gaps='last')" in script
 
 
 def test_its_headline_windows_open_on_views_they_have():
@@ -129,18 +166,50 @@ def _rules_by_hand(flow: pd.DataFrame, gdp: pd.DataFrame, country: str) -> dict[
 
 @pytest.mark.parametrize("prefix", ["", "net_"])
 def test_the_surge_and_stop_counts_are_the_four_published_rules(prefix):
-    """Each rule and its mirror image recomputed by hand for Mexico, for gross inflows and for net flows."""
+    """Each rule and its mirror image recomputed by hand from the snapshots for Mexico, for gross inflows and net flows."""
     s = demo("capital_inflows")
     f = s["flows"].frame
-    raw = Dataset.example("em_capital_flows").frame  # the demo replaced other with other - sdr
-    flow = raw["fdi"] + raw["pdebt"] + raw["pequity"] + raw["other"] - raw["sdr"]
+    raw = Dataset.example("em_capital_flows").frame
+    flow = raw["l_nil_t_d_f"] + raw["l_nil_t_p_f3"] + raw["l_nil_t_p_f5"] + raw["l_nil_t_o_f"] - raw["l_nil_t_o_f12_s1n"].fillna(0)
     if prefix:
-        flow = flow - raw["fdi_out"] - raw["portfolio_out"] - raw["other_out"]
-    rules = _rules_by_hand(flow.unstack("country"), f["gdp"].unstack("country"), "MEX")
-    mex = f.xs("MEX", level="country")
+        flow = flow - raw["a_nfa_t_d_f"] - raw["a_nfa_t_p_f"] - raw["a_nfa_t_o_f"]
+    annual = Dataset.example("em_gdp").frame["gdp"]
+    gdp = pd.Series([annual[(c, pd.Period(str(t.year), "Y"))] for c, t in flow.index], index=flow.index)
+    rules = _rules_by_hand(flow.unstack("COUNTRY"), gdp.unstack("COUNTRY"), "MEX")
+    mex = f.xs("MEX", level="COUNTRY")
     for name, expected in rules.items():
-        assert np.allclose(mex[prefix + name], expected, equal_nan=True), name
+        assert np.allclose(mex[prefix + name], expected.reindex(mex.index), equal_nan=True), name
     for what, end in (("surges", ""), ("stops", "_stop")):
         expected = sum(rules[r + end] for r in ("forbes_warnock", "ghosh_threshold", "ghosh_clusters", "hamilton"))
-        assert np.allclose(mex[prefix + what], expected, equal_nan=True)
+        assert np.allclose(mex[prefix + what], expected.reindex(mex.index), equal_nan=True)
         assert set(np.unique(f[prefix + what].dropna())) == {0, 1, 2, 3, 4}
+
+
+def test_the_live_version_reads_the_imf_and_refresh_brings_it_up_to_date(imf):
+    imf["until"] = "2024Q4"  # the service as it was two years ago
+    s = demo("capital_inflows", live=True)
+    assert all(r.ok for r in s.history) and "RunCode" not in [type(r.command).__name__ for r in s.history]
+    assert s.refreshable() == ["flows", "gdp"]
+    assert any(".L_NIL_T+A_NFA_T." in a and "startPeriod=2000-Q1" in a for a in imf["asked"])
+    assert s["surges_heatmap"].to_frame().columns[-1] == pd.Period("2024Q4", "Q")
+    imf["until"] = "2026Q2"  # and today: File > Refresh data..., then the results recomputed
+    s.refresh()
+    assert {"em", "by_country", "counts", "surges_heatmap", "types_heatmap"} <= set(s.stale())
+    s.recompute()
+    assert s.stale() == {}
+    offline = demo("capital_inflows")  # the same steps on the same data: the same numbers
+    for name in HEATMAPS:
+        a, b = s[name].to_frame().astype(float), offline[name].to_frame().astype(float)
+        assert a.shape == b.shape and np.allclose(a.to_numpy(), b.to_numpy(), equal_nan=True), name
+
+
+def test_the_live_version_takes_other_countries_and_totals_only_quarters_all_report(imf):
+    imf["unreported"] = [("ZAF", "2026Q2")]  # one country yet to report the latest quarter
+    s = demo("capital_inflows", live=True, countries=["mex", "BRA", "TUR", "ZAF"])
+    assert all(r.ok for r in s.history)
+    assert s["surges_heatmap"].to_frame().index.tolist() == ["Latin America (average)", "surges_BRA", "surges_MEX",
+                                                            "Europe, Middle East and Africa (average)", "surges_TUR", "surges_ZAF"]
+    em = s["em"].frame["em_total_gdp"]
+    assert np.isfinite(em[pd.Period("2026Q1", "Q")]) and np.isnan(em[pd.Period("2026Q2", "Q")])  # not a total of three
+    with pytest.raises(Exception, match="only the capital_inflows demo"):
+        demo("consumption", live=True)

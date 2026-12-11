@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .errors import NotFoundError
+from .errors import NotFoundError, SpecificationError
 
 __all__ = ["demo", "demos", "headline", "missing", "needs", "title"]
 
@@ -58,7 +58,8 @@ _NEEDS = {  # the dialogs (pymetrix.commands names) each demo's steps run: missi
     "nk_estimation": ("LoadTemplate", "EstimateModel", "RunMCMC", "CheckIdentification", "DataContributions"),
     "policy_and_nonlinear": ("LoadTemplate", "OccasionallyBinding", "SolveOptimalPolicy", "OptimalSimpleRule",
                              "ParameterSweep", "SolveSecondOrder"),
-    "capital_inflows": ("LoadExample", "GenerateSeries", "ToWide", "MakeSurveillanceHeatmap", "AggregateEntities", "Filter"),
+    "capital_inflows": ("LoadExample", "LoadFromConnector", "AddSeriesFrom", "GenerateSeries", "ToWide", "MakeSurveillanceHeatmap",
+                        "AggregateEntities", "Filter"),
 }
 
 _NK_DATA = '''nk_truth = nk.solve().simulate(120, nk.shock_sd, seed=11)
@@ -67,28 +68,10 @@ data = nk.measurement.apply(Dataset.from_frame(nk_truth))'''
 
 _EM = {"Latin America": "ARG BRA CHL COL MEX PER", "Asia": "CHN IDN IND MYS PAK PHL THA",
        "Europe, Middle East and Africa": "HUN KAZ POL ROU TUR UKR ZAF"}  # the 20 of em_capital_flows, by region
-_IMF_LIVE = f'''# The data are a snapshot of the IMF's balance of payments (BPM6) and WEO GDP, installed with pymetrix so this demo
-# opens without the network (Dataset.example("em_capital_flows").meta says when it was read). Read live, as
-# scripts/make_em_capital_flows.py does (File > Load from connector..., provider sdmx):
-#   bop = Dataset.read("sdmx://IMF/IMF.STA,BOP/{'+'.join(sorted(' '.join(_EM.values()).split()))}.L_NIL_T.D_F+P_F3+P_F5+O_F+O_F12_S1N.USD.Q?startPeriod=2000-Q1&entity=COUNTRY")
-#   out = Dataset.read("sdmx://IMF/IMF.STA,BOP/{'+'.join(sorted(' '.join(_EM.values()).split()))}.A_NFA_T.D_F+P_F+O_F.USD.Q?startPeriod=2000-Q1&entity=COUNTRY")
-#   gdp = Dataset.read("sdmx://IMF/IMF.RES,WEO/{'+'.join(sorted(' '.join(_EM.values()).split()))}.NGDPD.A?startPeriod=2000&entity=COUNTRY")'''
+_LIVE_NOTE = '''# The two reads below are snapshots of the IMF's data installed with pymetrix, so this demo opens without the
+# network (each dataset's meta says when it was read). The same project reading the IMF live, which File > Refresh
+# data... brings up to date, is pymetrix.demo("capital_inflows", live=True) (and countries=[...] for others).'''
 _Z_AGAINST = ("2008Q4", "2019Q4")  # the reference span of the z-scores: the first full 4-quarter sum to the eve of COVID
-_GHOSH_CLUSTERS = '''# Ghosh, Qureshi, Kim and Zalduendo's cluster rule: each country's flows (standardised) in three k-means clusters
-# (surges, normal flows, outflows); a reading in the cluster with the highest centre is a surge, in the lowest a stop.
-# For gross inflows and for net flows. A step in code: the k-means dialog clusters one dataset at a time and shows its
-# clusters rather than adding them as a series
-from pymetrix import kmeans
-flags = {}
-for series, prefix in (("inflows", ""), ("net_gdp", "net_")):
-    top, bottom = [], []
-    for country, own in flows[series].dropna().groupby(level="country"):
-        km = kmeans(own.droplevel("country").to_frame(), [series], k=3)
-        top.append((km.labels == km.centres[series].idxmax()).astype(float).rename(country))
-        bottom.append((km.labels == km.centres[series].idxmin()).astype(float).rename(country))
-    for name, x in ((f"{prefix}ghosh_clusters", top), (f"{prefix}ghosh_clusters_stop", bottom)):
-        flags[name] = pd.concat(x, axis=1).stack().swaplevel().rename_axis(["country", "time"]).reindex(flows.frame.index)
-flows = flows.with_series(**flags)'''
 _SURGES_FROM = "2007Q1"  # the surge heatmap's first column: Forbes-Warnock's rule needs 27 quarters of history (from 2000Q1)
 
 
@@ -128,8 +111,18 @@ def missing(name: str) -> dict[str, str]:
     return out
 
 
-def demo(name: str = "forecast_round") -> Any:
-    """A new session with the demo's steps already run."""
+def imf_reads(countries: Any) -> tuple[str, str]:
+    """The capital inflows demo's two reads, as SDMX codes for File → Load from connector… (provider sdmx): the
+    balance of payments (gross inflows and outflows by type and the SDR allocations, quarterly, US dollars) and the
+    WEO's GDP in US dollars, for ``countries`` (ISO codes)."""
+    codes = "+".join(sorted(str(c).upper() for c in countries))
+    return (f"IMF/IMF.STA,BOP/{codes}.L_NIL_T+A_NFA_T.D_F+P_F3+P_F5+O_F+O_F12_S1N+P_F.USD.Q", f"IMF/IMF.RES,WEO/{codes}.NGDPD.A")
+
+
+def demo(name: str = "forecast_round", *, live: bool = False, countries: Any = None) -> Any:
+    """A new session with the demo's steps already run. The capital inflows demo can instead read the IMF
+    (``live=True``: the same steps on the data as they are today, which File → Refresh data… brings up to date), for
+    its 20 countries or for others (``countries``, ISO codes)."""
     from .commands import AdjustRound, FitEquation, FitVAR, Forecast, GenerateSeries, LoadExample, MakeRound, Session
 
     if name not in _DEMOS:
@@ -140,8 +133,10 @@ def demo(name: str = "forecast_round") -> Any:
         _models(s, name)
         s.dirty = False  # as opened: nothing changed yet
         return s
+    if (live or countries is not None) and name != "capital_inflows":
+        raise SpecificationError("only the capital_inflows demo reads its data live (live=True, countries=...)")
     if name == "capital_inflows":
-        _capital_inflows(s)
+        _capital_inflows(s, live or countries is not None, countries)
         s.dirty = False
         return s
     s.run(LoadExample())
@@ -185,8 +180,14 @@ def _models(s: Any, name: str) -> None:
     s.run(SolveSecondOrder("rbc", name="rbc_second"))
 
 
-def _capital_inflows(s: Any) -> None:
-    """Gross capital inflows to emerging markets: each step a dialog command, on the IMF snapshot.
+def _capital_inflows(s: Any, live: bool = False, countries: Any = None) -> None:
+    """Capital flows to emerging markets: each step a dialog command, on the IMF's balance of payments and WEO GDP.
+
+    Offline (the default) the two reads are the snapshots em_capital_flows and em_gdp, which are exactly what the
+    SDMX connector returned for them; live, they are read from the IMF, so the same steps give today's data, for the
+    20 countries or for others, and File > Refresh data... reads them again and brings every result up to date. Each
+    country's data are as the IMF has them, gaps included: the Hamilton filter uses each country's last unbroken
+    stretch, and totals over the countries are left blank in a quarter some have not reported yet.
 
     Inflows are non-residents' net incurrence of liabilities (direct, portfolio debt, portfolio equity and other
     investment), less the IMF's SDR allocations of 2009 and 2021, which sit in other investment but are official, not
@@ -196,7 +197,7 @@ def _capital_inflows(s: Any) -> None:
     economy gets on balance, which residents' outflows can offset (a surge of inflows matched by outflows adds little).
 
     The surge heatmap counts, for each country and quarter, how many of four published rules flag a surge, each
-    applied to the country's own data from 2000 (or its first unbroken quarter):
+    applied to the country's own data from 2000:
 
     - Forbes and Warnock (2012, "Capital flow waves", Journal of International Economics 88(2)): the year-on-year
       change in the 4-quarter sum of inflows (US dollars) more than two standard deviations above its mean over the
@@ -205,13 +206,17 @@ def _capital_inflows(s: Any) -> None:
     - Ghosh, Qureshi, Kim and Zalduendo (2014, "Surges", Journal of International Economics 92(2); IMF Working Paper
       12/22), two rules: inflows as % of GDP in the top 30% of both the country's own readings and those of all 20
       countries (threshold); and in the highest of three k-means clusters of the country's own readings (clusters:
-      surges, normal flows and outflows). They use net flows, annually, less official loans to government and
-      exceptional financing; this applies their rules to gross flows less SDR allocations, quarterly. Both use the
-      whole sample, so a quarter's flags can change as later data arrive;
+      surges, normal flows and outflows; the formula kmeans(inflows, 3, COUNTRY)). They use net flows, annually, less
+      official loans to government and exceptional financing; this applies their rules to gross flows less SDR
+      allocations, quarterly;
     - Hamilton's regression filter (2018, Review of Economics and Statistics 100(5)): inflows as % of GDP more than one
       standard deviation (the country's) above the filter's trend, the part of the reading that could not be
       predicted two years earlier. Hamilton proposes the filter, not this rule, which is the one the HP-filter
       literature uses (a deviation from trend of more than one standard deviation).
+
+    Ghosh et al.'s rules and the Hamilton fit use the whole sample, so a quarter's flags can change when later
+    quarters arrive (a refresh), as revisions to the data can change any of them; Forbes and Warnock's use only the
+    quarters up to it.
 
     The same four rules are applied to net flows, Ghosh et al.'s own measure (the change rule on net flows is close to
     the one Calvo, Izquierdo and Mejia (2004) use for sudden stops, which Forbes and Warnock adapted to gross flows).
@@ -230,53 +235,74 @@ def _capital_inflows(s: Any) -> None:
     standard deviation: +2 is two of that period's standard deviations above its average, a level, not a change (as
     the surge rules' are), and not a probability (flows are fat-tailed). The heatmap counts higher as worse, so red
     marks a surge of inflows (the risk of overheating and credit booms) and blue a fall towards a sudden stop (the risk
-    of a financing squeeze); both ends are watched. Totals over the 20 start in 2008, the first year all 20 report.
+    of a financing squeeze); both ends are watched. Totals over the 20 start in 2008, the first year all 20 report,
+    and stop at the last quarter all have reported.
     """
-    from .commands import AggregateEntities, Filter, GenerateSeries, LoadExample, MakeSurveillanceHeatmap, ToWide
+    from .commands import (AddSeriesFrom, AggregateEntities, Filter, GenerateSeries, LoadExample, LoadFromConnector,
+                           MakeSurveillanceHeatmap, ToWide)
 
-    s.run_code(_IMF_LIVE)
-    s.run(LoadExample("em_capital_flows", name="flows"))
-    s.run(GenerateSeries("other", "other - sdr", data="flows", replace=True))  # SDR allocations out
-    s.run(AggregateEntities("flows", by="time", how="sum", name="em"))
-    s.run(GenerateSeries("total", "fdi + pdebt + pequity + other", data="flows"))
-    s.run(GenerateSeries("inflows", "100*movsum(total, 4)/gdp", data="flows"))
-    s.run(GenerateSeries("net", "total - fdi_out - portfolio_out - other_out", data="flows"))  # net non-reserve flows
-    s.run(GenerateSeries("net_gdp", "100*movsum(net, 4)/gdp", data="flows"))
+    def gen(series: str, formula: str, **options: Any) -> None:
+        s.run(GenerateSeries(series, formula, data="flows", **options))
+
+    countries = sorted(str(c).upper() for c in (countries or " ".join(_EM.values()).split()))
+    regions = {region: [c for c in members.split() if c in countries] for region, members in _EM.items()}
+    others = [c for c in countries if not any(c in members for members in regions.values())]
+    regions = {r: m for r, m in {**regions, "Other": others}.items() if m}
+    if live:  # the IMF's data as they are today; File > Refresh data... reads them again and recomputes the rest
+        bop, weo = imf_reads(countries)
+        s.run(LoadFromConnector("sdmx", weo, start="2000", options="entity=COUNTRY&name=gdp", name="gdp"))
+        s.run(LoadFromConnector("sdmx", bop, start="2000-Q1", options="entity=COUNTRY", name="flows"))
+    else:
+        s.run_code(_LIVE_NOTE)
+        s.run(LoadExample("em_gdp", name="gdp"))
+        s.run(LoadExample("em_capital_flows", name="flows"))
+    s.run(AddSeriesFrom("flows", "gdp", "gdp"))  # annual GDP in each quarter of its year
+    gen("fdi", "l_nil_t_d_f")  # gross inflows by type, US dollars
+    gen("pdebt", "l_nil_t_p_f3")
+    gen("pequity", "l_nil_t_p_f5")
+    gen("other", "l_nil_t_o_f - fillna(l_nil_t_o_f12_s1n, 0)")  # SDR allocations out (blank: none)
+    gen("total", "fdi + pdebt + pequity + other")
+    gen("net", "total - a_nfa_t_d_f - a_nfa_t_p_f - a_nfa_t_o_f")  # less gross outflows: net non-reserve flows
+    gen("inflows", "100*movsum(total, 4)/gdp")  # 4-quarter sums, % of GDP
+    gen("net_gdp", "100*movsum(net, 4)/gdp")
     s.run(ToWide("flows", "inflows", name="by_country"))
-    groups = "; ".join(f"{region}: {' '.join(f'inflows_{c}' for c in members.split())}" for region, members in _EM.items())
-    rows = ", ".join(f"inflows_{c}" for members in _EM.values() for c in members.split())
+    groups = "; ".join(f"{region}: {' '.join(f'inflows_{c}' for c in members)}" for region, members in regions.items())
+    rows = ", ".join(f"inflows_{c}" for members in regions.values() for c in members)
     start, end = _Z_AGAINST
     s.run(MakeSurveillanceHeatmap(rows, data="by_country", normalise="zscore", groups=groups, order="group", reference_start=start,
                                   reference_end=end, start=start, name="inflows_heatmap",
                                   title=f"Gross capital inflows, 4-quarter sum, % of GDP: z-score against each country's {start}-{end}"))
-    s.run(GenerateSeries("{x}_gdp", "100*movsum({x}, 4)/gdp", data="em", for_each="fdi pdebt pequity other", start=start))
-    s.run(GenerateSeries("total_gdp", "fdi_gdp + pdebt_gdp + pequity_gdp + other_gdp", data="em"))
-    s.run(MakeSurveillanceHeatmap("total_gdp, fdi_gdp, pdebt_gdp, pequity_gdp, other_gdp", data="em", normalise="zscore",
-                                  reference_start=start, reference_end=end, start=start, name="types_heatmap",
-                                  title=f"Gross inflows to the 20 by type, 4-quarter sum, % of their GDP: z-score against {start}-{end}"))
+    # the group's inflows by type: totals over the countries each quarter (on every country's row), as % of their GDP
+    gen("em_{x}", f"iif(count(total, time) == {len(countries)}, sum({{x}}, time), na)",  # only when all report
+        for_each="fdi pdebt pequity other gdp")
+    gen("em_{x}_gdp", "100*movsum(em_{x}, 4)/em_gdp", for_each="fdi pdebt pequity other")
+    gen("em_total_gdp", "em_fdi_gdp + em_pdebt_gdp + em_pequity_gdp + em_other_gdp")
+    s.run(AggregateEntities("flows", by="time", how="mean", name="em"))  # one row a quarter (the group's are the same in each)
+    s.run(MakeSurveillanceHeatmap("em_total_gdp, em_fdi_gdp, em_pdebt_gdp, em_pequity_gdp, em_other_gdp", data="em",
+                                  normalise="zscore", reference_start=start, reference_end=end, start=start, name="types_heatmap",
+                                  title=f"Gross inflows to the {len(countries)} by type, 4-quarter sum, % of their GDP: z-score against {start}-{end}"))
     # four published surge rules, each a 0/1 series per country (see the docstring), their mirror images for sudden
     # stops, and how many agree; for gross inflows (inflows, of total) and net flows (net_gdp, of net)
     for prefix, level, flow in (("", "inflows", "total"), ("net_", "net_gdp", "net")):
-        s.run(GenerateSeries(f"{prefix}change", f"movsum({flow}, 4) - movsum({flow}, 4)[-4]", data="flows"))
-        s.run(GenerateSeries(f"{prefix}forbes_warnock", f"movzscore({prefix}change, 20) > 2", data="flows"))
-        s.run(GenerateSeries(f"{prefix}forbes_warnock_stop", f"movzscore({prefix}change, 20) < -2", data="flows"))
-        s.run(GenerateSeries(f"{prefix}ghosh_threshold", f"(rank({level}, country) > 0.7*count({level}, country)) and "
-                                                          f"(rank({level}) > 0.7*count({level}))", data="flows"))
-        s.run(GenerateSeries(f"{prefix}ghosh_threshold_stop", f"(rank({level}, country) <= 0.3*count({level}, country)) and "
-                                                               f"(rank({level}) <= 0.3*count({level}))", data="flows"))
-        s.run(Filter(level, data="flows", method="Hamilton"))
-        s.run(GenerateSeries(f"{prefix}hamilton", f"{level}_cycle > sd({level}_cycle, country)", data="flows"))
-        s.run(GenerateSeries(f"{prefix}hamilton_stop", f"{level}_cycle < -sd({level}_cycle, country)", data="flows"))
-    s.run_code(_GHOSH_CLUSTERS)
-    for prefix in ("", "net_"):
-        for what, end in (("surges", ""), ("stops", "_stop")):
-            rules = " + ".join(f"{prefix}{rule}{end}" for rule in ("forbes_warnock", "ghosh_threshold", "ghosh_clusters", "hamilton"))
-            s.run(GenerateSeries(f"{prefix}{what}", rules, data="flows"))
+        gen(f"{prefix}change", f"movsum({flow}, 4) - movsum({flow}, 4)[-4]")
+        gen(f"{prefix}forbes_warnock", f"movzscore({prefix}change, 20) > 2")
+        gen(f"{prefix}forbes_warnock_stop", f"movzscore({prefix}change, 20) < -2")
+        gen(f"{prefix}ghosh_threshold", f"(rank({level}, COUNTRY) > 0.7*count({level}, COUNTRY)) and (rank({level}) > 0.7*count({level}))")
+        gen(f"{prefix}ghosh_threshold_stop", f"(rank({level}, COUNTRY) <= 0.3*count({level}, COUNTRY)) and "
+                                             f"(rank({level}) <= 0.3*count({level}))")
+        gen(f"{prefix}ghosh_clusters", f"kmeans({level}, 3, COUNTRY) == 3")  # the highest of three clusters
+        gen(f"{prefix}ghosh_clusters_stop", f"kmeans({level}, 3, COUNTRY) == 1")  # the lowest
+        s.run(Filter(level, data="flows", method="Hamilton", gaps="last"))
+        gen(f"{prefix}hamilton", f"{level}_cycle > sd({level}_cycle, COUNTRY)")
+        gen(f"{prefix}hamilton_stop", f"{level}_cycle < -sd({level}_cycle, COUNTRY)")
+        for what, end_ in (("surges", ""), ("stops", "_stop")):
+            rules = " + ".join(f"{prefix}{rule}{end_}" for rule in ("forbes_warnock", "ghosh_threshold", "ghosh_clusters", "hamilton"))
+            gen(f"{prefix}{what}", rules)
     s.run(ToWide("flows", "surges, stops, net_surges, net_stops", name="counts"))
     for what, title in (("net_stops", "Sudden stops of net capital flows"), ("net_surges", "Surges of net capital flows"),
                         ("stops", "Sudden stops of gross capital inflows"), ("surges", "Surges of gross capital inflows")):
-        groups = "; ".join(f"{region}: {' '.join(f'{what}_{c}' for c in members.split())}" for region, members in _EM.items())
-        rows = ", ".join(f"{what}_{c}" for members in _EM.values() for c in members.split())
+        groups = "; ".join(f"{region}: {' '.join(f'{what}_{c}' for c in members)}" for region, members in regions.items())
+        rows = ", ".join(f"{what}_{c}" for members in regions.values() for c in members)
         s.run(MakeSurveillanceHeatmap(rows, data="counts", normalise="level", thresholds="0.5, 1.5, 2.5, 3.5", groups=groups,
                                       order="group", composite="none", start=_SURGES_FROM, name=f"{what}_heatmap",
                                       title=f"{title}: how many of four published rules flag one (0 to 4)"))

@@ -48,11 +48,12 @@ _DESCRIPTIONS = {
     "crisis_panel": "simulated: 12 countries, 1990Q1-2019Q4, banking crises whose chance rises with the credit gap a year "
                     "before, and five candidate indicators (credit gap, debt service, house prices, reserves, a noise spread); "
                     "early-warning signals",
-    "em_capital_flows": "gross capital inflows to and outflows from 20 emerging markets, 2000Q1-2026Q2 (balanced from 2008Q1), "
-                        "from the IMF's balance of payments (inflows: direct, portfolio debt, portfolio equity and other "
-                        "investment, and the SDR allocations within it; outflows: direct, portfolio and other investment; "
-                        "US dollars millions) with annual GDP; "
-                        "a snapshot read through the IMF SDMX connector (scripts/make_em_capital_flows.py)",
+    "em_capital_flows": "gross capital inflows to and outflows from 20 emerging markets, 2000Q1-2026Q2 (complete from 2008Q1), "
+                        "from the IMF's balance of payments (by direct, portfolio and other investment, and the SDR "
+                        "allocations; US dollars), exactly as the IMF SDMX connector reads them; with em_gdp, the capital "
+                        "inflows demo's data (scripts/make_em_capital_flows.py)",
+    "em_gdp": "GDP in US dollars of the 20 emerging markets of em_capital_flows, 2000-2026, from the IMF's World Economic "
+              "Outlook, exactly as the IMF SDMX connector reads it (scripts/make_em_capital_flows.py)",
 }
 
 
