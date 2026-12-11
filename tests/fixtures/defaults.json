@@ -1639,14 +1639,14 @@
   "weight_period": "",
   "year_start": "january"
  },
- "command pymetrix:instrument_tests (schema 1)": {
+ "command pymetrix:instrument_tests (schema 2)": {
   "alpha": 0.05,
-  "cov": "classic",
+  "cov": "as fitted",
   "data": "data",
   "end": "",
   "endog": "",
   "fit": "<required>",
-  "grid": "-1, 1, 81",
+  "grid": "",
   "instruments": "",
   "name": "iv_test",
   "start": "",

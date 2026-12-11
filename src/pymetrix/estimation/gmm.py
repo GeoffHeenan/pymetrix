@@ -327,6 +327,13 @@ def _weak_instruments(m: GMM, mo: _Moments) -> dict[str, Any]:
                 out["effective_first_stage_F"] = {mo.names[endog[0]]: found}
     except (np.linalg.LinAlgError, ValueError):  # informative, not essential
         return {}
+    if len(endog) == 1:  # the Anderson-Rubin and conditional LR sets' statistics (fit.weak_iv_robust())
+        from . import weak_iv_robust
+
+        robust = weak_iv_robust.safely(lambda: weak_iv_robust.statistics(
+            mo.lhs, x[:, 0], z, w, m.cov, options={"hac_lags": m.hac_lags, "positions": positions}, endog=mo.names[endog[0]]))
+        if robust is not None:
+            out["weak_iv_robust"] = robust
     return out
 
 
@@ -660,52 +667,57 @@ def stock_wright(equation: Equation, data: Dataset, method: GMM, values: Mapping
                       details={k: float(values[k]) for k in mo.names})
 
 
-@api("pymetrix:anderson_rubin")
-def anderson_rubin(equation: Equation, data: Dataset, endog: str, instruments: Sequence[str], value: float, cov: str = "classic",
-                   span: Any = None) -> Any:
-    """The Anderson-Rubin (1949) test that the coefficient on ``endog`` is ``value``: regress y - value * endog on the
-    other regressors and the excluded ``instruments``, and test that the instruments' coefficients are zero (an F test,
-    exact with normal errors; ``cov="white"`` for a robust Wald test). Valid however weak the instruments.
+def _ar_statistics(equation: Equation, data: Dataset, endog: str, instruments: Sequence[str], cov: Any, span: Any,
+                   hac_lags: int | None, hac_correction: bool, what: str = "Anderson-Rubin test") -> dict[str, Any]:
+    """The design of an Anderson-Rubin or CLR test, reduced to ``weak_iv_robust.statistics``: y, the endogenous
+    regressor ``endog``, the excluded ``instruments`` and the other regressors, with the covariance ``cov``."""
+    from types import SimpleNamespace
 
-    Each excluded instrument must add a direction of its own given the included regressors: a duplicate (z and 2*z),
-    or an included regressor listed again as an instrument, is refused (as the IV and GMM estimators refuse collinear
-    instruments), since the test's degrees of freedom are the number of excluded instruments."""
-    from ..stats.base import TestResult
-    from .design import linear_design
+    from .covariance import COVARIANCES, Cluster
+    from .design import check_hac, cov_groups, linear_design
     from .methods import instrument_series
+    from .weak_iv_robust import statistics
 
     if equation.form != "linear":
-        raise SpecificationError("the Anderson-Rubin test here is for linear equations")
+        raise SpecificationError(f"the {what} here is for linear equations")
+    if not (isinstance(cov, Cluster) or cov in ("classic", "white", "hc0", "hc1", "hc2", "hc3", "hc4", "hc5", "hac")):
+        raise SpecificationError(f"unknown covariance {cov!r}: use {COVARIANCES} or Cluster(...)")
+    cov = "white" if cov == "hc1" else cov
+    check_hac(cov, data)
     series = instrument_series(list(instruments), data)
-    d = linear_design(equation, data, span, None, None, "drop", instruments=series)
+    d = linear_design(equation, data, span, None, None, "drop", instruments=series, cov=cov)
     names = list(d.names)
     label = endog if endog in names else next((nm for nm in names if nm.replace(" ", "") == endog.replace(" ", "")), None)
     if label is None:
         raise SpecificationError(f"{endog!r} is not a regressor of the equation: {', '.join(names)}")
     j = names.index(label)
-    y = d.y - value * d.X[:, j]
     X1 = np.delete(d.X, j, axis=1)
-    Z2 = d.Z
-    if cov not in ("classic", "white"):
-        raise SpecificationError("cov is 'classic' (the exact F test) or 'white' (robust)")
-    _check_excluded_rank(X1, Z2, [nm for i, nm in enumerate(names) if i != j], list(d.z_names))
-    R = np.column_stack([X1, Z2])
-    b, *_ = np.linalg.lstsq(R, y, rcond=None)
-    e = y - R @ b
-    n, k1, k2 = len(y), X1.shape[1], Z2.shape[1]
-    if cov == "classic":
-        e0 = y - X1 @ np.linalg.lstsq(X1, y, rcond=None)[0]
-        F = ((e0 @ e0 - e @ e) / k2) / (e @ e / (n - k1 - k2))
-        stat, p, dist, df = float(F), float(sps.f.sf(F, k2, n - k1 - k2)), "F", (k2, n - k1 - k2)
-    else:  # HC1, in the orthonormal basis of [X1, Z2] (not by inverting its cross-product)
-        from .covariance import covariance
+    _check_excluded_rank(X1, d.Z, [nm for i, nm in enumerate(names) if i != j], list(d.z_names))
+    positions = hac_positions(SimpleNamespace(cov=cov), d.index)
+    options = {"groups": cov_groups(cov, data, d.index), "hac_lags": hac_lags, "hac_correction": hac_correction,
+               "positions": positions}
+    return statistics(d.y, d.X[:, j], d.Z, X1, cov, absorbed=getattr(d, "absorbed", 0), options=options, endog=endog)
 
-        V = covariance("white", R, e, n - k1 - k2)
-        g = b[k1:]
-        stat = float(g @ np.linalg.solve(V[k1:, k1:], g))
-        p, dist, df = float(sps.chi2.sf(stat, k2)), "chi2", k2
+
+@api("pymetrix:anderson_rubin")
+def anderson_rubin(equation: Equation, data: Dataset, endog: str, instruments: Sequence[str], value: float, cov: Any = "classic",
+                   span: Any = None, hac_lags: int | None = None, hac_correction: bool = True) -> Any:
+    """The Anderson-Rubin (1949) test that the coefficient on ``endog`` is ``value``: regress y - value * endog on the
+    other regressors and the excluded ``instruments``, and test that the instruments' coefficients are zero. With
+    ``cov="classic"`` an F test, exact with normal errors; with any other covariance a fit takes (``"white"``, HC1;
+    ``"hc0"`` ... ``"hc5"``; ``"hac"`` with ``hac_lags``; ``Cluster(...)``) a Wald test with that covariance,
+    chi-squared with as many degrees of freedom as instruments. Valid however weak the instruments.
+
+    Each excluded instrument must add a direction of its own given the included regressors: a duplicate (z and 2*z),
+    or an included regressor listed again as an instrument, is refused (as the IV and GMM estimators refuse collinear
+    instruments), since the test's degrees of freedom are the number of excluded instruments."""
+    from ..stats.base import TestResult
+    from .weak_iv_robust import ar_test
+
+    s = _ar_statistics(equation, data, endog, instruments, cov, span, hac_lags, hac_correction)
+    stat, p, dist, df = ar_test(s, value)
     return TestResult("Anderson-Rubin test", f"the coefficient on {endog} is {value:g}", stat, df, p, dist,
-                      details={"value": float(value), "instruments": k2})
+                      details={"value": float(value), "instruments": int(s["k"]), "covariance": s["covariance"]})
 
 
 def _check_excluded_rank(X1: np.ndarray, Z2: np.ndarray, x_names: Sequence[str], z_names: Sequence[str]) -> None:
@@ -733,14 +745,57 @@ def _check_excluded_rank(X1: np.ndarray, Z2: np.ndarray, x_names: Sequence[str],
 
 
 @api("pymetrix:anderson_rubin_set")
-def anderson_rubin_set(equation: Equation, data: Dataset, endog: str, instruments: Sequence[str], grid: Sequence[float],
-                       alpha: float = 0.05, cov: str = "classic", span: Any = None) -> pd.DataFrame:
-    """The Anderson-Rubin confidence set by test inversion: the ``grid`` values not rejected at ``alpha`` (with each
-    p-value). It may be bounded, unbounded or empty, as weak identification allows."""
-    rows = [{"value": float(v), "p-value": anderson_rubin(equation, data, endog, instruments, float(v), cov, span).p_value} for v in grid]
+def anderson_rubin_set(equation: Equation, data: Dataset, endog: str, instruments: Sequence[str], grid: Sequence[float] | None = None,
+                       alpha: float = 0.05, cov: Any = "classic", span: Any = None, hac_lags: int | None = None,
+                       hac_correction: bool = True) -> Any:
+    """The Anderson-Rubin confidence set for the coefficient on ``endog`` at level 1 - ``alpha``: the values the
+    test (``anderson_rubin``, with the covariance ``cov``) does not reject. Without a ``grid``, found exactly (the
+    set is where a quadratic matrix inequality holds: ``estimation.weak_iv_robust``) as a ``ConfidenceSet``: an
+    interval, two rays, the whole line or empty, as weak identification allows (empty: the over-identifying
+    restrictions are rejected). With a ``grid``, each of its values with its p-value and whether it is in the set
+    (a DataFrame), as before."""
+    if grid is None:
+        from .weak_iv_robust import ar_set
+
+        return ar_set(_ar_statistics(equation, data, endog, instruments, cov, span, hac_lags, hac_correction), alpha)
+    from .weak_iv_robust import ar_test
+
+    s = _ar_statistics(equation, data, endog, instruments, cov, span, hac_lags, hac_correction)
+    rows = [{"value": float(v), "p-value": ar_test(s, float(v))[1]} for v in grid]
     out = pd.DataFrame(rows)
     out["in set"] = out["p-value"] > alpha
     return out
+
+
+@api("pymetrix:conditional_lr")
+def conditional_lr(equation: Equation, data: Dataset, endog: str, instruments: Sequence[str], value: float,
+                   span: Any = None) -> Any:
+    """Moreira's (2003) conditional likelihood ratio test that the coefficient on ``endog`` is ``value``, with the
+    excluded ``instruments``: valid however weak they are, and more powerful than Anderson-Rubin when there are
+    several. LR is referred to its distribution given T'T (the statistic that measures the instruments' strength at
+    ``value``), computed by one-dimensional integration. For homoskedastic errors only: with heteroskedastic,
+    autocorrelated or clustered errors use ``anderson_rubin`` with that covariance."""
+    from ..stats.base import TestResult
+    from .weak_iv_robust import clr_test
+
+    s = _ar_statistics(equation, data, endog, instruments, "classic", span, None, True, "conditional likelihood ratio test")
+    t = clr_test(s, value)
+    return TestResult("Conditional likelihood ratio test (Moreira)", f"the coefficient on {endog} is {value:g}", t["LR"],
+                      None, t["p-value"], "conditional",
+                      details={"value": float(value), "instruments": int(s["k"]), "QT": t["QT"],
+                               "Anderson-Rubin (S'S/k)": t["AR"], "LM (Kleibergen)": t["LM"]})
+
+
+@api("pymetrix:conditional_lr_set")
+def conditional_lr_set(equation: Equation, data: Dataset, endog: str, instruments: Sequence[str], alpha: float = 0.05,
+                       span: Any = None) -> Any:
+    """Moreira's conditional likelihood ratio confidence set for the coefficient on ``endog`` at level 1 - ``alpha``,
+    found exactly (Mikusheva 2010): an interval, two rays or the whole line (never empty: it holds the LIML
+    estimate). Homoskedastic errors only (``conditional_lr``)."""
+    from .weak_iv_robust import clr_set
+
+    return clr_set(_ar_statistics(equation, data, endog, instruments, "classic", span, None, True,
+                                  "conditional likelihood ratio set"), alpha)
 
 
 @dataclass(frozen=True, eq=False)

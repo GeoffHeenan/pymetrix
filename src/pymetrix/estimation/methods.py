@@ -36,7 +36,7 @@ from .design import (
 )
 from .fitted import FittedEquation
 from .params import point
-from . import weak_iv
+from . import weak_iv, weak_iv_robust
 
 if TYPE_CHECKING:
     from ..data import Dataset
@@ -147,7 +147,9 @@ class IV:
     uncertainty. With a robust, HAC or clustered covariance and one endogenous regressor the notes add the effective
     first-stage F (Montiel Olea and Pflueger 2013), whose conservative critical value is 23.1. A fit with weak
     instruments by these criteria carries a caution ("Weak instruments: ..."; ``fitted.weak_instrument_cautions``)
-    that points to the Anderson-Rubin and Stock-Wright tests. Its diagnostics add the Sargan test of the over-identifying restrictions (it can detect invalid
+    that points to the Anderson-Rubin, conditional likelihood ratio and Stock-Wright tests; with one endogenous
+    regressor ``fitted.weak_iv_robust()`` gives the Anderson-Rubin set with the fit's covariance and, with classic
+    errors, Moreira's CLR set, found exactly, and the summary shows them when the instruments are weak. Its diagnostics add the Sargan test of the over-identifying restrictions (it can detect invalid
     instruments only if some are valid) and a Durbin-Wu-Hausman test of whether the instrumented regressors are
     endogenous at all.
 
@@ -178,6 +180,9 @@ class IV:
                                             "critical value); the classic F's 10 does not carry over")),
         ("Weak instruments: ...", ("a caution, first in the notes, when the first stage says the instruments are weak by "
                                    "the criterion for the covariance and instruments; use Anderson-Rubin or Stock-Wright")),
+        ("Weak-instrument-robust inference", ("with weak instruments and one endogenous regressor: the Anderson-Rubin set "
+                                              "(the fit's covariance) and, with classic errors, the conditional LR set; "
+                                              "each an interval, two rays, the whole line or empty (fit.weak_iv_robust())")),
         ("R-squared", ("can be negative under IV, as the residuals use the actual endogenous regressors; it is no "
                        "guide to the model")),
         ("fit.diagnostics()", ("first-stage F, Sargan (over-identified only), Durbin-Wu-Hausman (a small p-value: the "
@@ -604,6 +609,12 @@ def _iv_linear(m: IV, eq: Equation, data: Dataset, span, where, weights, missing
                                positions=options["positions"], absorbed=d.absorbed)  # Cragg-Donald, Kleibergen-Paap, Stock-Yogo
     if effective:
         weak["effective_first_stage_F"] = effective
+    if len(endog_idx) == 1:  # what the Anderson-Rubin and conditional LR sets need (fit.weak_iv_robust())
+        j = endog_idx[0]
+        robust = weak_iv_robust.safely(lambda: weak_iv_robust.statistics(yt, Xt[:, j], Zt[:, Zx.shape[1]:], Zx, m.cov,
+                                                                         absorbed=d.absorbed, options=options, endog=d.names[j]))
+        if robust is not None:
+            weak["weak_iv_robust"] = robust
     resid = pd.Series(ut / sw, index=d.index, name="resid")
     return FittedEquation(
         equation=eq,

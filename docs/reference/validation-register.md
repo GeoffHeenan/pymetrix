@@ -4,14 +4,18 @@
 
 Each row is one test that checks an estimator or function against something outside pymetrix: a library, another program's recorded output, a published table, a closed form, a hand calculation or recovery from simulation. [The validation page](../validation.md) describes the kinds of reference and the tolerances. "Default" tolerance is NumPy's `allclose` (relative 1e-5, absolute 1e-8). The extras are what the test needs beyond the core install (`pip install pymetrix[...]`); "test only" libraries are references, not dependencies.
 
-424 checks of 252 estimators and functions; 16 public estimators have no outside reference yet (rows with reference "none").
+432 checks of 254 estimators and functions; 16 public estimators have no outside reference yet (rows with reference "none").
 
 | Estimator or function | Reference | What is compared | Tolerance | Test | Extras |
 | --- | --- | --- | --- | --- | --- |
 | `acd` | arch GARCH on the square roots of the durations | parameters and log likelihood | 1e-10 | `tests/test_count_series.py::test_exponential_acd_is_garch_on_the_square_roots` | arch |
 | `ach` | hand loop (the likelihood) and recovery from simulation | log likelihood; parameters | 1e-10 | `tests/test_ach.py::test_the_likelihood_by_a_loop_and_recovery` |  |
 | `anderson_rubin` | hand calculation (F test of the instruments in the reduced form) | statistic and p-value | 1e-10 | `tests/test_gmm_flavours.py::test_anderson_rubin_by_hand` |  |
+| `anderson_rubin` | R sandwich (vcovHC HC0/HC1/HC3, vcovCL, NeweyWest), recorded output | Anderson-Rubin statistic with classic, robust, clustered and HAC covariances | 1e-9 | `tests/test_weak_iv_robust.py::test_the_robust_anderson_rubin_statistic_matches_r_sandwich` |  |
 | `anderson_rubin_set` | the Anderson-Rubin and Stock-Wright statistics at each grid point, computed directly | confidence set and statistics | 1e-10 | `tests/test_gmm_flavours.py::test_the_anderson_rubin_set_and_stock_wright` |  |
+| `anderson_rubin_set` | linearmodels IVLIML (kappa and the estimate) | the Anderson-Rubin F's minimum and where it is; the CLR set holds LIML | 1e-6 | `tests/test_weak_iv_robust.py::test_the_anderson_rubin_minimum_is_liml` | panel |
+| `anderson_rubin_set` | closed form (the classic set as a quadratic inequality, by hand) | confidence set ends and shape | 1e-9 | `tests/test_weak_iv_robust.py::test_the_four_shapes_as_by_hand` |  |
+| `anderson_rubin_set` | statsmodels OLS Wald tests at the set's ends (each covariance) | confidence set ends: the test rejects exactly there | 1e-7 | `tests/test_weak_iv_robust.py::test_the_set_ends_are_where_the_test_rejects` |  |
 | `APARCH` | arch arch_model (wrapped) | parameters and standard errors | default | `tests/test_arch.py::test_arch_backed_models_match_arch` | arch |
 | `ARDL` | statsmodels ARDL; the long run by hand | coefficients, standard errors, long-run multipliers | 1e-8 | `tests/test_ardl.py::test_matches_statsmodels_and_the_long_run_by_hand` |  |
 | `arfima` | the residual variance by hand and recovery | sigma^2; d and AR within 3 s.e. | 1e-12 | `tests/test_spectral.py::test_arfima` |  |
@@ -69,6 +73,10 @@ Each row is one test that checks an estimator or function against something outs
 | `ComponentBridge` | closed form (the Fisher ideal quantity index, computed by hand) | chained aggregate growth with deflators | 1e-12 | `tests/test_nowcast_components.py::test_chained_with_deflators` |  |
 | `concordance` | Harding and Pagan's (2002) identity for the index; statsmodels OLS with HAC (Newey-West) standard errors called directly for the t-test (Harding and Pagan 2006) | concordance index, rho_S, t-statistic, p-value | 1e-12 | `tests/test_cycles.py::test_concordance_by_hand_and_against_statsmodels` |  |
 | `conditional_logit` | statsmodels ConditionalLogit | coefficients and standard errors | 1e-6 | `tests/test_conditional_logit.py::test_panel_against_statsmodels` |  |
+| `conditional_lr` | recovery from simulation (Monte Carlo of LR given T'T) | conditional p-value | 0.002 | `tests/test_weak_iv_robust.py::test_the_clr_p_value_against_simulation` |  |
+| `conditional_lr` | hand calculation (S and T from the reduced form; Moreira's LR) | LR, T'T and the set's ends | 1e-8 | `tests/test_weak_iv_robust.py::test_the_clr_statistic_and_set_by_hand` |  |
+| `conditional_lr_set` | linearmodels IVLIML (kappa and the estimate) | the Anderson-Rubin F's minimum and where it is; the CLR set holds LIML | 1e-6 | `tests/test_weak_iv_robust.py::test_the_anderson_rubin_minimum_is_liml` | panel |
+| `conditional_lr_set` | hand calculation (S and T from the reduced form; Moreira's LR) | LR, T'T and the set's ends | 1e-8 | `tests/test_weak_iv_robust.py::test_the_clr_statistic_and_set_by_hand` |  |
 | `conformal` | MAPIE | intervals | 1e-10 | `tests/test_conformal.py::test_against_mapie` | ml; test only: mapie |
 | `conformal` | hand calculation | intervals | 1e-12 | `tests/test_conformal.py::test_split_conformal_by_hand` |  |
 | `contributions_to_growth` | hand calculation of the IMF QNA Manual 2017 (ch. 6 and 8) steps on a synthetic round through compile_qna, whose indicators move as the values | benchmarked values, annual-overlap chain volumes of the total, discrepancy, deflators, contributions | 1e-9 relative | `packages/pymetrix-official-stats/tests/test_officialstats_qna.py::test_a_synthetic_round_end_to_end` | official-stats |

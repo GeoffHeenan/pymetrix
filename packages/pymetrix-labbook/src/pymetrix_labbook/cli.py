@@ -146,13 +146,11 @@ def main(argv: list[str] | None = None) -> int:
     audit = sub.add_parser("audit", help="serve read-only audit tools over MCP (stdio), for an auditor's assistant")
     audit.add_argument("project")
     args = parser.parse_args(argv)
-    from pymetrix import errors
-    from pymetrix.errors import SpecificationError
+    from pymetrix.errors import ProjectChangedOnDisk, SpecificationError
 
-    changed = getattr(errors, "ProjectChangedOnDisk", ())  # pymetrix after 0.1.0a26: a save over a newer file refused
     try:
         return _run(args)
-    except changed as exc:  # type: ignore[misc]
+    except ProjectChangedOnDisk as exc:  # a save over a project file another session saved since, refused
         print(f"pymetrix-labbook {args.action}: {exc}", file=sys.stderr)
         return 1
     except SpecificationError as exc:  # a project file refused (damaged, hostile, not a project): say why, no traceback

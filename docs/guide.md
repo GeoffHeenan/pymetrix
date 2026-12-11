@@ -2916,6 +2916,43 @@ for 10% maximal 2SLS size ..., with 2 endogenous regressors and 2 excluded instr
 standard errors: Stock-Yogo values assume homoskedastic, serially uncorrelated errors, so the comparison is
 indicative." LP-IV, shift-share IV and proxy SVARs report and caution the same way (see their sections).
 
+### Weak-instrument-robust inference
+
+With one endogenous regressor, a fit keeps what the Anderson-Rubin and conditional likelihood ratio (CLR) tests need,
+and gives both confidence sets, found exactly rather than over a grid:
+
+```python
+card = Dataset.example("card")
+eq = Equation("lwage ~ educ + exper + black + south")
+fit = eq.fit(card, method=IV(endog=["educ"], instruments=["nearc4", "nearc2"]))
+robust = fit.weak_iv_robust()          # 95%: Anderson-Rubin [0.1735, 0.3685], CLR [0.1773, 0.3589]
+robust.ar.kind, robust.clr.intervals   # "interval", ((0.1773..., 0.3589...),)
+0.1 in robust.ar                       # False: a return of 10% is rejected however weak the instruments
+eq.fit(card, method=IV(endog=["educ"], instruments=["nearc4", "nearc2"], cov="white")).weak_iv_robust()
+                                       # Anderson-Rubin with White's covariance: [0.1729, 0.3651]; no CLR
+anderson_rubin_set(eq, card, "educ", ["nearc4", "nearc2"], cov=Cluster("age"))   # without a fit, any covariance
+conditional_lr_set(eq, card, "educ", ["nearc4", "nearc2"], alpha=0.1)
+```
+
+- **Anderson-Rubin** (1949) regresses y - b x on the exogenous regressors and the excluded instruments and tests the
+  instruments' coefficients: an F test with the classic covariance (exact with normal errors), a Wald test with the
+  fit's robust, HAC or clustered one. Its set is {b : AR(b) <= q}, a quadratic matrix inequality in b, whose ends are
+  the real roots of a quadratic eigenvalue problem.
+- **CLR** (Moreira 2003) refers the likelihood ratio to its distribution given T'T, the statistic of the instruments'
+  strength; its p-value is one integral. As LR = lambda_max - T'T, its set is {b : T'T(b) >= q*}, one quadratic
+  inequality (Mikusheva 2010). With several instruments it is more powerful than Anderson-Rubin; with one the two are
+  the same test (CLR in its chi-squared form). It is given for the classic covariance only: robust CLR tests
+  (Kleibergen 2005, Andrews 2016) have no exact inversion and can lose power without homoskedasticity, so a robust,
+  HAC or clustered fit reports Anderson-Rubin with its own covariance.
+- **A set is what the data allow**: a bounded interval; two rays, (-∞, a] ∪ [b, ∞), when the instruments cannot rule
+  out large values of either sign; the whole line when they say nothing at that level; and, for Anderson-Rubin with
+  more instruments than one, empty when no value fits every instrument (the over-identifying restrictions fail). CLR's
+  set is never empty: it holds the LIML estimate. Each is written out as such, with its shape.
+- **Where they show**: the summary, under "Weak-instrument-robust inference", when the fit is cautioned for weak
+  instruments; the window's Weak-IV robust tab always; **Test → Weak-instrument tests…** (Anderson-Rubin or
+  conditional LR, a test or the set, "as fitted" covariance by default); LP-IV's `weak_iv_robust()` table and tab, a
+  set at each horizon.
+
 ## Estimation by simulation
 
 ```python
