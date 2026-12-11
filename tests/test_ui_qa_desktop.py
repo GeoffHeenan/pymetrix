@@ -141,7 +141,7 @@ def _settle(app, n=30):
 
 def test_the_start_window_has_one_obvious_path(app, first_run):
     from pymetrix.ui.qt import main_window
-    from pymetrix.ui.welcome import slide
+    from pymetrix.welcome import slide
 
     forecast = slide("forecast")
     FIRST_DEMO, FIRST_WALKTHROUGH = forecast.primary.target, forecast.secondary.target
@@ -158,8 +158,9 @@ def test_the_start_window_has_one_obvious_path(app, first_run):
         demo_button, walk = tour.primary, tour.secondary
         assert demo_button.text() == forecast.primary.label and walk.text() == forecast.secondary.label
         assert demo_button.font().bold() and demo_button.isDefault() and not walk.font().bold()
-        # beside each other, above the other ways in
-        assert demo_button.mapTo(sub, demo_button.rect().topLeft()).y() == walk.mapTo(sub, walk.rect().topLeft()).y()
+        # beside each other, or the guide under the demo where the two do not fit (a wider font), above the other ways in
+        first, then = demo_button.mapTo(sub, demo_button.rect().topLeft()), walk.mapTo(sub, walk.rect().topLeft())
+        assert first.y() == then.y() or (first.y() < then.y() and first.x() == then.x())
         other = sub.buttons["Load example data…"]
         assert other.mapTo(sub, other.rect().topLeft()).y() > demo_button.mapTo(sub, demo_button.rect().topLeft()).y()
         assert not other.font().bold() and not sub.buttons["Open a project…"].font().bold()

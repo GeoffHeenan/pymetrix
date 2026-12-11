@@ -1,4 +1,4 @@
-"""Draw the Start window tour's previews (src/pymetrix/ui/welcome/*.png) from the demos and example data.
+"""Draw the Start window tour's previews (src/pymetrix/ui/welcome_previews/*.png) from the demos and example data.
 
     python scripts/make_welcome_previews.py           # every preview
     python scripts/make_welcome_previews.py forecast  # one, by slide id
@@ -26,7 +26,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 from matplotlib.patches import FancyArrowPatch, FancyBboxPatch  # noqa: E402
 
-from pymetrix.ui.welcome import ASSETS, PREVIEW_SIZE, slide  # noqa: E402
+from pymetrix.welcome import ASSETS, PREVIEW_SIZE, slide  # noqa: E402
 
 INK = "#7d7d7d"  # text and axes: about 4:1 on white and on a near-black window
 LINE = "#3d86c6"  # observed, and the main series
@@ -64,7 +64,7 @@ def heading(fig, title, sub=""):
 
 
 def save(fig, name):
-    """The figure as a small palette PNG at ``name`` in the package's welcome folder."""
+    """The figure as a small palette PNG at ``name`` in the package's welcome_previews folder."""
     from PIL import Image
 
     buffer = io.BytesIO()

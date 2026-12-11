@@ -11,7 +11,7 @@ import pytest
 
 from pymetrix import help as pm_help
 from pymetrix.demos import demos
-from pymetrix.ui.welcome import DEMOS, SLIDES, slide
+from pymetrix.welcome import DEMOS, SLIDES, slide
 
 # -- the tour (Qt) ---------------------------------------------------------------------------------------------------
 

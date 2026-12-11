@@ -3981,9 +3981,9 @@ _howto_topics()
 
 
 def _start_here_topic() -> None:
-    """"Start here": the Start window's tasks, each with its task page (``pymetrix.ui.welcome``, no Qt), first in the
+    """"Start here": the Start window's tasks, each with its task page (``pymetrix.welcome``, no Qt), first in the
     help contents."""
-    from .ui.welcome import START_HERE, start_here_markdown
+    from .welcome import START_HERE, start_here_markdown
 
     add_topic(START_HERE, "Start here", start_here_markdown(), (), ("how-do-i",))
 

@@ -1,4 +1,4 @@
-"""The Start window's welcome tour (the records are ``pymetrix.ui.welcome``): a task chooser, the chosen task's card
+"""The Start window's welcome tour (the records are ``pymetrix.welcome``): a task chooser, the chosen task's card
 (its title, a line of copy, its actions and its preview), and Previous and Next.
 
 It never moves on its own: a task changes only when the user picks one (a click, the arrow keys in the chooser,
@@ -20,7 +20,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 
 from . import metrics, theme
 from .fit import WrapButton, WrapLabel
-from .welcome import DEMOS, SLIDES, Action, Slide, asset_path
+from ..welcome import DEMOS, SLIDES, Action, Slide, asset_path, demo_note
 
 __all__ = ["ASK_LINK", "FADE_MS", "PreviewImage", "TaskButton", "WelcomeTour", "demo_note"]
 
@@ -31,17 +31,6 @@ SUBTITLE = "Choose a task to see a preview of the result and find its guide."
 PREVIEW_WIDTH = 520  # pixels, at most: a preview is drawn at 900 across, about twice this
 COPY_CHARS = 30  # the copy beside the preview needs this many average characters across, or the card stacks
 DEMO_CHARS = 32  # a demo's card needs this many average characters across for two columns of them
-
-
-def demo_note(missing: dict[str, str]) -> str:
-    """Why a demo cannot be opened here, in a few words: "Requires the macro plugin." for pymetrix-macro's dialogs."""
-    if not missing:
-        return ""
-    from .._macro import DIALOG_NAMES, PLUGIN
-
-    if all(name in DIALOG_NAMES or PLUGIN in why for name, why in missing.items()):
-        return "Requires the macro plugin."
-    return "Needs " + ", ".join(sorted(missing)) + ", not available here."
 
 
 class PreviewImage(QtWidgets.QWidget):
@@ -214,7 +203,7 @@ class _Card(QtWidgets.QFrame):
         self.setBackgroundRole(QtGui.QPalette.ColorRole.AlternateBase)  # set apart from the page, in any theme
         self.setAutoFillBackground(True)
         outer = QtWidgets.QVBoxLayout(self)
-        metrics.set_margins(outer, "section")
+        metrics.set_margins(outer, "normal")  # not a section's: the room a narrow workspace needs for the text
         metrics.set_spacing(outer, "section")
         self.outer = outer
         top = QtWidgets.QWidget()
@@ -309,14 +298,9 @@ class _DemoGrid(QtWidgets.QWidget):
     def resizeEvent(self, event: Any) -> None:  # noqa: N802 - Qt's name
         super().resizeEvent(event)
         wanted = self.columns_for(event.size().width())
-        if wanted != self.columns:
-            QtCore.QTimer.singleShot(0, lambda: self._rearrange(wanted))
-
-    def _rearrange(self, columns: int) -> None:
-        try:
-            self.arrange(columns)
-        except RuntimeError:  # closed meanwhile
-            pass
+        if wanted != self.columns:  # at once: each card's wrapped text then has the height it needs as it is laid out
+            self.arrange(wanted)
+            self.updateGeometry()
 
 
 class WelcomeTour(QtWidgets.QWidget):

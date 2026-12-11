@@ -1,4 +1,4 @@
-"""The Start window's welcome tour, its records (pymetrix.ui.welcome, no Qt): seven tasks, each routing to a demo,
+"""The Start window's welcome tour, its records (pymetrix.welcome, no Qt): seven tasks, each routing to a demo,
 a how-to page or a dialog the app has, with a packaged preview and its alternative text; what each demo needs
 (pymetrix.demos.needs, missing); and the help contents' Start here page. The tour itself: test_welcome_tour.py."""
 
@@ -7,7 +7,7 @@ import inspect
 
 from pymetrix import help as pm_help
 from pymetrix.demos import demos, missing, needs
-from pymetrix.ui.welcome import DEMOS, PREVIEW_SIZE, SLIDES, asset_path, slide
+from pymetrix.welcome import DEMOS, PREVIEW_SIZE, SLIDES, asset_path, slide
 
 # -- the records (no Qt) ---------------------------------------------------------------------------------------------
 
@@ -46,7 +46,7 @@ def test_each_preview_is_packaged_loads_is_small_and_has_alt_text():
         if s.id == DEMOS:
             continue
         path = asset_path(s)
-        assert path.is_file() and path.parent.name == "welcome" and path.parent.parent.name == "ui", path
+        assert path.is_file() and path.parent.name == "welcome_previews" and path.parent.parent.name == "ui", path
         with Image.open(path) as image:
             image.load()
             assert image.size == PREVIEW_SIZE, s.id
@@ -100,7 +100,7 @@ def test_each_demo_has_a_title_for_people_and_an_unknown_one_its_id():
 
 def test_a_demo_whose_dialogs_cannot_be_had_is_missing_them(monkeypatch):
     from pymetrix import commands
-    from pymetrix.ui.welcome_qt import demo_note
+    from pymetrix.welcome import demo_note
 
     real = commands.__getattr__
 

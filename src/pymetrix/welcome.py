@@ -1,12 +1,12 @@
 """The Start window's welcome tour: one record per task (Help → Start here reopens it).
 
 Each slide says what a task is, shows a small packaged preview of its result (a PNG in this folder, illustrative and
-labelled "Preview"), and routes to what the app already has: a demo project (``pymetrix.demos``), a how-to page
+labelled "Preview"; in ``pymetrix/ui/welcome_previews``), and routes to what the app already has: a demo project (``pymetrix.demos``), a how-to page
 (``pymetrix.howto``, read in the help window) or a dialog. The steps themselves stay in the how-to pages; the tour
 holds no instructions of its own. The Demos slide lists every demo, each with an Open button.
 
-No Qt here: the help contents' "Start here" page (``start_here_markdown``) and the tests read these records. The Qt
-side is ``pymetrix.ui.welcome_qt``. The previews are made by ``scripts/make_welcome_previews.py``.
+No Qt here, nor anything of ``pymetrix.ui`` (the help, part of the engine, reads it): the help contents' "Start here"
+page (``start_here_markdown``) and the tests read these records. The Qt side is ``pymetrix.ui.welcome_qt``. The previews are made by ``scripts/make_welcome_previews.py``.
 """
 
 from __future__ import annotations
@@ -15,9 +15,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-__all__ = ["ASSETS", "DEMOS", "SLIDES", "START_HERE", "Action", "Slide", "asset_path", "slide", "start_here_markdown"]
+__all__ = ["ASSETS", "DEMOS", "SLIDES", "START_HERE", "Action", "Slide", "asset_path", "demo_note", "slide",
+           "start_here_markdown"]
 
-ASSETS = Path(__file__).resolve().parent  # the previews, packaged with the wheel
+ASSETS = Path(__file__).resolve().parent / "ui" / "welcome_previews"  # the previews, packaged with the wheel
 START_HERE = "start-here"  # the help topic that lists the tasks and their pages
 DEMOS = "demos"  # the slide that lists every demo project
 PREVIEW_SIZE = (900, 420)  # pixels: each preview, drawn at twice the size it is usually shown
@@ -141,9 +142,21 @@ def slide(id: str) -> Slide:
     for s in SLIDES:
         if s.id == id:
             return s
-    from ...errors import NotFoundError
+    from .errors import NotFoundError
 
     raise NotFoundError(f"no slide {id!r}; slides: {', '.join(s.id for s in SLIDES)}")
+
+
+def demo_note(missing: dict[str, str]) -> str:
+    """Why a demo cannot be opened here, in a few words (``missing``: ``pymetrix.demos.missing``): "Requires the macro
+    plugin." for pymetrix-macro's dialogs; empty where nothing is missing."""
+    if not missing:
+        return ""
+    from ._macro import DIALOG_NAMES, PLUGIN
+
+    if all(name in DIALOG_NAMES or PLUGIN in why for name, why in missing.items()):
+        return "Requires the macro plugin."
+    return "Needs " + ", ".join(sorted(missing)) + ", not available here."
 
 
 def asset_path(s: Slide) -> Path:
@@ -153,7 +166,7 @@ def asset_path(s: Slide) -> Path:
 
 def start_here_markdown() -> str:
     """The help contents' "Start here" page: each task and the page that takes it from start to finish."""
-    from ...help import link
+    from .help import link
 
     lines = [("**Help → Start here** opens the Start window again at any time, without changing the open project. Its "
               "tour shows a task at a time: what it is, a preview of the result, and the page that takes it step by step."),

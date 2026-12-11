@@ -42,11 +42,16 @@ def test_the_start_window_fits_beside_the_guide_panel(workspace, size):
         placed = QRect(sub.mapTo(window, sub.rect().topLeft()), sub.size())
         assert not placed.intersects(panel)  # not under the Guide panel
         scroll = sub.widget()
-        for button in [b for b in sub.buttons.values() if sub.header.isAncestorOf(b)]:  # the project actions
+        header = getattr(sub, "header", None)  # the project actions (pymetrix with the Start window's tour)
+        for button in [b for b in sub.buttons.values() if header is None or header.isAncestorOf(b)]:
             corner = button.mapTo(scroll.viewport(), button.rect().topLeft())
             assert scroll.viewport().rect().contains(QRect(corner, button.size())), button.text()
-        tour = sub.welcome
-        assert all(b.geometry().right() <= tour.chooser.width() for b in tour.tasks)  # the tasks wrapped to its width
+        tour = getattr(sub, "welcome", None)
+        if tour is not None:  # the tasks wrapped to the chooser's width
+            assert all(b.geometry().right() <= tour.chooser.width() for b in tour.tasks)
+        else:  # an earlier pymetrix (the plugin floors job): its demo list, wrapped to the list's width
+            demos = sub.lists["Demo projects"]
+            assert all(demos.contentsRect().contains(e.geometry()) for e in demos.entries)
         assert not scroll.horizontalScrollBar().isVisible()
     finally:
         window.close()
