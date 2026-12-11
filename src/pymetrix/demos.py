@@ -23,6 +23,9 @@ _DEMOS = {
                      "and the contribution of each observed series.",
     "policy_and_nonlinear": "The zero lower bound (OccBin), optimal policy under commitment and discretion, the best simple rule, "
                             "a parameter sweep, and a growth model at second order.",
+    "capital_inflows": "Surveillance of gross capital inflows to 20 emerging markets (IMF balance of payments, 2008Q1-2026Q2): "
+                       "a heatmap of each country's inflows against its own history, by region, and one of the group's "
+                       "inflows by type.",
 }
 
 _HEADLINES = {  # the windows the app opens with a demo, the last on top, each on the view that shows the work; a note
@@ -34,6 +37,8 @@ _HEADLINES = {  # the windows the app opens with a demo, the last on top, each o
                       "the posterior is open (the mode behind it); identification and contributions are in Objects"),
     "policy_and_nonlinear": ((("commitment", "Graph"), ("zlb_episode", "Graph")),
                              "the zero-lower-bound episode is open (optimal policy behind it); the rest is in Objects"),
+    "capital_inflows": ((("types_heatmap", "Graph"), ("inflows_heatmap", "Graph")),
+                        "the countries' inflows heatmap is open (inflows by type behind it); Latest shows where each stands now"),
 }
 
 _TITLES = {  # each demo's name for people (the Start window's Demos task); the id is what code uses
@@ -41,6 +46,7 @@ _TITLES = {  # each demo's name for people (the Start window's Demos task); the 
     "consumption": "Consumption function",
     "nk_estimation": "New Keynesian estimation",
     "policy_and_nonlinear": "Policy at the lower bound",
+    "capital_inflows": "Capital inflows to emerging markets",
 }
 
 _NEEDS = {  # the dialogs (pymetrix.commands names) each demo's steps run: missing() checks they can be had
@@ -49,12 +55,21 @@ _NEEDS = {  # the dialogs (pymetrix.commands names) each demo's steps run: missi
     "nk_estimation": ("LoadTemplate", "EstimateModel", "RunMCMC", "CheckIdentification", "DataContributions"),
     "policy_and_nonlinear": ("LoadTemplate", "OccasionallyBinding", "SolveOptimalPolicy", "OptimalSimpleRule",
                              "ParameterSweep", "SolveSecondOrder"),
+    "capital_inflows": ("LoadExample", "GenerateSeries", "ToWide", "MakeSurveillanceHeatmap", "AggregateEntities"),
 }
 
 _NK_DATA = '''nk_truth = nk.solve().simulate(120, nk.shock_sd, seed=11)
 nk_truth.index = pd.period_range("1995Q1", periods=120, freq="Q", name="time")
 data = nk.measurement.apply(Dataset.from_frame(nk_truth))'''
 
+_EM = {"Latin America": "ARG BRA CHL COL MEX PER", "Asia": "CHN IDN IND MYS PAK PHL THA",
+       "Europe, Middle East and Africa": "HUN KAZ POL ROU TUR UKR ZAF"}  # the 20 of em_capital_flows, by region
+_IMF_LIVE = f'''# The data are a snapshot of the IMF's balance of payments (BPM6) and WEO GDP, installed with pymetrix so this demo
+# opens without the network (Dataset.example("em_capital_flows").meta says when it was read). Read live, as
+# scripts/make_em_capital_flows.py does (File > Load from connector..., provider sdmx):
+#   bop = Dataset.read("sdmx://IMF/IMF.STA,BOP/{'+'.join(sorted(' '.join(_EM.values()).split()))}.L_NIL_T.D_F+P_F3+P_F5+O_F.USD.Q?startPeriod=2008-Q1&entity=COUNTRY")
+#   gdp = Dataset.read("sdmx://IMF/IMF.RES,WEO/{'+'.join(sorted(' '.join(_EM.values()).split()))}.NGDPD.A?startPeriod=2008&entity=COUNTRY")'''
+_Z_AGAINST = ("2008Q4", "2019Q4")  # the reference span of the z-scores: the first full 4-quarter sum to the eve of COVID
 
 
 def demos() -> dict[str, str]:
@@ -105,6 +120,10 @@ def demo(name: str = "forecast_round") -> Any:
         _models(s, name)
         s.dirty = False  # as opened: nothing changed yet
         return s
+    if name == "capital_inflows":
+        _capital_inflows(s)
+        s.dirty = False
+        return s
     s.run(LoadExample())
     if name == "forecast_round":
         for series, formula in (("ly", "log(y)"), ("lc", "log(c)"), ("li", "log(i)")):
@@ -144,3 +163,34 @@ def _models(s: Any, name: str) -> None:
     s.run(ParameterSweep("nk", "phi_pi", "1.2, 1.5, 2, 3", what="irf", periods=12, response="y", shock="epi"))
     s.run(LoadTemplate("rbc", name="rbc"))
     s.run(SolveSecondOrder("rbc", name="rbc_second"))
+
+
+def _capital_inflows(s: Any) -> None:
+    """Gross capital inflows to emerging markets: each step a dialog command, on the IMF snapshot.
+
+    Inflows are non-residents' net incurrence of liabilities (direct, portfolio debt, portfolio equity and other
+    investment) summed over four quarters, as a percentage of GDP. The heatmaps colour each reading by its z-score
+    against the same series' own 2008Q4-2019Q4 mean and standard deviation: +2 is two of that period's standard
+    deviations above its average, a level, not a change (as Forbes and Warnock's surges and stops are), and not a
+    probability (flows are fat-tailed). The heatmap counts higher as worse, so red marks a surge of inflows (the risk of
+    overheating and credit booms) and blue a fall towards a sudden stop (the risk of a financing squeeze); both ends are
+    watched. Gross inflows are foreigners' flows only: residents' outflows, and so net flows, are not shown.
+    """
+    from .commands import AggregateEntities, GenerateSeries, LoadExample, MakeSurveillanceHeatmap, ToWide
+
+    s.run_code(_IMF_LIVE)
+    s.run(LoadExample("em_capital_flows", name="flows"))
+    s.run(GenerateSeries("inflows", "100*movsum(fdi + pdebt + pequity + other, 4)/gdp", data="flows"))
+    s.run(ToWide("flows", "inflows", name="by_country"))
+    groups = "; ".join(f"{region}: {' '.join(f'inflows_{c}' for c in members.split())}" for region, members in _EM.items())
+    rows = ", ".join(f"inflows_{c}" for members in _EM.values() for c in members.split())
+    start, end = _Z_AGAINST
+    s.run(MakeSurveillanceHeatmap(rows, data="by_country", normalise="zscore", groups=groups, order="group", reference_start=start,
+                                  reference_end=end, start=start, name="inflows_heatmap",
+                                  title=f"Gross capital inflows, 4-quarter sum, % of GDP: z-score against each country's {start}-{end}"))
+    s.run(AggregateEntities("flows", by="time", how="sum", name="em"))
+    s.run(GenerateSeries("{x}_gdp", "100*movsum({x}, 4)/gdp", data="em", for_each="fdi pdebt pequity other"))
+    s.run(GenerateSeries("total_gdp", "fdi_gdp + pdebt_gdp + pequity_gdp + other_gdp", data="em"))
+    s.run(MakeSurveillanceHeatmap("total_gdp, fdi_gdp, pdebt_gdp, pequity_gdp, other_gdp", data="em", normalise="zscore",
+                                  reference_start=start, reference_end=end, start=start, name="types_heatmap",
+                                  title=f"Gross inflows to the 20 by type, 4-quarter sum, % of their GDP: z-score against {start}-{end}"))
