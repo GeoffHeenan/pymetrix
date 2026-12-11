@@ -11,14 +11,16 @@
   both the country's and all 20's readings, and in the highest of three k-means clusters of the country's readings;
   and Hamilton's (2018) regression filter, inflows more than one standard deviation above its trend. A second
   heatmap counts sudden stops by the same rules read at the other end (Forbes and Warnock's stops, Ghosh et al.'s
-  outflows, the Hamilton cycle more than one standard deviation below trend). Behind it, a heatmap of each country's inflows (4-quarter sum, % of GDP) as a z-score against its
+  outflows, the Hamilton cycle more than one standard deviation below trend). Two more apply all eight to net flows
+  (inflows less residents' outflows, reserves and derivatives left out), Ghosh et al.'s own measure. Behind it, a heatmap of each country's inflows (4-quarter sum, % of GDP) as a z-score against its
   own 2008Q4-2019Q4 history, by region with a composite, and one of the group's inflows by type. Built from the app's
   own dialogs (Load example, Generate series, Aggregate over entities, Filter, Panel to wide, Surveillance heatmap),
   with the k-means rule as a step in code (clustering each country separately); its script shows the live IMF SDMX
   calls.
 - **Example dataset `em_capital_flows`:** a snapshot of the IMF's balance of payments (BPM6) and WEO GDP for those 20
   economies, 2000Q1-2026Q2 (balanced from 2008Q1; each country's unbroken run of quarters, China's from 2007Q1,
-  India's from 2008Q1, Malaysia's from 2002Q1), with the SDR allocations within other investment as their own series,
+  India's from 2008Q1, Malaysia's from 2002Q1), with the SDR allocations within other investment as their own series
+  and gross outflows (direct, portfolio and other investment abroad; China's from 2005Q1, Pakistan's from 2002Q3),
   read through the SDMX connector on 11 December 2026 and redistributed with attribution under the IMF's terms for
   data (the source, changes and terms are in its metadata); `scripts/make_em_capital_flows.py` rebuilds it. The
   countries are the 20 largest emerging market and developing economies (WEO group, 2019 US dollar GDP) with all four

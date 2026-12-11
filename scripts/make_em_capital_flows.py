@@ -7,6 +7,8 @@ It reads two IMF datasets through pymetrix's own SDMX connector, the same addres
     Dataset.read("sdmx://IMF/IMF.RES,WEO/*.NGDPD.A?startPeriod=2000&entity=COUNTRY")      # GDP, current US dollars
     Dataset.read("sdmx://IMF/IMF.STA,BOP/<countries>.L_NIL_T.D_F+P_F3+P_F5+O_F.USD.Q"
                  "?startPeriod=2000-Q1&entity=COUNTRY")                                        # gross capital inflows
+    Dataset.read("sdmx://IMF/IMF.STA,BOP/<countries>.A_NFA_T.D_F+P_F+O_F.USD.Q"
+                 "?startPeriod=2000-Q1&entity=COUNTRY")                                        # gross capital outflows
 
 The countries: the 20 largest emerging market and developing economies (the WEO's group: every economy it does not
 class as advanced) by 2019 GDP in US dollars whose four gross inflow series are complete from 2008Q1 to the last
@@ -18,6 +20,10 @@ liabilities side): direct investment, portfolio debt, portfolio equity and inves
 investment (loans, deposits, trade credit); financial derivatives are left out, as is usual for gross inflows. sdr is
 the part of other investment that is the IMF's SDR allocations (August 2009 and August 2021), official, not a market
 flow; a quarter the IMF leaves blank is taken as none (India's, Pakistan's and Peru's 2009 allocations are blank).
+Gross outflows are residents' net acquisition of financial assets abroad (assets side): direct investment, portfolio
+investment (debt and equity together: one or the other is missing in some years for India, Turkey and Ukraine) and
+other investment; reserve assets and derivatives are left out, so inflows less outflows are net non-reserve flows.
+The outflows have their own unbroken runs (China's from 2005Q1, Pakistan's from 2002Q3), complete from 2008Q1.
 
 Changes from the published data (stated, as the IMF's terms ask): flows and GDP in US dollars millions (the IMF
 publishes units); annual GDP repeated in each quarter of its year; the latest WEO year's GDP is its estimate. The
@@ -43,6 +49,8 @@ ADVANCED = set("AND AUS AUT BEL CAN CHE CYP CZE DEU DNK ESP EST FIN FRA GBR GRC 
 TYPES = {"D_F": ("fdi", "Direct investment"), "P_F3": ("pdebt", "Portfolio investment, debt securities"),
          "P_F5": ("pequity", "Portfolio investment, equity and investment fund shares"),
          "O_F": ("other", "Other investment (loans, deposits, trade credit and other)")}
+OUT_TYPES = {"D_F": ("fdi_out", "Direct investment"), "P_F": ("portfolio_out", "Portfolio investment (debt and equity)"),
+             "O_F": ("other_out", "Other investment (loans, deposits, trade credit and other)")}
 SDR = "O_F12_S1N"  # other investment liabilities: SDR allocations (2009Q3, 2021Q3), part of O_F
 BOP = "https://data.imf.org (IMF.STA:BOP, Balance of Payments, BPM6)"
 WEO = "https://www.imf.org/en/Publications/WEO (IMF.RES:WEO, World Economic Outlook)"
@@ -75,6 +83,9 @@ def main() -> None:
     print("countries:", " ".join(chosen))
     sdr_read = Dataset.read(f"sdmx://IMF/IMF.STA,BOP/{'+'.join(sorted(chosen))}.L_NIL_T.{SDR}.USD.Q?startPeriod=2000-Q1&entity=COUNTRY")
     sdr = sdr_read.frame.iloc[:, 0].unstack(0)  # quarters x countries
+    out_read = Dataset.read(f"sdmx://IMF/IMF.STA,BOP/{'+'.join(sorted(chosen))}.A_NFA_T.{'+'.join(OUT_TYPES)}.USD.Q"
+                            "?startPeriod=2000-Q1&entity=COUNTRY")
+    outflows = out_read.frame.rename(columns={code.lower(): name for code, (name, _) in OUT_TYPES.items()})
 
     pieces = []
     for country in sorted(chosen):
@@ -84,6 +95,12 @@ def main() -> None:
             own.loc[: gaps[-1]] = np.nan
         own["sdr"] = sdr.get(country, pd.Series(dtype=float)).reindex(quarters).fillna(0.0).to_numpy() / 1e6
         own.loc[own["fdi"].isna(), "sdr"] = np.nan
+        out = outflows.loc[country].reindex(quarters)[[v[0] for v in OUT_TYPES.values()]] / 1e6
+        assert out.loc[BALANCED:].notna().all().all(), country
+        gaps = out.index[out.isna().any(axis=1)]
+        if len(gaps):  # the outflows' own unbroken run
+            out.loc[: gaps[-1]] = np.nan
+        own = own.join(out)
         own["gdp"] = [gdp.loc[q.year, country] / 1e6 for q in quarters]
         own.insert(0, "country", country)
         own.insert(1, "time", quarters)
@@ -102,17 +119,24 @@ def main() -> None:
     variables["sdr"] = Variable("sdr", label="SDR allocations (in other investment; the IMF's allocations of 2009Q3 and 2021Q3)",
                                 units="US dollars, millions", measure="flow", source=f"IMF, Balance of Payments (BPM6): {BOP}",
                                 source_key=f"IMF.STA,BOP/*.L_NIL_T.{SDR}.USD.Q")
+    for code, (name, label) in OUT_TYPES.items():
+        variables[name] = Variable(name, label=f"Gross outflows: {label} (net acquisition of financial assets)", units="US dollars, millions",
+                                   measure="flow", source=f"IMF, Balance of Payments (BPM6): {BOP}",
+                                   source_key=f"IMF.STA,BOP/*.A_NFA_T.{code}.USD.Q")
     variables["gdp"] = Variable("gdp", label="GDP, current prices, of the quarter's year (annual, repeated in each quarter)",
                                 units="US dollars, millions", measure="flow", source=f"IMF, World Economic Outlook: {WEO}",
                                 source_key="IMF.RES,WEO/*.NGDPD.A")
     description = (
-        f"Gross capital inflows to {len(chosen)} emerging market economies, quarterly, {FIRST}-{LAST} (complete from {BALANCED}): direct investment fdi, "
+        f"Gross capital inflows to and outflows from {len(chosen)} emerging market economies, quarterly, {FIRST}-{LAST} (complete from {BALANCED}): direct investment fdi, "
         "portfolio debt pdebt, portfolio equity pequity and other investment other (non-residents' net incurrence of "
-        "liabilities, BPM6), the SDR allocations within other investment sdr (blank taken as zero), and annual GDP gdp, all in US dollars millions. The 20 largest emerging market and developing "
+        "liabilities, BPM6), the SDR allocations within other investment sdr (blank taken as zero), gross outflows (residents' net acquisition of financial assets abroad, "
+        "reserves and derivatives left out) fdi_out, portfolio_out and other_out, and annual GDP gdp, all in US dollars millions. The 20 largest emerging market and developing "
         f"economies (WEO group) by 2019 US dollar GDP with all four series complete from {BALANCED}; earlier quarters are kept where the IMF has them "
-        "unbroken up to the last (Malaysia from 2002Q1, China 2007Q1, India 2008Q1), missing before. "
+        "unbroken up to the last (inflows: Malaysia from 2002Q1, China 2007Q1, India 2008Q1; outflows: China from 2005Q1, "
+        "Pakistan 2002Q3), missing before. "
         "A snapshot of the IMF's data, read through the SDMX connector "
-        f"(sdmx://IMF/IMF.STA,BOP/...L_NIL_T.D_F+P_F3+P_F5+O_F.USD.Q and sdmx://IMF/IMF.RES,WEO/...NGDPD.A) on {retrieved}; "
+        f"(sdmx://IMF/IMF.STA,BOP/...L_NIL_T.D_F+P_F3+P_F5+O_F+O_F12_S1N.USD.Q, ...A_NFA_T.D_F+P_F+O_F.USD.Q and "
+        f"sdmx://IMF/IMF.RES,WEO/...NGDPD.A) on {retrieved}; "
         f"BOP data as updated {released}, WEO of {weo_released} (its latest year's GDP is an estimate). Changes: units to "
         "millions, annual GDP repeated in each quarter, SDR allocations the IMF leaves blank taken as zero, the countries and quarters above kept. scripts/make_em_capital_flows.py "
         "builds it.")
@@ -122,7 +146,7 @@ def main() -> None:
                "distribute data with attribution; the changes are stated in the description). Not endorsed by the IMF. "
                "For commercial reuse of IMF data, the IMF asks users to request permission (copyright@imf.org).")
     data = Dataset.from_frame(frame, entity="country", time="time", freq="Q", variables=variables,
-                              meta=DatasetMeta(title=f"Gross capital inflows to emerging markets, {FIRST}-{LAST} (IMF)",
+                              meta=DatasetMeta(title=f"Gross capital flows of emerging markets, {FIRST}-{LAST} (IMF)",
                                                description=description, license=license,
                                                extra={"retrieved": retrieved, "bop_updated": released, "weo_released": weo_released,
                                                       "countries": sorted(chosen)}))
