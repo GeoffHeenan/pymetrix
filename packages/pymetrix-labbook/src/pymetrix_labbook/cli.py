@@ -14,11 +14,18 @@ tolerance (``--tolerance``, absolute, default 1e-8).
 
 ``pymetrix-labbook handover`` opens a project, records an acknowledged handover (and, with ``--author``, the declared
 author), and saves it in place. ``declare-environment`` (an environment run outside PyMetrix, for a stage of the work:
-``declare_environment``) and ``declare-branches`` (the workfiles that are branches of this one: ``declare_branches``)
-do the same with their declarations. These three are the commands here that write the project; each saves only to
-the file as it opened it (a project saved meanwhile by another session is refused, and left as it is). Opening a
-project and not saving it records nothing, so a declaration is in the file only when saved. ``sessions`` lists each
-session with its account label, declared author and environment."""
+``declare_environment``), ``declare-branches`` (the workfiles that are branches of this one: ``declare_branches``)
+and ``declare-external-step`` (a preparation step run outside PyMetrix, with its inputs' and outputs' SHA-256:
+``declare_external_step``) do the same with their declarations. These four are the commands here that write the
+project; each saves only to the file as it opened it (a project saved meanwhile by another session is refused, and
+left as it is). Opening a project and not saving it records nothing, so a declaration is in the file only when saved.
+``sessions`` lists each session with its account label, declared author and environment.
+
+``submission --dry-run`` lists what ``submission`` would write (each file, its size, the citations and terms it
+carries) and the warnings, and writes nothing. ``review-bundle`` writes one zip a referee can check offline: the
+workfile, its lab book, the deposit's inventory and files when there is one, and ``REVIEW.md``
+(``export_review_bundle``). It exits 0 when the workfile verifies and 1 when it does not; the bundle is written
+either way."""
 
 from __future__ import annotations
 
@@ -50,6 +57,8 @@ def main(argv: list[str] | None = None) -> int:
     export.add_argument("--no-exports", action="store_true", help="do not run the workfile's exports")
     export.add_argument("--trust", action="store_true", help="run the project's typed code when running the exports")
     export.add_argument("--force", action="store_true", help="replace an existing inventory")
+    export.add_argument("--dry-run", action="store_true", help="list what would be written, and the warnings; write "
+                        "nothing")
     declare = sub.add_parser("declare", help="add a file made outside pymetrix (a table, figure or point index) to a "
                              "deposit's inventory")
     declare.add_argument("inventory", help="SUBMISSION.json, or the deposit folder")
@@ -111,7 +120,25 @@ def main(argv: list[str] | None = None) -> int:
     branches.add_argument("project")
     branches.add_argument("files", nargs="+", metavar="FILE",
                           help="a branch's workfile (relative to the project's folder; an absolute path keeps its name only)")
-    for declaring in (env, branches):
+    step = sub.add_parser("declare-external-step", help="record a preparation step run outside PyMetrix (a Stata "
+                          "do-file, an R script, an edit by hand), with its files' SHA-256, and save the project in place")
+    step.add_argument("project")
+    step.add_argument("name", help='what the step did, e.g. "clean the survey"')
+    step.add_argument("--command", default="", help='how it was run, as declared, e.g. "stata -b do prepare.do"')
+    step.add_argument("--input", action="append", default=[], metavar="FILE",
+                      help="a file it read (recorded by name and SHA-256); repeat for several")
+    step.add_argument("--output", action="append", default=[], metavar="FILE",
+                      help="a file it wrote (recorded by name and SHA-256; verify checks it where present); repeat")
+    bundle = sub.add_parser("review-bundle", help="write one zip a referee can check offline: the workfile, its lab "
+                            "book, the deposit's inventory and files, and REVIEW.md")
+    bundle.add_argument("project")
+    bundle.add_argument("-o", "--output", default="", help="the zip to write, or a folder for <workfile>-review.zip "
+                        "(default: beside the workfile)")
+    bundle.add_argument("--deposit", default="", help="the deposit's folder or SUBMISSION.json (default: the workfile's "
+                        "folder, when its inventory names this workfile)")
+    bundle.add_argument("--no-replay", action="store_true", help="summarise the lab book's record, without replaying")
+    bundle.add_argument("--trust", action="store_true", help="as for verify")
+    for declaring in (env, branches, step):
         declaring.add_argument("--note", default="", help="what the declaration covers")
         declaring.add_argument("--author", default="", help="your name, recorded as declared (self-reported) beside the "
                                "account label")
@@ -189,10 +216,22 @@ def _run(args: argparse.Namespace) -> int:
               + f"; saved {args.project}")
         return 0
 
-    if args.action in ("declare-environment", "declare-branches"):
+    if args.action == "review-bundle":
+        from .bundle import export_review_bundle
+
+        made = export_review_bundle(args.project, args.output or None, deposit=args.deposit or None,
+                                    replay=not args.no_replay, trust=True if args.trust else None)
+        print(f"Wrote {made.path}: {len(made.files)} file(s), {made.headline}")
+        for name, size, digest in made.files:
+            print(f"  - {name} ({size} bytes, SHA-256 {digest[:16]})")
+        for warning in made.warnings:
+            print(f"  ! {warning}")
+        return 0 if made.ok else 1
+
+    if args.action in ("declare-environment", "declare-branches", "declare-external-step"):
         from pymetrix.commands import save_project
 
-        from .environment import declare_branches, declare_environment, open_project
+        from .environment import declare_branches, declare_environment, declare_external_step, open_project
 
         packages = {}
         for given in getattr(args, "package", []):
@@ -208,6 +247,12 @@ def _run(args: argparse.Namespace) -> int:
             what = (f"{data['stage']} environment declared"
                     + (f", lock file {data['lock']['file']} ({data['lock'].get('distributions', 0)} pinned)" if "lock" in data else "")
                     + (f", {len(data['packages'])} package(s)" if "packages" in data else ""))
+        elif args.action == "declare-external-step":
+            entry = declare_external_step(session, args.name, args.command or None, inputs=args.input,
+                                          outputs=args.output, note=args.note)
+            data = entry["data"]
+            what = (f"external step {data['name']} declared, {len(data['inputs'])} input(s) and "
+                    f"{len(data['outputs'])} output(s) with their SHA-256")
         else:
             entry = declare_branches(session, args.files, note=args.note)
             what = "branches declared: " + ", ".join(entry["data"]["files"])
@@ -216,8 +261,12 @@ def _run(args: argparse.Namespace) -> int:
         return 0
 
     if args.action == "submission":
-        from .submission import export_submission
+        from .submission import export_submission, preview_submission
 
+        if args.dry_run:
+            print(preview_submission(args.project, args.folder, stage=args.stage, exports=not args.no_exports,
+                                     trust=True if args.trust else None, overwrite=args.force))
+            return 0
         inventory = export_submission(args.project, args.folder, stage=args.stage, exports=not args.no_exports,
                                       trust=True if args.trust else None, overwrite=args.force)
         print(f"Wrote {inventory.path}: workfile {inventory.data['workfile']['path']} (Lab Book head "
@@ -285,7 +334,9 @@ def _run(args: argparse.Namespace) -> int:
         what = (data.get("code") or ", ".join(data.get("codes", [])) or data.get("path", "") or data.get("title", "")
                 or (f"declared author {data['declared']}" if isinstance(data.get("declared"), str) else "")
                 or (f"{data.get('stage', '')} environment, declared" if e.get("event") == "environment" else "")
-                or (", ".join(data["files"]) if e.get("event") == "branches" else "") or data.get("note", "")
+                or (", ".join(data["files"]) if e.get("event") == "branches" else "")
+                or (f"external step {data.get('name', '')}, declared" if e.get("event") == "external_step" else "")
+                or data.get("note", "")
                 or data.get("text", "") or data.get("reason", "")
                 or (f"{len(data['specifications'])} specification(s)" if "specifications" in data else "")
                 or data.get("brief", {}).get("title", "") or data.get("hash", ""))

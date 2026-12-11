@@ -28,7 +28,9 @@ AI agent's client. A name the author declares (``open_project(path, author=...)`
 ``declare_environment`` records an environment run outside PyMetrix, such as the one that prepared the data, with
 its lock file's SHA-256; ``acknowledge_handover`` records that the person now working took over the work, saved with
 the project; ``declare_branches`` names sibling workfiles, so ``verify`` compares each one present beside it (read
-only) and lists those missing.
+only) and lists those missing; ``declare_external_step`` records a preparation step run outside PyMetrix (a Stata
+do-file, an R script, an edit by hand in a spreadsheet) with its inputs' and outputs' file names and SHA-256, so
+``verify`` can say whether a prepared input beside the project is still what the step produced.
 """
 
 from __future__ import annotations
@@ -36,6 +38,7 @@ from __future__ import annotations
 import hashlib
 import os
 import platform
+import re
 import uuid
 import weakref
 from collections.abc import Iterable, Mapping
@@ -44,8 +47,8 @@ from pathlib import Path
 from typing import Any
 
 __all__ = ["CORE_PACKAGES", "DIFFERS", "SAME", "UNSPECIFIED", "acknowledge_handover", "current_environment",
-           "declare_author", "declare_branches", "declare_environment", "environment_changes", "environment_report",
-           "open_project", "session_id", "sessions"]
+           "declare_author", "declare_branches", "declare_environment", "declare_external_step", "environment_changes",
+           "environment_report", "external_step_line", "open_project", "session_id", "sessions"]
 
 CORE_PACKAGES = ("numpy", "pandas", "scipy", "statsmodels")  # the numerical stack, by distribution name
 
@@ -314,6 +317,65 @@ def declare_branches(session: Any, files: Iterable[str | Path], note: str = "") 
     return lab_book(session).append("branches", data, by=_account(session))
 
 
+def _file_record(given: str | Path, what: str) -> dict[str, Any]:
+    """A file of an external step, as the lab book keeps it: its name only (no folder), SHA-256 and size."""
+    path = Path(given)
+    if not path.is_file():
+        raise ValueError(f"declare_external_step: the {what} {path.name} is not a file that can be read: give the file "
+                         "as it is now, so its SHA-256 is recorded")
+    with path.open("rb") as handle:
+        digest = hashlib.file_digest(handle, "sha256").hexdigest()
+    return {"file": path.name, "sha256": digest, "bytes": path.stat().st_size}
+
+
+def declare_external_step(session: Any, name: str, command: str | None = None,
+                          inputs: Iterable[str | Path] = (), outputs: Iterable[str | Path] = (),
+                          note: str = "") -> dict[str, Any]:
+    """Record a preparation step run outside PyMetrix: ``name`` ("clean the survey"), the ``command`` that ran it, as
+    declared ("stata -b do prepare.do"), and its ``inputs`` and ``outputs``, files read now for their SHA-256 and
+    size and kept by file name only (no folder). An ``external_step`` entry, linked to the session; ``verify`` lists
+    it under its session and, for each output present beside the project (or supplied with ``sources``), says whether
+    its bytes still match: "Prepared input matches declared step" or "differs". Returns the entry."""
+    from .recorder import lab_book
+
+    name = (name or "").strip()
+    if not name:
+        raise ValueError("declare_external_step: give the step a name")
+    data: dict[str, Any] = {"session": session_id(session), "name": name, "declared": True,
+                            "inputs": [_file_record(p, "input") for p in inputs],
+                            "outputs": [_file_record(p, "output") for p in outputs]}
+    if command:
+        data["command"] = _command(str(command))
+    if note:
+        data["note"] = note
+    return lab_book(session).append("external_step", data, by=_account(session))
+
+
+_ABSOLUTE = re.compile(r"""(?<![\w:/.~-])(?:[A-Za-z]:[\\/]|\\\\|/)(?:[^\s"'`;|&<>]*[\\/])?([^\s"'`;|&<>\\/]+)""")
+
+
+def _command(text: str) -> str:
+    """A command line as an ``external_step`` keeps it: each absolute path reduced to its file name (a folder can name
+    a person or a machine), then without the home folder or the host name (``_private``)."""
+    return _private(_ABSOLUTE.sub(lambda m: m.group(1), text))
+
+
+def _private(text: str) -> str:
+    """``text`` without the home folder (as ``~``) or the host name: what a declaration may quote from a command line."""
+    import socket
+
+    for home in sorted({str(Path.home()), os.path.expanduser("~")}, key=len, reverse=True):
+        if len(home.rstrip("/\\")) > 1:
+            text = text.replace(home, "~")
+    try:
+        host = socket.gethostname()
+    except OSError:
+        host = ""
+    if len(host) >= 3:
+        text = re.sub(rf"(?<![\w-]){re.escape(host)}(?![\w-])", "<host>", text, flags=re.IGNORECASE)
+    return text
+
+
 # ---- reading the sessions back
 
 
@@ -324,19 +386,20 @@ def _interface(via: str) -> str:
 def sessions(chain: Any) -> list[dict[str, Any]]:
     """The sessions in a lab book, in order: {"id", "entries": [first, last], "opened": seq or None, "saves": [seq],
     "by": the ``by`` of its opened (or first) entry, "declared": name or None, "environment": dict or None,
-    "environment_entry": seq, "handover": [seq], "declared_environments": [entry]}. Lab books recorded before
-    sessions had identifiers have none, and an empty list is returned for them."""
+    "environment_entry": seq, "handover": [seq], "declared_environments": [entry], "external_steps": [entry]}. Lab
+    books recorded before sessions had identifiers have none, and an empty list is returned for them."""
     out: dict[str, dict[str, Any]] = {}
     for entry in chain.entries:
         data = entry.get("data") if isinstance(entry.get("data"), dict) else {}
         sid = data.get("session") if entry.get("event") in ("start", "opened", "saved", "author", "handover",
-                                                            "environment", "branches") else None
+                                                            "environment", "branches", "external_step") else None
         if not isinstance(sid, str):
             continue
         seq = entry.get("seq")
         record = out.setdefault(sid, {"id": sid, "entries": [seq, seq], "opened": None, "saves": [], "by": entry.get("by"),
                                       "declared": None, "environment": None, "environment_entry": None,
-                                      "handover": [], "declared_environments": []})
+                                      "handover": [], "declared_environments": [],
+                                      "external_steps": []})
         record["entries"][1] = seq
         if record["by"] is None:  # a start entry has none: who saved, or acted next, in the session
             record["by"] = entry.get("by")
@@ -355,7 +418,27 @@ def sessions(chain: Any) -> list[dict[str, Any]]:
             record["handover"].append(seq)
         if event == "environment":
             record["declared_environments"].append(entry)
+        if event == "external_step":
+            record["external_steps"].append(entry)
     return list(out.values())
+
+
+def _files(items: Any) -> str:
+    listed = [f"{i.get('file')} (SHA-256 {str(i.get('sha256', ''))[:16]}…)" for i in items or [] if isinstance(i, Mapping)]
+    return ", ".join(listed) or "none declared"
+
+
+def external_step_line(entry: Mapping[str, Any]) -> str:
+    """One declared external step in a line: "external step clean the survey (declared, entry 7, run outside
+    PyMetrix): stata -b do prepare.do · inputs survey-raw.csv (SHA-256 …) · outputs survey.csv (SHA-256 …)"."""
+    data = entry.get("data", {}) if isinstance(entry.get("data"), Mapping) else {}
+    parts = [f"external step {data.get('name') or '?'} (declared, entry {entry.get('seq')}, run outside PyMetrix)"
+             + (f": {data['command']}" if data.get("command") else "")]
+    parts.append(f"inputs {_files(data.get('inputs'))}")
+    parts.append(f"outputs {_files(data.get('outputs'))}")
+    if data.get("note"):
+        parts.append(f"note: {data['note']}")
+    return " · ".join(parts)
 
 
 def _distribution_list(chain: Any, digest: str) -> list[str] | None:
@@ -450,6 +533,8 @@ def environment_report(chain: Any, replay: Mapping[str, Any] | None = None) -> t
                                          lock and f"lock {lock.get('file')} SHA-256 {lock.get('sha256', '')[:16]}…") if x)
             line += (f"\n    {data.get('stage', 'other')} environment (declared, entry {declared.get('seq')}, run outside "
                      f"PyMetrix): {what or 'no details'}")
+        for step in record["external_steps"]:
+            line += f"\n    {external_step_line(step)}"
         lines.append(line)
         if env is None:
             continue

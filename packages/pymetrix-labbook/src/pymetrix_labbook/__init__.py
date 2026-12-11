@@ -6,11 +6,13 @@ run, failed, cancelled, undone or removed, and each project opened or saved. ``v
 ``pymetrix-labbook verify project.pymx`` at a command line, checks the chain, the save log, the steps and a replay.
 ``export_submission``, ``declare_output`` and ``verify_submission`` tie a publication deposit's tables and figures to
 the workfile and check them (``pymetrix-labbook verify-submission``); ``compare_submissions`` compares two deposits
-(``pymetrix-labbook compare-submissions``). Each open and save records the session's
-environment; ``open_project(path, author=...)``, ``declare_author``, ``acknowledge_handover``, ``declare_environment``
-and ``declare_branches`` record who took over the work and what ran outside it, and ``compare_runs`` compares two
-runs criterion by criterion. ``brief``, ``note`` and ``objective`` record the project's scope and objectives before the work, the reasoning behind
-choices, and what each step addresses.
+(``pymetrix-labbook compare-submissions``); ``preview_submission`` lists what an export would write, writing nothing;
+``export_review_bundle`` writes one zip a referee can check offline (``pymetrix-labbook review-bundle``). Each open
+and save records the session's environment; ``open_project(path, author=...)``, ``declare_author``,
+``acknowledge_handover``, ``declare_environment``, ``declare_branches`` and ``declare_external_step`` record who took
+over the work and what ran outside it, and ``compare_runs`` compares two runs criterion by criterion. ``brief``,
+``note`` and ``objective`` record the project's scope and objectives before the work, the reasoning behind choices,
+and what each step addresses.
 """
 
 from __future__ import annotations
@@ -34,17 +36,27 @@ from .plan import current_plan, lock_plan  # noqa: E402
 from .tried import specification_curve, tried  # noqa: E402
 from .recorder import fingerprint, lab_book, observe  # noqa: E402
 from .verify import Verification, verify  # noqa: E402
-from .submission import Inventory, SubmissionVerification, declare_output, export_submission, verify_submission  # noqa: E402
+from .submission import (  # noqa: E402
+    Inventory,
+    SubmissionPreview,
+    SubmissionVerification,
+    declare_output,
+    export_submission,
+    preview_submission,
+    verify_submission,
+)
 from .environment import (  # noqa: E402
     acknowledge_handover,
     current_environment,
     declare_author,
     declare_branches,
     declare_environment,
+    declare_external_step,
     open_project,
 )
 from .compare import Comparison, Run, compare_runs  # noqa: E402
 from .submission_compare import SubmissionComparison, compare_submissions  # noqa: E402
+from .bundle import ReviewBundle, export_review_bundle  # noqa: E402
 
 _registered = False
 
@@ -70,9 +82,10 @@ def register() -> None:
     _registered = True
 
 
-__all__ = ["PLUGIN", "Chain", "ChainProblem", "Comparison", "Inventory", "Run", "SubmissionComparison",
-           "SubmissionVerification", "Verification", "acknowledge_handover", "brief", "commit_brief", "compare_runs",
-           "compare_submissions", "current_brief", "current_environment",
-           "current_plan", "declare_author", "declare_branches", "declare_environment", "declare_output",
-           "export_submission", "fingerprint", "lab_book", "lock_plan", "note", "objective", "observe", "open_project",
-           "register", "reveal_brief", "skip_brief", "specification_curve", "tried", "verify", "verify_submission"]
+__all__ = ["PLUGIN", "Chain", "ChainProblem", "Comparison", "Inventory", "ReviewBundle", "Run", "SubmissionComparison",
+           "SubmissionPreview", "SubmissionVerification", "Verification", "acknowledge_handover", "brief",
+           "commit_brief", "compare_runs", "compare_submissions", "current_brief", "current_environment",
+           "current_plan", "declare_author", "declare_branches", "declare_environment", "declare_external_step",
+           "declare_output", "export_review_bundle", "export_submission", "fingerprint", "lab_book", "lock_plan", "note",
+           "objective", "observe", "open_project", "preview_submission", "register", "reveal_brief", "skip_brief",
+           "specification_curve", "tried", "verify", "verify_submission"]

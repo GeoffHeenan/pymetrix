@@ -32,6 +32,11 @@ Beside these, and never counted as a failure:
   (``compare_runs`` on the fits both have; the branch replayed in memory when this workfile is, else both from their
   lab books' records; never written), in a few words ("study-r2.pymx: same sample, identical results (2 shared
   fits)"); the rest are listed as missing.
+- **External preparation** (``Verification.external``): each step declared with ``declare_external_step`` (a Stata
+  do-file, an R script, an edit by hand), and for each of its outputs present beside the workfile (or supplied with
+  ``sources``, by file name) whether its bytes still have the SHA-256 declared: "Prepared input matches declared
+  step" or "Prepared input differs from declared step" (a warning, and not complete for ``--strict``); an output
+  not present is "not checked".
 
 What the replay cannot check is listed object by object rather than passed over: typed code not run because it is not
 trusted, steps whose plugin is missing, results not computed because their source is unavailable, exports (which are
@@ -142,6 +147,10 @@ class Verification:
     fits: int = 0  # the fits recorded in this workfile's lab book (kept or not)
     branches: dict[str, str] = field(default_factory=dict)  # declared sibling workfile -> "present" or "missing"
     branch_verdicts: dict[str, str] = field(default_factory=dict)  # present branch -> its comparison, in a few words
+    # each declared external step's outputs: "Prepared input matches declared step: survey.csv (…)", "… differs …",
+    # "… not checked …"; and prepared file -> "matches", "differs" or "not checked"
+    external: list[str] = field(default_factory=list)
+    prepared: dict[str, str] = field(default_factory=dict)
 
     @property
     def environment_line(self) -> str:
@@ -211,6 +220,8 @@ class Verification:
             missing = self.blocked or [a.name for a in self.manifest if a.reason.startswith("not run")]
             out.append(f"project replay {self.replay}" + (f": not replayed {', '.join(missing)}" if missing else ""))
         out += [f"source of {name} {status}" for name, status in self.sources.items() if status in ("differs", "unavailable")]
+        out += [f"prepared input {name} differs from its declared step" for name, status in self.prepared.items()
+                if status == "differs"]
         out += [f"publication file {name} {status}" for name, status in self.publication.items()
                 if status not in ("matches", "matches rerun")]
         return out
@@ -231,6 +242,7 @@ class Verification:
         if self.environment:
             lines.append(f"Environment: {self.environment_line}")
         lines.append(f"Scope: {self.scope_line}")
+        lines += self.external
         if self.boundary:
             lines.append(self.boundary)
         lines += self.inputs
@@ -472,12 +484,20 @@ def _boundary(result: Verification, chain: Chain, session: Any) -> None:
     vintage = dict(getattr(getattr(obj, "meta", None), "vintage", None) or {})
     if vintage.get("policy") != "file" or not vintage.get("source"):
         return
-    said = [json.dumps(e.get("data", {}), ensure_ascii=False) for e in chain.entries if e.get("event") in ("note", "brief")]
-    if not any(_PREPARED_WORDS.search(text) for text in said):
-        return
+    file = Path(str(vintage["source"]).replace("\\", "/")).name
     digest = vintage.get("sha256") or "not recorded"
-    result.boundary = (f"First recorded input: {name} from {Path(str(vintage['source'])).name} (SHA-256 {digest}), "
-                       f"entry {first['seq']}; its preparation is described in a note, not recorded in this workfile")
+    declared = [e for e in chain.entries if e.get("event") == "external_step"
+                and any(isinstance(o, dict) and (o.get("file") == file or (vintage.get("sha256") and o.get("sha256") == vintage["sha256"]))
+                        for o in e.get("data", {}).get("outputs", []) or [])]
+    said = [json.dumps(e.get("data", {}), ensure_ascii=False) for e in chain.entries if e.get("event") in ("note", "brief")]
+    if declared:
+        how = f"declared as external step {declared[-1]['data'].get('name')} (entry {declared[-1]['seq']})"
+    elif any(_PREPARED_WORDS.search(text) for text in said):
+        how = "described in a note"
+    else:
+        return
+    result.boundary = (f"First recorded input: {name} from {file} (SHA-256 {digest}), entry {first['seq']}; its "
+                       f"preparation is {how}, not recorded in this workfile")
 
 
 def _manifest(result: Verification, chain: Chain, session: Any) -> None:
@@ -601,6 +621,7 @@ def _verify(path: str | Path, replay: bool = True, trust: bool | None = None,
             result.checked.append(f"coverage: every one of the {len(log) - first} save(s) since the lab book began had it active")
 
     _context(result, chain, path, replay)
+    _external(result, chain, path, sources)
 
     # 3. and 4. the steps, and the replay
     last = chain.entries[-1] if chain.entries else {}
@@ -688,6 +709,45 @@ def _context(result: Verification, chain: Chain, path: Path, replay: bool) -> No
     if declared:
         for name in declared[-1].get("data", {}).get("files", []):
             result.branches[str(name)] = "present" if (path.parent / str(name)).is_file() else "missing"
+
+
+def _external(result: Verification, chain: Chain, path: Path, sources: Any) -> None:
+    """Each declared external step's outputs, checked where present: beside the workfile, or among ``sources`` (by
+    file name). Context and a warning when one differs; never an error."""
+    given: list[Path] = []
+    if isinstance(sources, Mapping):
+        given = [Path(p) for p in sources.values()]
+    elif sources:
+        given = [Path(p) for p in sources]
+    for entry in chain.entries:
+        if entry.get("event") != "external_step" or not isinstance(entry.get("data"), dict):
+            continue
+        data = entry["data"]
+        step = f"external step {data.get('name') or '?'}, entry {entry.get('seq')}"
+        outputs = [o for o in data.get("outputs", []) or [] if isinstance(o, dict) and o.get("file")]
+        if not outputs:
+            result.external.append(f"External step declared: {data.get('name') or '?'} (entry {entry.get('seq')}), "
+                                   "no outputs declared: nothing to check")
+            continue
+        for output in outputs:
+            name, declared = str(output["file"]), str(output.get("sha256") or "")
+            found = next((p for p in given if p.name == name and p.is_file()), None)
+            if found is None and (path.parent / name).is_file():
+                found = path.parent / name
+            if found is None:
+                result.external.append(f"Prepared input not checked: {name} is not present (declared SHA-256 "
+                                       f"{declared[:16]}…, {step})")
+                result.prepared.setdefault(name, "not checked")
+                continue
+            now = _sha256(found)
+            if now == declared:
+                result.external.append(f"Prepared input matches declared step: {name} (SHA-256 {now[:16]}…, {step})")
+                result.prepared[name] = "matches" if result.prepared.get(name) != "differs" else "differs"
+            else:
+                result.external.append(f"Prepared input differs from declared step: {name} (SHA-256 {now[:16]}…; "
+                                       f"declared {declared[:16]}…, {step})")
+                result.warnings.append(f"the prepared input {name} is not the file the {step} declared it produced")
+                result.prepared[name] = "differs"
 
 
 def _compare_branches(result: Verification, chain: Chain, path: Path, session: Any, trust: bool | None) -> None:

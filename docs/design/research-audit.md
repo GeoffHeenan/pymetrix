@@ -2,7 +2,9 @@
 
 > **Status (30 November 2026).** Built: stages 1 to 5 (the core hooks of extension API 1.3;
 > `packages/pymetrix-labbook`: the lab book and `verify`, the brief, notes, objectives and analysis plan, counting
-> what was tried, the read-only audit server, and Verify submission for a publication deposit, with comparing two deposits). Left: stage 6 (external time-stamping and signed data releases).
+> what was tried, the read-only audit server, and Verify submission for a publication deposit, with comparing two deposits,
+> a preview of an export, declared preparation steps run outside PyMetrix, and a review bundle for a referee). Left:
+> stage 6 (external time-stamping and signed data releases).
 
 Design note, 26 October 2026, revised 27 October · proposed, to be built as a plugin (`pymetrix-labbook`) on hooks
 now in core (extension API 1.3) · builds on [commands.md](commands.md) (recorded calls),
@@ -166,6 +168,12 @@ researcher's memory.
    archives): the fits and citations in only one, the shared fits' samples, coefficients and standard errors beyond
    a tolerance, fingerprint-scheme differences, the publication files' bytes, the environments (context) and each
    workfile's replay, each apart ("Revised submission adds 1 fit; 2 coefficients changed beyond tolerance").
+   `preview_submission` (`submission --dry-run`, and **Preview submission…** in the app) lists what an export would
+   write, with each file's size and citations, and warns of undeclared outputs, missing files and unsaved changes,
+   writing nothing. `export_review_bundle` (`pymetrix-labbook review-bundle`) puts the workfile, its lab book, the
+   deposit and a `REVIEW.md` summary (the verify headline, sessions, fits, branches, external steps, and the exact
+   commands to repeat each check) in one deterministic zip a referee checks offline, with no personal path or host
+   name of its own.
 4. **What replay cannot check.** It lists typed Python, data read from outside without a fingerprint the verifier can
    reproduce, and steps with random draws but no seed.
 5. **The environment and the scope, as context.** Each open and save records the session's environment (Python,
@@ -175,7 +183,11 @@ researcher's memory.
    as a failure, and "This workfile only" with the fits recorded in it, and the declared sibling workfiles: each one
    present compared with this one in a few words (`compare_runs` on the fits both have, read only), the rest
    missing. Declared authors are kept apart from account labels, and a handover is recorded only when
-   acknowledged. `compare_runs` compares two runs with the fingerprints, the exact sample, the estimates, the file
+   acknowledged. Preparation run outside PyMetrix (a Stata do-file, an R script, an edit by hand) can be declared
+   (`declare_external_step`) with its inputs' and outputs' file names and SHA-256; `verify` lists each step and says
+   whether each output present still has the bytes declared ("Prepared input matches declared step", "differs", or
+   "not checked" when absent). This narrows the hard limit below without closing it: the declaration is
+   self-reported, and proves the files' bytes, not what ran. `compare_runs` compares two runs with the fingerprints, the exact sample, the estimates, the file
    bytes and the stages kept apart.
 
 The output is a verification report, readable by a person and by the auditing tools below.

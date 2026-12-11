@@ -251,3 +251,31 @@ def test_verify_workfile_and_verify_submission_show_their_reports(panel, tmp_pat
     assert deposit.windowTitle() == "Verify submission" and panel.last_report is deposit
     monkeypatch.setattr(QtWidgets.QFileDialog, "getExistingDirectory", lambda *a, **k: "")
     assert panel.verify_submission() is None  # the folder dialog cancelled
+
+
+def test_preview_submission_shows_what_an_export_would_write(panel, tmp_path, monkeypatch):
+    """Preview submission… lists what export_submission would write into a deposit folder, writing nothing, with
+    the session's unsaved changes named; the report has Copy."""
+    from pymetrix_labbook import preview_submission
+
+    from pymetrix.commands import save_project
+
+    monkeypatch.setenv("PYMETRIX_HOME", str(tmp_path / "home"))
+    buttons = {b.text(): b for b in panel.findChildren(QtWidgets.QPushButton)}
+    assert "Preview submission…" in buttons
+    shown = []
+    monkeypatch.setattr(QtWidgets.QMessageBox, "information", lambda *a, **k: shown.append(a[2]))
+    assert panel.preview_submission() is None and "Save the project first" in shown[0]
+    panel.session.run(FitEquation("c ~ y", name="mpc"))
+    path = save_project(panel.session, tmp_path / "study.pymx")
+    before = sorted(p.name for p in tmp_path.iterdir())
+    report = panel.preview_submission(str(tmp_path))
+    assert report.text == str(preview_submission(path, str(tmp_path))) and "nothing has been written" in report.text
+    assert report.windowTitle() == "Preview submission" and panel.last_report is report
+    assert "Warnings: none" in report.text and sorted(p.name for p in tmp_path.iterdir()) == before
+    panel.session.run(FitEquation("c ~ y + y[-1]", name="dynamic"))  # unsaved: named among the warnings
+    assert "the session has unsaved changes" in panel.preview_submission(str(tmp_path)).text
+    report_buttons = {b.text() for b in report.findChildren(QtWidgets.QPushButton)}
+    assert "Copy" in report_buttons
+    monkeypatch.setattr(QtWidgets.QFileDialog, "getExistingDirectory", lambda *a, **k: "")
+    assert panel.preview_submission() is None  # the folder dialog cancelled
