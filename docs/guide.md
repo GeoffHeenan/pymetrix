@@ -2696,7 +2696,9 @@ Options: `contemporaneous=` (controls ordered before the shock, recursive
 identification), `long_difference=True` (log levels), `cov="hac"` (Newey-West
 with h+1 lags) or `"white"` (lag-augmented), `state=` (state-dependent
 responses with a test of the difference), `scale=`, `instruments=` (LP-IV: the shock instrumented by external
-instruments, such as a high-frequency surprise, by two-stage least squares at each horizon, with its first-stage F).
+instruments, such as a high-frequency surprise, by two-stage least squares at each horizon; the table gives each
+horizon's first-stage F, effective F and Kleibergen-Paap F, and a weak-instruments caution names the horizons whose
+effective F is below 23.1).
 Panels get entity fixed effects and clustered standard errors. **Estimate → VARs and local projections → Local
 projections…** in the app.
 
@@ -2867,17 +2869,35 @@ suspect instruments are dropped. The Anderson-Rubin set may be unbounded or empt
 the honest answer. **Estimate → Equation…** with GMM offers continuously updated weighting; **Test → Weak-instrument
 tests…** runs Anderson-Rubin (a test or the set), Stock-Wright and the C test on an IV or GMM fit.
 
-An IV, LIML or IV-GMM fit whose first stage says the instruments are weak carries a caution (its summary, the
-window above every view, Problems, History and reports), naming the statistic and pointing to these tests. The
-criterion depends on the covariance and the instruments; none is universal. With one endogenous regressor and the
-classic covariance it is the first-stage F below 10 (Staiger and Stock's rule of thumb; Stock and Yogo's critical
-values for a given size distortion are higher). With a robust, HAC or clustered covariance the classic F's cut-off
-does not carry over: the summary adds Montiel Olea and Pflueger's effective first-stage F (for native IV, and for a
-wrapped estimator with one instrument, where it is the robust F), and the caution is below 23.1, their conservative
-critical value for a 5% test that the worst-case bias exceeds 10%; without it, the robust F against 23.1 is said to
-be only indicative. With several endogenous regressors each one's F is held to the same cut-offs, and the caution
-says that those F's do not measure joint identification (Cragg-Donald, Kleibergen-Paap and Sanderson-Windmeijer are
-not computed), so high ones do not prove the instruments strong.
+Every linear IV, LIML, IV-GMM and GMM fit reports its weak-instrument diagnostics in the summary, its Statistics
+table (`fit.stats`, so `Results.stats("cragg_donald_f", "kleibergen_paap_f")` sets fits side by side) and
+`fit.test("first_stage").details`:
+
+- each endogenous regressor's first-stage F of the excluded instruments;
+- the Cragg-Donald Wald F (`cragg_donald_f`): joint identification under homoskedastic errors, the first-stage F
+  itself with one endogenous regressor;
+- the Kleibergen-Paap rk Wald F (`kleibergen_paap_f`) with a robust, HAC or one-way clustered covariance (ivreg2's
+  and linearmodels' definition);
+- with one endogenous regressor and a robust, HAC or clustered covariance, Montiel Olea and Pflueger's effective F;
+- Stock and Yogo's critical values for the design: maximal size (2SLS, or LIML for LIML; one or two endogenous
+  regressors) and maximal relative bias (2SLS; up to three), for 1 to 30 instruments.
+
+A fit whose first stage says the instruments are weak carries a caution (its summary, the window above every view,
+Problems, History and reports) that names the statistic, the threshold and the standard errors, and points to these
+tests. None is universal:
+
+- classic covariance: the Cragg-Donald F below Stock and Yogo's critical value for 10% maximal size (a nominal 5% test
+  that may reject up to 10% of the time: 16.38 with one endogenous regressor and one instrument, 19.93 with two;
+  LIML's own, lower, values for LIML), else for 10% relative bias, else 10 (Staiger and Stock's rule of thumb);
+- robust, HAC or clustered covariance, one endogenous regressor: the effective F below 23.1, Montiel Olea and
+  Pflueger's conservative critical value for a 5% test that the worst-case bias exceeds 10%;
+- robust, HAC or clustered covariance, several endogenous regressors: the Kleibergen-Paap F below the same Stock-Yogo
+  value, which the caution says is indicative (Stock and Yogo assume i.i.d. errors), as ivreg2 users do.
+
+For example: "Weak instruments: the Kleibergen-Paap rk Wald F is 4.20, below 7.03, the Stock-Yogo critical value
+for 10% maximal 2SLS size ..., with 2 endogenous regressors and 2 excluded instruments. This fit uses clustered
+standard errors: Stock-Yogo values assume homoskedastic, serially uncorrelated errors, so the comparison is
+indicative." LP-IV, shift-share IV and proxy SVARs report and caution the same way (see their sections).
 
 ## Estimation by simulation
 
@@ -3492,7 +3512,11 @@ var.proxy_svar(data, "ff4", normalise_on="ff", scale="unit")          # ff moves
 `scale="unit"` that shock moves it by one on impact. (It was called `target`, which still works with a
 DeprecationWarning.) The instrument must be correlated with that variable's shock and no other. At horizon 0 the
 relative responses equal LP-IV's with the same lags (`LocalProjection(..., instruments=["ff4"])`); beyond it the
-VAR's dynamics extrapolate.
+VAR's dynamics extrapolate. The summary gives the first stage of the target's residual on the proxy: the classic F
+(against Stock and Yogo's 16.38) and the HAC-robust F (`psvar.first_stage_robust`, Newey-West), which with one proxy is
+the effective F. Below 23.1 the result carries a weak-instruments caution: Montiel Olea, Stock and Watson (2021) show
+that with a weak proxy the responses are badly estimated and the usual bands unreliable, and propose
+weak-instrument-robust confidence sets, which pymetrix does not compute yet.
 **Estimate → VARs and local projections → Proxy SVAR…** in the app.
 
 ## Staggered difference-in-differences
@@ -3652,7 +3676,9 @@ robustness values (how strong it must be to reach zero) and benchmarks against o
 
 A shift-share IV builds the
 instrument from shares and shocks; its AKM and BHJ errors allow regions with similar shares to share shocks, and the
-Rotemberg weights say which industries drive the estimate. Interactive fixed effects need a balanced panel with many
+Rotemberg weights say which industries drive the estimate. Its summary gives the first stage's classic
+(Cragg-Donald), robust, exposure-robust (AKM, or BHJ's) and Kleibergen-Paap F's with Stock and Yogo's values, and a
+weak-instruments caution when the F that goes with the chosen standard error is below 23.1. Interactive fixed effects need a balanced panel with many
 units and periods; with no factors they are pooled least squares or two-way fixed effects. After a choice logit,
 `clogit_effects` gives each alternative's probability's derivatives and elasticities in each attribute (own on the
 diagonal, cross off it; each column sums to zero) and in each characteristic of the case, averaged over the cases or

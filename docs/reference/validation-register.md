@@ -4,7 +4,7 @@
 
 Each row is one test that checks an estimator or function against something outside pymetrix: a library, another program's recorded output, a published table, a closed form, a hand calculation or recovery from simulation. [The validation page](../validation.md) describes the kinds of reference and the tolerances. "Default" tolerance is NumPy's `allclose` (relative 1e-5, absolute 1e-8). The extras are what the test needs beyond the core install (`pip install pymetrix[...]`); "test only" libraries are references, not dependencies.
 
-412 checks of 249 estimators and functions; 16 public estimators have no outside reference yet (rows with reference "none").
+418 checks of 249 estimators and functions; 16 public estimators have no outside reference yet (rows with reference "none").
 
 | Estimator or function | Reference | What is compared | Tolerance | Test | Extras |
 | --- | --- | --- | --- | --- | --- |
@@ -185,6 +185,9 @@ Each row is one test that checks an estimator or function against something outs
 | `IV` | linearmodels IV2SLS (robust, not debiased) | HC0 standard errors | 1e-10 | `tests/test_hc_covariances.py::test_iv_hc0_matches_linearmodels` | panel |
 | `IV` | statsmodels IV2SLS | 2SLS coefficients and standard errors | default | `tests/test_single_equation.py::test_iv_matches_statsmodels` |  |
 | `IV` | Bartlett sandwich on dated pairs (by hand) | IV HAC with holes | 1e-10 | `tests/test_sweep_numerical.py::test_iv_hac_uses_calendar_lags` |  |
+| `IV` | linearmodels 7.1 cragg_donald_f and kleibergen_paap_f (recorded; live where installed) | Cragg-Donald and Kleibergen-Paap rk Wald F, robust, clustered and kernel | 1e-10 | `tests/test_weak_iv_diagnostics.py::test_cragg_donald_and_kleibergen_paap_against_linearmodels` | panel |
+| `IV` | Stock and Yogo (2005), Tables 5.1, 5.2 and 5.4 | critical values | exact | `tests/test_weak_iv_diagnostics.py::test_stock_yogo_critical_values` |  |
+| `IV` | hand calculation (statsmodels first-stage F and HC0 / clustered Wald statistics) | Cragg-Donald F as the first-stage F, Kleibergen-Paap F as the robust Wald F with ivreg2's factors (one endogenous regressor) | 1e-10 | `tests/test_weak_iv_diagnostics.py::test_with_one_endogenous_regressor_they_are_the_first_stage_f_and_the_robust_wald_f` |  |
 | `IVGMM` | linearmodels IVGMM | two-step coefficients, standard errors, J statistic | 1e-8 (s.e. 1e-6) | `tests/test_gmm.py::test_two_step_gmm_matches_linearmodels` | panel |
 | `j_test` | statsmodels compare_j_test, compare_cox | statistics and p-values | 1e-10 (p 1e-8) | `tests/test_regression_extras.py::test_non_nested_against_statsmodels` |  |
 | `johansen` | statsmodels coint_johansen | trace and maximum eigenvalue statistics, eigenvalues | default | `tests/test_vecm.py::test_johansen_matches_statsmodels` |  |
@@ -204,6 +207,7 @@ Each row is one test that checks an estimator or function against something outs
 | `local_whittle` | hand regression on the log periodogram, and recovery | d estimates | 1e-10 | `tests/test_spectral.py::test_gph_and_local_whittle` |  |
 | `LocalProjection` | statsmodels OLS with HAC, horizon by horizon | responses, standard errors, observations | 1e-10 (s.e. 1e-8) | `tests/test_crosschecks.py::test_local_projections_are_horizon_by_horizon_ols` |  |
 | `LocalProjection` | linearmodels IV2SLS | LP-IV responses and standard errors | 1e-10 | `tests/test_lp_iv.py::test_each_horizon_against_iv2sls` | panel |
+| `LocalProjection` | statsmodels OLS with HAC covariance (Newey-West, h+1 lags, small-sample correction) | LP-IV effective first-stage F by horizon (one instrument: the robust Wald F) | 1e-8 | `tests/test_weak_iv_diagnostics.py::test_lp_iv_reports_each_horizons_diagnostics_and_names_weak_horizons` |  |
 | `Logit` | statsmodels Logit, Probit, Poisson | coefficients, standard errors, log likelihood | 1e-6 | `tests/test_single_equation.py::test_ml_matches_statsmodels` |  |
 | `marginal_effects` | statsmodels get_margeff | average marginal effects and standard errors | 1e-5 (s.e. 2e-3) | `tests/test_margins.py::test_against_statsmodels_get_margeff` |  |
 | `MarkovSwitching` | statsmodels MarkovRegression | log likelihood and parameters | 1e-6 (parameters 1e-4) | `tests/test_markov.py::test_matches_statsmodels` |  |
@@ -351,6 +355,7 @@ Each row is one test that checks an estimator or function against something outs
 | `shapley_r2` | R relaimpo 2.2.7 calc.relimp(type='lmg'), swiss data | LMG contributions, first and last; with a regressor always included, groups and weights | 1e-12 | `tests/test_shapley_r2.py::test_matches_relaimpo` |  |
 | `shift_share` | hand loops | AKM and AKM0 standard errors and intervals | 1e-10 | `tests/test_shift_share.py::test_akm_and_akm0_against_loops_on_a_tiny_example` |  |
 | `shift_share` | closed form (the shock-level IV equals the regional IV) | estimate and standard error | 1e-10 | `tests/test_shift_share.py::test_bhj_shock_level_iv_equals_the_regional_iv_exactly` |  |
+| `shift_share` | statsmodels first-stage F and HC0 Wald statistic (hand calculation) | classic (Cragg-Donald) and Kleibergen-Paap first-stage F's of the Bartik instrument | 1e-10 | `tests/test_weak_iv_diagnostics.py::test_shift_share_first_stage_diagnostics_and_caution` |  |
 | `simulated_moments` | recovery from simulation | mean and standard deviation | 0.03 | `tests/test_simulation_estimators.py::test_simulated_moments_recover_a_normal` |  |
 | `SmoothTransitionAR` | recovery from simulation | parameters near the true values | a few standard errors | `tests/test_smooth_transition.py::test_known_parameters_recovered` |  |
 | `SmoothTransitionAR` | least squares at fixed transition parameters (closed form) | sums of squares and coefficients | 1e-10 | `tests/test_smooth_transition.py::test_the_sums_of_squares` |  |
@@ -429,6 +434,7 @@ Each row is one test that checks an estimator or function against something outs
 | `usage_summary` | none | a read-out of the local usage counts, not an estimator: nothing to compare |  |  |  |
 | `VAR` | JMulTi (recorded) | every coefficient and standard error | three printed decimals | `tests/reference/test_reference.py::test_var_against_jmulti` |  |
 | `VAR` | statsmodels VAR | coefficients, standard errors, residual covariance, criteria | default | `tests/test_var.py::test_estimates_match_statsmodels` |  |
+| `VAR` | statsmodels OLS with HAC covariance (Newey-West, small-sample correction) | proxy SVAR's robust first-stage F of the target residual on the proxy | 1e-10 | `tests/test_weak_iv_diagnostics.py::test_proxy_svar_robust_first_stage_and_weak_proxy_caution` |  |
 | `varma` | the residual recursion by hand; statsmodels VARMAX | residuals and log likelihood; estimates against VARMAX's exact likelihood | 1e-10 (VARMAX 0.04) | `tests/test_varma.py::test_the_residuals_and_statsmodels` |  |
 | `VECM` | statsmodels VECM | alpha, beta, short-run coefficients | default | `tests/test_vecm.py::test_vecm_matches_statsmodels` |  |
 | `VintageTable` | published (IMF QNA Manual 2017, Examples 12.1 and 12.2 through qna_revisions: the real-time database and its revisions indicators, pp. 260-261) | first, second, one-year-later and latest estimates; MR, MAR, STDR and RR of each against the first | half the last printed digit (0.05 for estimates; 0.005 for the indicators) | `packages/pymetrix-official-stats/tests/test_officialstats_qna_manual.py::test_examples_12_1_and_12_2_revisions_triangle` | official-stats |

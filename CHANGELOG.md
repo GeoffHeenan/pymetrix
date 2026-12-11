@@ -45,6 +45,16 @@
 
 ### Changed
 
+- **A classic-covariance IV fit is judged by Stock and Yogo, not by 10.** Its weak-instrument caution compares the
+  Cragg-Donald F (with one endogenous regressor, the first-stage F) with Stock and Yogo's critical value for 10%
+  maximal size: 16.38 with one regressor and one instrument, higher with more instruments (19.93 with two), LIML's own
+  lower values for LIML; where those are not tabulated, the 10% relative-bias value, else 10. Fits with a first-stage
+  F between 10 and that value are now cautioned. With several endogenous regressors the caution reads the
+  Cragg-Donald F (classic) or the Kleibergen-Paap F (robust, HAC or clustered, said to be indicative) instead of each
+  regressor's F, so a fit whose individual F's all pass can be cautioned for weak joint identification, and the
+  reverse. A proxy SVAR's summary no longer calls a proxy weak by its classic F below 10: the caution reads the
+  HAC-robust F against 23.1.
+
 - **Compare rounds… picks the rounds from the store.** The dialog asks for the **Round store** first, then lists its
   rounds under **Earlier round** and **Later round**, each with when it was made and its last observed period
   ("Committee sign-off · made 2026-02-20 09:00 · data to 2024Q4"), instead of two text fields for names recalled
@@ -135,6 +145,22 @@
   count, n, is that backtest's own: the forecasts it scored, not a sample shared with other backtests. The notes go with the table into Excel and other reports without the provenance appendix.
 
 ### Added
+
+- **Weak-instrument diagnostics for every IV-type estimator.** 2SLS, LIML, IV-GMM and linear GMM fits report, in the
+  summary, the Statistics table (`fit.stats`, so `Results.stats("cragg_donald_f", "kleibergen_paap_f")`) and
+  `fit.test("first_stage").details`: the Cragg-Donald Wald F, the Kleibergen-Paap rk Wald F with a robust, HAC or
+  one-way clustered covariance, Montiel Olea and Pflueger's effective F with one endogenous regressor (now also for
+  wrapped estimators with several instruments, and for GMM), and Stock and Yogo's critical values for the design
+  (maximal size for 2SLS and LIML, relative bias for 2SLS, 1 to 30 instruments). GMM finds its endogenous regressors
+  and excluded instruments by comparing the regressors with the instruments. LP-IV's table adds each horizon's
+  effective and Kleibergen-Paap F; shift-share IV's summary gives the first stage's classic (Cragg-Donald), robust,
+  exposure-robust (AKM or BHJ) and Kleibergen-Paap F's; a proxy SVAR's gives the HAC-robust F of the target's residual
+  on the proxy (`first_stage_robust`) beside the classic one. The statistics are checked against linearmodels'
+  `cragg_donald_f` and `kleibergen_paap_f` and by hand (`estimation.weak_iv`).
+- **Weak-instrument cautions name the statistic, the threshold and the standard errors.** LP-IV results (naming the
+  weak horizons), shift-share IV (the F that goes with the chosen standard error) and proxy SVARs (Montiel Olea, Stock
+  and Watson's weak-proxy warning) now carry a "Weak instruments: ..." caution, as IV fits do, in their summary,
+  window, Problems and reports.
 
 - **ALFRED's vintages cached, several series in one call.** `read_vintages` keeps ALFRED's answer on disk
   (`~/.pymetrix/cache/alfred`, or under `$PYMETRIX_HOME`; only the observations and the request without its key,

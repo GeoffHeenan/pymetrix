@@ -48,7 +48,9 @@ def test_a_weak_classic_iv_fit_is_cautioned_with_its_first_stage_f_and_the_robus
     first = sm.OLS(f["xw"], sm.add_constant(f[["z"]])).fit()
     assert weak.extra["first_stage_F"]["xw"] == pytest.approx(first.fvalue) and first.fvalue < STAIGER_STOCK
     (caution,) = _weak(result_cautions(weak))
-    assert f"for xw is {first.fvalue:.2f}" in caution and "Staiger-Stock" in caution and "homoskedastic" in caution
+    # one endogenous regressor: the Cragg-Donald F is the first-stage F, against Stock and Yogo's 10% maximal size
+    assert f"Cragg-Donald Wald F is {first.fvalue:.2f}, below 16.38" in caution and "Stock-Yogo" in caution
+    assert "homoskedastic" in caution
     assert "Anderson-Rubin" in caution and "anderson_rubin" in caution and "Weak-instrument tests" in caution
     assert is_result_caution(f"weak: {caution}")
     assert caution in weak.summary().notes and caution in str(weak)  # in the printed summary, first
@@ -100,11 +102,13 @@ def test_a_clustered_or_hac_fit_with_strong_instruments_is_not_cautioned_and_a_w
         assert ("clustered" if isinstance(cov, Cluster) else "HAC") in caution
 
 
-def test_several_endogenous_regressors_are_cautioned_with_the_limits_of_individual_fs():
+def test_several_endogenous_regressors_are_cautioned_by_the_cragg_donald_f():
     data = _iv_data()
     weak = Equation("y2w ~ xs + x2w").fit(data, method=IV(endog=["xs", "x2w"], instruments=["z", "z2", "z3"]))
     (caution,) = _weak(result_cautions(weak))
-    assert "x2w (" in caution and "xs (" not in caution and "joint identification" in caution
+    # joint identification: the Cragg-Donald F (not each regressor's F) against Stock-Yogo for 2 regressors, 3 instruments
+    assert f"Cragg-Donald Wald F is {weak.extra['cragg_donald_F']:.2f}, below 13.43" in caution
+    assert weak.extra["cragg_donald_F"] <= min(weak.extra["first_stage_F"].values())
     strong = Equation("y2s ~ xs + x2s").fit(data, method=IV(endog=["xs", "x2s"], instruments=["z", "z2", "z3"]))
     assert min(strong.extra["first_stage_F"].values()) > STAIGER_STOCK and result_cautions(strong) == ()
 
@@ -122,9 +126,10 @@ def test_a_wrapped_robust_first_stage_f_is_an_f_not_the_wald_statistic():
     wald = float(ref.first_stage.diagnostics["f.stat"]["xw"])
     assert ours.extra["first_stage_F"]["xw"] == pytest.approx(wald / 2)
     (caution,) = _weak(result_cautions(ours))
-    assert "only indicative" in caution  # several instruments: no effective F here, the robust F against 23.1
+    assert "effective first-stage F (Montiel Olea-Pflueger)" in caution  # computed on the design, several instruments too
     one = Equation("yw ~ xw").fit(data, method=LIML(["xw"], ["z"], cov="white"))
-    assert one.extra["effective_first_stage_F"] == one.extra["first_stage_F"]  # one instrument: the robust F is it
+    # one instrument: the effective F is the robust F
+    assert one.extra["effective_first_stage_F"]["xw"] == pytest.approx(one.extra["first_stage_F"]["xw"], rel=1e-10)
 
 
 def test_a_weak_iv_step_is_a_problem_and_its_report_says_so(tmp_path):

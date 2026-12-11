@@ -36,6 +36,7 @@ from .design import (
 )
 from .fitted import FittedEquation
 from .params import point
+from . import weak_iv
 
 if TYPE_CHECKING:
     from ..data import Dataset
@@ -599,6 +600,10 @@ def _iv_linear(m: IV, eq: Equation, data: Dataset, span, where, weights, missing
     if m.cov != "classic" and len(endog_idx) == 1:  # a robust, HAC or clustered fit: the F that allows for it too
         found = _effective_first_stage(m.cov, Xt[:, endog_idx[0]], Zx, Zt[:, Zx.shape[1]:], n - Zt.shape[1] - d.absorbed, options)
         effective = {} if found is None else {d.names[endog_idx[0]]: found}
+    weak = weak_iv.diagnostics(Xt[:, endog_idx], Zt[:, Zx.shape[1]:], Zx, m.cov, groups=options["groups"], hac_lags=m.hac_lags,
+                               positions=options["positions"], absorbed=d.absorbed)  # Cragg-Donald, Kleibergen-Paap, Stock-Yogo
+    if effective:
+        weak["effective_first_stage_F"] = effective
     resid = pd.Series(ut / sw, index=d.index, name="resid")
     return FittedEquation(
         equation=eq,
@@ -607,7 +612,7 @@ def _iv_linear(m: IV, eq: Equation, data: Dataset, span, where, weights, missing
         resid=resid,
         fitted=pd.Series(d.y_observed - resid.to_numpy(), index=d.index, name="fitted"),
         stats=_hac_lags(m, len(ut), d.index) | ls_stats(d.y, ut / sw, d.w, k - q, df_resid, eq.intercept, data.kind == "time_series", bool(eq.fixed_effects), d.index)
-        | test,
+        | test | weak_iv.statistics(weak),
         provenance=provenance(eq, m, data, d.index, d.dropped, extra_variables=_instrument_variables(m)),
         design=pd.DataFrame(Xt, index=d.index, columns=d.names),
         weights=weights,
@@ -615,7 +620,7 @@ def _iv_linear(m: IV, eq: Equation, data: Dataset, span, where, weights, missing
             "instruments": pd.DataFrame(Zt, index=d.index, columns=z_names),
             "endog": list(m.endog),
             "first_stage_F": {d.names[j]: F[j] for j in endog_idx},
-            **({"effective_first_stage_F": effective} if effective else {}),
+            **weak,
             "first_stage_resid": V,
         }, test=test),
     )
