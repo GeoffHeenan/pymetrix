@@ -17,7 +17,10 @@ revised figures, and, on days the model is re-estimated, the effect of the new p
 parameters less that with the old ones, both on the new data). The parts add up to the change exactly. Bridge
 equations and MIDAS have news figure by figure too, with their parameters held fixed (``FittedBridge.news``: the
 figures added one at a time, in the order they were published); a plain function of the data has no parameters to
-hold, so its change is "new data".
+hold, so its change is "new data". Their news can be order-free too (``shapley=True``): each day's change split into
+each release's and each series' revisions' Shapley value, its impact averaged over every order the releases could
+have come in (``FittedBridge.news(..., shapley=True)``); ``track.shapley`` holds them, and the contributions, news flow
+and waterfall use them. A factor model's news needs no order (every figure at once, from its Kalman filter).
 """
 
 from __future__ import annotations
@@ -76,13 +79,31 @@ class NowcastTracking:
     label: str = ""
     provenance: Any = None
     components: tuple[str, ...] = ()  # a component bridge's components: the parts of each day's change (news rows by component)
+    shapley: pd.DataFrame | None = None  # order-free news (asked for): by day, each release's and revised series' Shapley value
+    shapley_method: str = ""  # how the Shapley values were found (exact, or sampled with a seed)
+
+    @property
+    def order_free(self) -> bool:
+        """Whether the news is split order-free (Shapley values) rather than figure by figure in the order published."""
+        return self.shapley is not None
+
+    def _impacts(self) -> pd.DataFrame:
+        """The news's parts, one row each: date, group, series, release and impact. Each new figure (in the order
+        published), or, order-free, each release's (or figure's) Shapley value; revisions are in ``path``."""
+        if self.shapley is None:
+            return self.news[["date", "group", "series", "release", "impact"]] if "release" in self.news.columns else \
+                self.news.assign(release=self.news["series"])[["date", "group", "series", "release", "impact"]]
+        rows = self.shapley[self.shapley["kind"] != "revision"]
+        return pd.DataFrame({"date": rows["date"].to_numpy(), "group": rows["group"].to_numpy(), "series": rows["series"].to_numpy(),
+                             "release": rows["player"].to_numpy(), "impact": rows["shapley"].to_numpy(float)})
 
     @property
     def parts(self) -> list[str]:
         """The columns of ``contributions``: groups (in the order given, then series in no group), new data for a model
         without news, then revisions and re-estimation when they moved the nowcast."""
         names = list(self.groups)
-        seen = [g for g in dict.fromkeys(self.news["group"]) if g not in names] if len(self.news) else []
+        impacts = self._impacts()
+        seen = [g for g in dict.fromkeys(impacts["group"]) if g not in names] if len(impacts) else []
         out = names + sorted(seen)
         if NEW_DATA in self.path.columns:
             out.append(NEW_DATA)
@@ -101,8 +122,9 @@ class NowcastTracking:
     def _by_group(self) -> pd.DataFrame:
         days = self.path.index[1:]
         frame = pd.DataFrame(0.0, index=days, columns=self.parts)
-        if len(self.news):
-            by = self.news.groupby(["date", "group"])["impact"].sum().unstack(fill_value=0.0)
+        impacts = self._impacts()
+        if len(impacts):
+            by = impacts.groupby(["date", "group"])["impact"].sum().unstack(fill_value=0.0)
             by.index = pd.PeriodIndex(by.index, freq="D")
             frame.loc[:, list(by.columns)] = by.reindex(days, fill_value=0.0).to_numpy(float)
         for c in (NEW_DATA, REVISIONS, REESTIMATION):
@@ -116,14 +138,15 @@ class NowcastTracking:
         The largest parts first, those that are not news last; parts that never moved the nowcast are left out."""
         days = self.path.index[1:]
         frame = pd.DataFrame(index=days)
-        if len(self.news):
-            if by == "indicator":
-                key = self.news["series"].astype(str)
+        impacts = self._impacts()
+        if len(impacts):
+            if by == "indicator":  # order-free, a release with several series' figures stays one part ("gr, pmi")
+                key = impacts["series"].astype(str)
             elif self.components:  # a component bridge's news rows carry their part in "release"
-                key = self.news["release"].astype(str).map(_kind_of)
+                key = impacts["release"].astype(str).map(_kind_of)
             else:
-                key = pd.Series("news", index=self.news.index)
-            long = pd.DataFrame({"date": self.news["date"].to_numpy(), "part": key.to_numpy(), "impact": self.news["impact"].to_numpy(float)})
+                key = pd.Series("news", index=impacts.index)
+            long = pd.DataFrame({"date": impacts["date"].to_numpy(), "part": key.to_numpy(), "impact": impacts["impact"].to_numpy(float)})
             frame = long.groupby(["date", "part"], sort=False)["impact"].sum().unstack(fill_value=0.0)
             frame.index = pd.PeriodIndex(frame.index, freq="D")
             frame = frame.reindex(days, fill_value=0.0)
@@ -174,7 +197,8 @@ class NowcastTracking:
             return by
         if self.components or self.groups:
             return "component" if self.components else "group"
-        released = len(self.news) and (self.news["group"].astype(str) != self.news["series"].astype(str)).any()
+        impacts = self._impacts()
+        released = len(impacts) and (impacts["group"].astype(str) != impacts["series"].astype(str)).any()
         return "release" if released else "indicator"  # a calendar's releases, or each series alone
 
     @property
@@ -202,6 +226,7 @@ class NowcastTracking:
             notes.append("Contributions: " + "; ".join(f"{k} {v:+.4g}" for k, v in totals.items()))
         if self.provenance is not None:
             notes.append(f"Parameters: {self.provenance.spec.get('reestimate', '')}")
+        notes.append(self._order_note())
         return Table(["stage", "nowcast", "change", *self._path_parts()], [r[1:] for r in rows], index=[r[0] for r in rows],
                      index_name="day", title=f"Nowcast tracking: {self.variable} {self.quarter}" + (f" ({self.label})" if self.label else ""),
                      notes=notes)
@@ -228,13 +253,37 @@ class NowcastTracking:
         frame = frame.reindex(days, fill_value=0.0)
         return frame.cumsum() if cumulative else frame
 
+    def _order_note(self) -> str:
+        """How the news was split: in the order published, or order-free (and how the Shapley values were found)."""
+        if self.shapley is not None:
+            return f"News: order-free (Shapley values; {self.shapley_method})" if self.shapley_method else "News: order-free (Shapley values)"
+        method = (self.provenance.method or {}).get("type", "") if self.provenance is not None else ""
+        if "figure by figure" in str(method):
+            return "News: figure by figure, in the order the figures were published"
+        return "News: all the figures at once (a factor model's Kalman filter: no order)" if "chained" in str(method) else \
+            "No news by figure: changes split into new data and re-estimation"
+
     def news_table(self) -> Table:
         """Every new figure, with its group."""
         frame = self.news.copy()
         frame["date"] = frame["date"].astype(str)
-        return Table.from_frame(frame.set_index("date"), title=f"News: {self.variable} {self.quarter}",
-                                notes=["impact = weight x news (observed less expected); impacts, revisions and re-estimation add up to "
-                                       "the change in the nowcast"])
+        notes = ["impact = weight x news (observed less expected); impacts, revisions and re-estimation add up to the change in the nowcast"]
+        if self.shapley is not None:
+            notes = ["impact: each figure's, added in the order published; the contributions use the order-free values "
+                     "(shapley_table)", self._order_note()]
+        return Table.from_frame(frame.set_index("date"), title=f"News: {self.variable} {self.quarter}", notes=notes)
+
+    def shapley_table(self) -> Table:
+        """The order-free split of each day's news: each release's (or figure's) and each revised series' Shapley value,
+        beside its impact in the order published."""
+        if self.shapley is None:
+            raise SpecificationError("no order-free split: ask for it with nowcast_tracking(..., shapley=True) (bridge equations and MIDAS)")
+        frame = self.shapley.copy()
+        frame["date"] = frame["date"].astype(str)
+        return Table.from_frame(frame.set_index("date"), title=f"Order-free news: {self.variable} {self.quarter}",
+                                notes=[self._order_note(), "shapley: the impact averaged over every order the releases and revisions "
+                                       "could have come in; ordered: the impact in the order published. Each day's add up to the same "
+                                       "change"])
 
     def plot(self, cumulative: bool = False) -> Any:
         """The tracking chart: the nowcast as steps over stacked bars of each day's contributions by group (with
@@ -425,7 +474,8 @@ def _fit(spec: Any, low: Dataset, high: Dataset) -> Any:
 def nowcast_tracking(model: Any, low: Dataset, high: Dataset, variable: str, quarter: Any, days: tuple[int, int] = (-180, 30),
                      step: int = 7, groups: Mapping[str, Sequence[str]] | None = None, reestimate: Any = "once",
                      lags: Mapping[str, int] | None = None, label: str = "", calendar: Any = None,
-                     weekly: Dataset | None = None) -> NowcastTracking:
+                     weekly: Dataset | None = None, shapley: bool | str = False, draws: int | None = None,
+                     seed: int | None = 0) -> NowcastTracking:
     """Follow the nowcast of ``variable`` for ``quarter`` from ``days[0]`` to ``days[1]`` days around the quarter's end,
     every ``step`` days (stopping when the quarter's figure comes out), from the data as known on each day.
 
@@ -443,6 +493,13 @@ def nowcast_tracking(model: Any, low: Dataset, high: Dataset, variable: str, qua
     day from what was known then (``weekly_to_monthly``: complete months' means, and the month so far as ``name_mtd``)
     and put beside ``high``, as in ``nowcast_backtest``.
 
+    ``shapley``: False (the default) splits a bridge equation's or MIDAS model's news figure by figure in the order
+    published; True (or "release") order-free, each day's change into each release's and each series' revisions'
+    Shapley value ("figure": each figure's), exact while the orders are few enough, else over ``draws`` orders drawn
+    with ``seed`` (``FittedBridge.news``). The values are in ``shapley`` and the contributions, news flow and waterfall
+    use them; ``news`` keeps each figure's impact in the order published. A factor model's news has no order to free
+    it of (every figure at once), so ``shapley`` changes nothing there, and says so.
+
     The parts of each day's change (news by figure, revisions, re-estimation) add up to the change exactly."""
     from .metadata import Provenance
     from .nowcast_backtest import _REESTIMATE, _calendar_text, _Known, _reestimate_text
@@ -453,6 +510,9 @@ def nowcast_tracking(model: Any, low: Dataset, high: Dataset, variable: str, qua
         reestimate = int(reestimate)
     if not isinstance(reestimate, (int, np.integer)) and reestimate not in _REESTIMATE:
         raise SpecificationError(f"reestimate is one of {', '.join(_REESTIMATE)} or a number of days; not {reestimate!r}")
+    if shapley not in (False, None, True, "release", "figure"):
+        raise SpecificationError(f"shapley is False (news in the order published), True or 'release' (order-free, by release) or "
+                                 f"'figure' (order-free, by figure); not {shapley!r}")
     q = pd.Period(str(quarter), freq="Q")
     spec = _model(model, variable)
     from .nowcast_components import ComponentBridge
@@ -460,9 +520,17 @@ def nowcast_tracking(model: Any, low: Dataset, high: Dataset, variable: str, qua
     if isinstance(spec.spec, ComponentBridge):  # each day's change by component, and within each by release
         from .nowcast_components import track_components
 
+        if shapley:
+            raise SpecificationError("order-free news (shapley=) is for a bridge equation's or MIDAS model's own tracking; a "
+                                     "component bridge's is split by component, each in the order published")
+
         return track_components(spec.spec, low, high, variable, q, days, step, groups, reestimate, lags, label, calendar, weekly)
     group_of = _group_of(groups)
     figures = _by_figure(spec)  # news figure by figure: a factor model's, or a bridge equation's or MIDAS model's
+    if shapley and not figures:
+        raise SpecificationError("order-free news (shapley=) needs news figure by figure: a bridge equation or MIDAS model "
+                                 "(a function of the data has no news, only new data)")
+    order_free = bool(shapley) and not spec.is_factor  # a factor model's news is all at once: nothing to average over
     lags = dict(lags or {}) or None  # series made from others are dated by the figures they use (release_days)
     if calendar is not None:
         resolved = calendar.for_data(high).for_data(low)
@@ -485,7 +553,7 @@ def nowcast_tracking(model: Any, low: Dataset, high: Dataset, variable: str, qua
     if not known:
         raise NowcastBacktestError(f"{variable} for {q} is already published on the first day ({dates[0].date() if dates else ''})")
     flags = _estimation_days(known, reestimate if spec.refits else "each")
-    rows, news_rows = [], []
+    rows, news_rows, shapley_rows, shapley_methods = [], [], [], []
     fitted, previous_key, value, previous_data = None, None, np.nan, None
     for k, (day, new) in enumerate(zip(known, flags)):
         lo, hi, _ = at(low, high, day)
@@ -509,9 +577,23 @@ def nowcast_tracking(model: Any, low: Dataset, high: Dataset, variable: str, qua
                     fitted, value = updated, float(news.after)
             elif figures:
                 if key != previous_key:  # the figures added one at a time to the last day's data, parameters held fixed
-                    news = fitted.news(lo, hi, *previous_data, period=str(q), calendar=calendar, lags=lags)
+                    news = fitted.news(lo, hi, *previous_data, period=str(q), calendar=calendar, lags=lags,
+                                       **({"shapley": shapley, "draws": draws, "seed": seed} if order_free else {}))
                     impact = float(news.details["impact"].sum()) if news.available else np.nan
                     parts["news"], parts[REVISIONS] = impact, float(news.revisions) if news.available else np.nan
+                    if order_free and news.shapley is not None:  # the day's parts order-free: they add up to the same change
+                        free = news.shapley
+                        revision = free["kind"] == "revision"
+                        if news.available:
+                            parts["news"] = float(free.loc[~revision, "shapley"].sum())
+                            parts[REVISIONS] = float(free.loc[revision, "shapley"].sum())
+                        shapley_methods.append(news.shapley_method)
+                        for r in free.itertuples(index=False):
+                            names = [x.strip() for x in str(r.series).split(",") if x.strip()]
+                            group = ", ".join(dict.fromkeys(group_of.get(x, x) for x in names)) if r.kind != "revision" else REVISIONS
+                            shapley_rows.append({"date": day, "player": r.player, "kind": r.kind, "released": r.released,
+                                                 "figures": r.figures, "series": r.series, "group": group, "shapley": r.shapley,
+                                                 "ordered": r.ordered, "se": r.se})
                     for d in news.details.itertuples(index=False):
                         news_rows.append({"date": day, "period": d.period, "series": d.series, "group": group_of.get(d.series, d.series),
                                           "observed": d.observed, "expected": d.expected, "news": d.news, "weight": d.weight, "impact": d.impact})
@@ -539,6 +621,12 @@ def nowcast_tracking(model: Any, low: Dataset, high: Dataset, variable: str, qua
     news_frame = pd.DataFrame(news_rows, columns=["date", "period", "series", "group", "observed", "expected", "news", "weight", "impact"])
     if len(news_frame):
         news_frame["date"] = pd.PeriodIndex(pd.DatetimeIndex(news_frame["date"]), freq="D")
+    shapley_frame, shapley_method = None, ""
+    if order_free:
+        shapley_frame = pd.DataFrame(shapley_rows, columns=SHAPLEY_COLUMNS)
+        if len(shapley_frame):
+            shapley_frame["date"] = pd.PeriodIndex(pd.DatetimeIndex(shapley_frame["date"]), freq="D")
+        shapley_method = _methods_text(shapley_methods)
     actual = float(low.frame[variable].astype(float).get(q, np.nan))
     from ._capture import data_fingerprint
     from ._version import __version__
@@ -551,12 +639,39 @@ def nowcast_tracking(model: Any, low: Dataset, high: Dataset, variable: str, qua
               "publication lags": dict(lags) if lags else "each series' release_lag",
               **({"release calendar": _calendar_text(calendar)} if calendar is not None else {}),
               **({"weekly": f"{', '.join(weekly.names)} by {weekly.frame.index.freqstr}, made monthly on each day (month to date)"}
-                 if weekly is not None else {})},
+                 if weekly is not None else {}),
+              **({"news order": _order_text(shapley, spec.is_factor, draws, seed)} if shapley else {})},
         method={"type": "nowcast tracking: news chained between days (data as known on each day, not revised)" if spec.is_factor
-                else ("nowcast tracking: news figure by figure (added one at a time in the order published, parameters held fixed), "
+                else ("nowcast tracking: news order-free (each release's and revised series' Shapley value over the orders they "
+                      "could have come in, parameters held fixed), chained between days" if order_free else
+                      "nowcast tracking: news figure by figure (added one at a time in the order published, parameters held fixed), "
                       "chained between days" if figures else "nowcast tracking: changes split into new data and re-estimation"),
-                "estimations": int(sum(flags)) if spec.refits else 0},
+                "estimations": int(sum(flags)) if spec.refits else 0,
+                **({"order-free": f"Shapley values, {shapley_method}"} if shapley_method else {})},
         sample=(str(known[0].date()), str(known[-1].date())), nobs=len(path), dropped=len(dates) - len(known), package_version=__version__,
         data_fingerprint=data_fingerprint(high) or "")
     grouped = {str(g): tuple([v] if isinstance(v, str) else v) for g, v in (groups or {}).items()}
-    return NowcastTracking(variable, str(q), path, news_frame, actual, grouped, label, prov)
+    return NowcastTracking(variable, str(q), path, news_frame, actual, grouped, label, prov, shapley=shapley_frame,
+                           shapley_method=shapley_method)
+
+
+SHAPLEY_COLUMNS = ["date", "player", "kind", "released", "figures", "series", "group", "shapley", "ordered", "se"]
+
+
+def _order_text(shapley: Any, factor: bool, draws: int | None, seed: int | None) -> str:
+    """The news order asked for, in words, for the provenance."""
+    if factor:
+        return "order-free asked for: a factor model's news is all the figures at once, so the same"
+    by = "each figure" if shapley == "figure" else "each release"
+    return f"order-free (Shapley values of {by} and each series' revisions; draws {draws or 'automatic'}, seed {seed})"
+
+
+def _methods_text(methods: Sequence[str]) -> str:
+    """How each day's Shapley values were found, in one line: exact on every day, or sampled on some."""
+    methods = [m for m in methods if not m.startswith("none")]
+    if not methods:
+        return "no new figures"
+    sampled = [m for m in methods if m.startswith("sampled")]
+    if not sampled:
+        return f"exact on each of the {len(methods)} days with new figures"
+    return f"sampled on {len(sampled)} of the {len(methods)} days with new figures ({sampled[0]}), exact on the rest"

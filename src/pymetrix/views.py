@@ -1772,6 +1772,8 @@ def _register_nowcast_evaluation() -> None:
             out.append((f"Within {component}", _frame_table(within, f"{component}'s contribution to each day's change, by release and part")))
         if len(obj.news):
             out.append(("News", obj.news_table()))
+        if getattr(obj, "shapley", None) is not None and len(obj.shapley):  # order-free: each day's Shapley values
+            out.append(("Order-free", obj.shapley_table()))
         return [*out, *_provenance(obj)]
 
 
