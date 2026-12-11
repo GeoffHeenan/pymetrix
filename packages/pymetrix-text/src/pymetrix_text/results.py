@@ -144,6 +144,24 @@ class ComplexityResult(TextMeasures):
 
 
 @dataclass(frozen=True, eq=False)
+class ConceptualComplexityResult(TextMeasures):
+    """Conceptual complexity by document, with its components (the jargon share, the share dispersed within topics,
+    the coverage weight and the topics covered); ``by_topic`` is the evidence: each document's topics with their
+    jargon words, the terms used, the concentration psi, its scale 2^(log10 psi) and the adjusted count."""
+
+    by_topic: pd.DataFrame = field(default_factory=pd.DataFrame)
+
+    title: ClassVar[str] = "Conceptual complexity"
+
+    def by_topic_table(self, limit: int = 1000) -> Any:
+        from pymetrix.extension import frame_table
+
+        shown = self.by_topic.head(limit)
+        return frame_table(shown.reset_index(drop=True), "Each document's jargon by topic"
+                           + (f" (the first {limit} of {len(self.by_topic)})" if len(self.by_topic) > limit else ""))
+
+
+@dataclass(frozen=True, eq=False)
 class SimilarityResult(TextMeasures):
     """The cosine similarity of paired documents: one row per pair (its key, the date of the left side's first
     document, both sides' ids and words)."""

@@ -36,7 +36,7 @@ NOT_IN_ALL = {
     "pymetrix-r": "not yet on PyPI",
     "pymetrix-official-stats": "not yet on PyPI",
     "pymetrix-psets": "not yet on PyPI; PSETS itself installs from its repository",
-    "pymetrix-text": "not yet on PyPI (phase 1 of docs/design/text-plugin.md)",
+    "pymetrix-text": "not yet on PyPI (phases 1 and 2 of docs/design/text-plugin.md)",
 }
 
 

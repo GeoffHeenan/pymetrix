@@ -869,6 +869,14 @@ def _text_corpus() -> Any:
     return Corpus.example("fictional_mpc")
 
 
+@functools.cache
+def _text_topics() -> Any:
+    from pymetrix_text import TopicModel
+
+    return TopicModel(topics=4, seed=1, iterations=50).fit(_text_corpus().where(kind="statement").clean().terms(
+        min_df=2, max_df=0.9))
+
+
 if __import__("importlib.util").util.find_spec("pymetrix_text") is not None:
     BUILDERS.update({
         "Corpus": _text_corpus,
@@ -880,6 +888,13 @@ if __import__("importlib.util").util.find_spec("pymetrix_text") is not None:
         "ComplexityResult": lambda: __import__("pymetrix_text").complexity(_text_corpus().where(kind="statement")),
         "SimilarityResult": lambda: __import__("pymetrix_text").similarity(
             _text_corpus().where(role="answer"), _text_corpus().where(role="question"), pair_by="event"),
+        "ConceptualComplexityResult": lambda: __import__("pymetrix_text").conceptual_complexity(
+            _text_corpus().where(kind="statement"), __import__("pymetrix_text").Dictionary.example("jargon")),
+        "TopicModel": lambda: __import__("pymetrix_text").TopicModel(topics=4, seed=1),
+        "FittedTopicModel": _text_topics,
+        "TopicShares": lambda: _text_topics().shares(),
+        "TopicComparison": lambda: __import__("pymetrix_text").TopicModel(seed=1, iterations=20).compare(
+            _text_corpus().where(kind="statement").clean().terms(min_df=2, max_df=0.9), topics=(2, 3)),
     })
 
 

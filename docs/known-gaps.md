@@ -765,6 +765,28 @@ an audit of the nowcasting workflow against central-bank practice):
   t errors: skewed-t margins are fitted to its standardised residuals afterwards, not estimated with the GARCH, though
   `GARCH(dist="skewt")` itself is available for single equations.
 
+## Text (plugin)
+
+- **Text as data** (`pymetrix-text`, phases 1 and 2 of docs/design/text-plugin.md): corpora, tf-idf and similarity,
+  dictionary tone, readability and jargon, conceptual complexity, topic models and the measures as series. Not yet
+  built: temporal orientation (the share of sentences about the future and the past, phase 3), embeddings, text
+  regression and the PDF reader (phase 4). The rules are for English only.
+- **Topic models** are LDA only (no structural or dynamic topic models, no correlated topics), fitted with one worker
+  and a fixed seed. Variational fits can stop in a local optimum that merges two topics and splits another: fit with
+  two or three seeds and compare them with `fit.match(other)`. A Gibbs fit (tomotopy) repeats exactly on one machine,
+  but processors that tomotopy drives with different instruction sets can give different chains; provenance names
+  the set. The number of topics is the user's choice: `TopicModel.compare` reports coherence and held-out perplexity,
+  and the held-out perplexity takes each held-out document's shares from its own words, so it is optimistic.
+- **Replaying a topic model refits it.** A saved project keeps the fitted topics and shows them without refitting,
+  but a step that is run again refits and replaces them; the refit is not compared with the saved topics.
+- **Shares of documents not in the fit** (`transform`): for the Gibbs engine they come from a deterministic fixed
+  point at the fitted topics, not from sampling, so they are close to, but not the same as, what tomotopy's own
+  inference would give.
+- **Conceptual complexity** is checked against values worked by hand and the example corpus's planted jargon, not
+  against the working paper's own numbers (no replication files have been published), and is published under a
+  neutral name until its authors agree to its being named after them. It needs a jargon list in which each term belongs to
+  one topic; the paper's list merges published glossaries, so none is shipped beyond a small example.
+
 ## Reports and figures
 
 - **Reports** write Word, Excel, HTML and Markdown, but not PowerPoint or PDF. Charts are
