@@ -1,5 +1,52 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Weak-instrument-robust confidence sets, found exactly.** With one endogenous regressor, every linear IV, LIML,
+  IV-GMM and GMM fit keeps what the Anderson-Rubin and conditional likelihood ratio (CLR) tests need, and
+  `fit.weak_iv_robust(alpha=0.05, value=0)` gives both sets and both tests of `value`: the Anderson-Rubin set with the
+  fit's own covariance (classic, the F test exact with normal errors; White, HC0 to HC5, HAC or clustered, a Wald
+  test with that covariance), and Moreira's (2003) CLR set when the covariance is classic. Neither uses a grid: the
+  Anderson-Rubin set is where a quadratic matrix inequality holds (its ends the real roots of a quadratic
+  eigenvalue problem; one quadratic with one instrument or classic errors), and the CLR set is {b : T'T(b) >= q*}
+  (Mikusheva 2010), q* from the CLR critical value, itself one integral (no simulation). A set is an interval, two
+  rays, the whole line or (Anderson-Rubin, over-identified) empty, and says so ("(-∞, -1.5] ∪ [0.25, ∞)", "empty:
+  ... the over-identifying restrictions themselves are rejected"); with several instruments and a robust covariance
+  it may be a union of more pieces. A fit with weak instruments shows them in its summary under
+  "Weak-instrument-robust inference", and every such fit's window has a **Weak-IV robust** tab. CLR is given for
+  homoskedastic errors only: its robust versions (Kleibergen's, Andrews' conditional linear combination tests) have
+  no exact inversion and can lose power without homoskedasticity, and with one instrument the robust Anderson-Rubin
+  test is already the efficient one.
+- **`conditional_lr` and `conditional_lr_set`** test and invert Moreira's CLR on an equation and data, as
+  `anderson_rubin` does; `anderson_rubin` and `anderson_rubin_set` take every covariance a fit takes (`cov="hc3"`,
+  `"hac"` with `hac_lags`, `Cluster(...)`), and `anderson_rubin_set` without a grid returns the exact set (a
+  `ConfidenceSet`; with a grid, the table as before). **Test → Weak-instrument tests…** offers the conditional LR
+  test and set, finds the Anderson-Rubin set exactly unless a grid is given, and uses the fit's covariance ("as
+  fitted"), which the generated script writes out (a `Cluster(...)` included).
+- **LP-IV: an Anderson-Rubin set at every horizon.** `FittedLocalProjection.weak_iv_robust()` (and the result's
+  Weak-IV robust tab) gives each horizon's set for the response at the bands' coverage, with the horizon's HAC,
+  robust or clustered covariance and in the responses' scale; the weak-instrument caution points to it.
+- **Checks:** the robust Anderson-Rubin statistic equals R's sandwich (`vcovHC` HC0, HC1 and HC3, `vcovCL`,
+  `NeweyWest`) to 1e-9; the sets' ends are where statsmodels' Wald tests reject, for each covariance; the classic set
+  is the quadratic inequality solved by hand in each of the four shapes; the Anderson-Rubin F's minimum is
+  linearmodels' LIML estimate, at (kappa - 1)(n - L)/k; the CLR p-value matches two million simulated draws; LR and
+  T'T match a hand computation from the reduced form; both tests keep their 5% size with weak instruments.
+
+### Changed
+
+- **Test → Weak-instrument tests… uses the fit's covariance and finds the set exactly by default.** Its Covariance
+  now starts at "as fitted" (it was classic) and its Grid empty (it was -1, 1, 81), so the Anderson-Rubin test of a
+  robust, HAC or clustered fit (GMM fits are White by default) now uses that covariance, and the set comes as
+  intervals rather than a table of grid points. Steps saved before keep the classic covariance and the grid they ran
+  with (the dialog's schema 2 migrates them).
+- **The weak-instrument caution names the new sets:** "... the conditional likelihood ratio (CLR) set or Stock-Wright
+  (Test → Weak-instrument tests…; fit.weak_iv_robust(), anderson_rubin_set, conditional_lr_set, stock_wright)", and
+  LP-IV's points to its Anderson-Rubin sets by horizon.
+- **`anderson_rubin` with a fixed-effects equation** counts the absorbed effects in the F test's degrees of freedom,
+  as the fit does.
+
 ## 0.1.0a27: a welcome tour, weak-instrument diagnostics, news for bridge equations and a Lab Book for referees (11 December 2026)
 
 The main additions, each detailed in its section below:

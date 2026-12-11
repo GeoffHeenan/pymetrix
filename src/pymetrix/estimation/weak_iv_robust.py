@@ -18,7 +18,7 @@ The CLR test (Moreira 2003) uses S = (Z'Z)^1/2 Pi b0 / (b0' Omega b0)^1/2 and T 
 (a0' Omega^-1 a0)^1/2, with Pi the instruments' coefficients for (y, x) given W, Omega the reduced form's error
 covariance, b0 = (1, -b) and a0 = (b, 1): LR = (S'S - T'T + ((S'S + T'T)^2 - 4 (S'S T'T - (S'T)^2))^1/2) / 2, its
 critical value depending on T'T. The p-value is P(LR > lr | T'T) with S ~ N(0, I_k) independent of T, a
-one-dimensional integral (Andrews, Moreira and Stock 2007). As S'S + T'T and S'S T'T - (S'T)^2 do not depend on b,
+one-dimensional integral (as in Andrews, Moreira and Stock 2006). As S'S + T'T and S'S T'T - (S'T)^2 do not depend on b,
 LR = lambda_max - T'T, lambda_max the larger eigenvalue of Omega^-1/2 Pi' Z'Z Pi Omega^-1/2, and since T'T plus its
 critical value increases with T'T, the set is {b : T'T(b) >= q*}, q* solving q + c(q) = lambda_max: a quadratic
 inequality in b (Mikusheva 2010). It always contains the LIML estimate, so it is never empty. With one instrument CLR
@@ -261,7 +261,7 @@ def ar_set(s: Mapping[str, Any], alpha: float = 0.05) -> ConfidenceSet:
     Q2 = q * C - np.outer(gx, gx)
     pieces = _matrix_set(Q0, Q1, Q2)
     scale = float(s["scale"])
-    return ConfidenceSet(str(s["endog"]), tuple((lo * scale, hi * scale) for lo, hi in pieces), 1 - alpha, "Anderson-Rubin",
+    return ConfidenceSet(str(s["endog"]), tuple((float(lo * scale), float(hi * scale)) for lo, hi in pieces), 1 - alpha, "Anderson-Rubin",
                          str(s.get("covariance", "classic")))
 
 
@@ -286,7 +286,7 @@ def ar_test(s: Mapping[str, Any], value: float) -> tuple[float, float, str, Any]
 def clr_pvalue(lr: float, qt: float, k: int) -> float:
     """P(LR > ``lr`` | T'T = ``qt``) under the null, with k instruments: LR = (Q1 + Qk - qt + ((Q1 + Qk + qt)^2 -
     4 Qk qt)^1/2) / 2, Q1 ~ chi-squared(1) and Qk ~ chi-squared(k - 1) independent. LR > m exactly when
-    Q1 > m (m + qt - Qk) / (m + qt), so the p-value is one integral over Qk (Andrews, Moreira and Stock 2007)."""
+    Q1 > m (m + qt - Qk) / (m + qt), so the p-value is one integral over Qk."""
     from scipy.integrate import quad
     from scipy.special import erfc, gammaln
 
@@ -369,7 +369,7 @@ def clr_set(s: Mapping[str, Any], alpha: float = 0.05) -> ConfidenceSet:
         M = Oi @ G.T @ G @ Oi - qstar * Oi
         pieces = _matrix_set(np.array([[M[1, 1]]]), np.array([[2 * M[0, 1]]]), np.array([[M[0, 0]]]))
     scale = float(s["scale"])
-    return ConfidenceSet(str(s["endog"]), tuple((lo * scale, hi * scale) for lo, hi in pieces), 1 - alpha,
+    return ConfidenceSet(str(s["endog"]), tuple((float(lo * scale), float(hi * scale)) for lo, hi in pieces), 1 - alpha,
                          "conditional likelihood ratio", "classic")
 
 

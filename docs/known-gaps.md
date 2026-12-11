@@ -117,8 +117,19 @@ blocking you, say so: that is how priorities get set.
   only, held to their conservative 23.1 (no K_eff-specific or TSLS-bias critical values), and the Sanderson-Windmeijer
   F's are not computed. GMM and IV-GMM are held to the 2SLS tables (Stock and Yogo give none for GMM). The proxy
   SVAR's weak-proxy caution has no weak-instrument-robust confidence sets for the responses (Montiel Olea, Stock and
-  Watson 2021) to go with it, and its bootstrap bands are not robust to a weak proxy; LP-IV has no weak-IV-robust
-  bands either (each horizon's regression takes `anderson_rubin` and `anderson_rubin_set`).
+  Watson 2021) to go with it: a response there is a ratio of two reduced-form quantities at every horizon and
+  impulse, with the VAR's coefficients estimated too, so its Anderson-Rubin set is not the single-equation one and is
+  not computed; its bootstrap bands are not robust to a weak proxy.
+- **Weak-instrument-robust sets** (`fit.weak_iv_robust()`, `anderson_rubin_set`, `conditional_lr_set`) are for one
+  endogenous regressor in a linear equation: with several, only the joint Anderson-Rubin test of all their
+  coefficients is meaningful and there is no projection-based or subvector set (Guggenberger, Kleibergen and
+  Mavroeidis), and nonlinear (explicit-form) IV and GMM, systems and panel IV have none. Moreira's CLR is given for
+  homoskedastic (classic) errors only; there is no robust CLR (Kleibergen 2005, or Andrews' 2016 conditional linear
+  combination tests), no Kleibergen K (LM) or J test set apart from the LM statistic in `conditional_lr`'s details,
+  and no tF procedure (Lee, McCrary, Moreira and Porter 2022): with one instrument the Anderson-Rubin set is the
+  efficient robust answer, with the fit's covariance. A weighted IV fit's sets use the weighted data; the standalone
+  `anderson_rubin` functions take no weights. LP-IV has Anderson-Rubin sets by horizon but its bands are not drawn
+  from them, and its bootstrap bands are not robust to weak instruments.
 - **GMM on moment functions** (`MomentGMM`) is code only, with numerical derivatives, and has no dialog (a Python
   function cannot be a dialog field).
 - **Regression without a formula** (`pymetrix.ols`) is least squares only (no IV, ML or fixed effects to absorb:
