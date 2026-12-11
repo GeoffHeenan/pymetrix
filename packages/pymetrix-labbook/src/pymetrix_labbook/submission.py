@@ -873,6 +873,14 @@ def verify_submission(target: str | Path, project: str | Path | None = None, *, 
     (``replay``, ``trust`` and ``sources`` as there); each output's numbers are recomputed from the replay (or from the
     lab book's record), and its bytes compared with the inventory; with ``rerun``, a pymetrix export whose bytes
     differ is run again into a scratch folder. Nothing is written into the deposit."""
+    return _verify_submission(target, project, replay=replay, trust=trust, sources=sources, rerun=rerun)[0]
+
+
+def _verify_submission(target: str | Path, project: str | Path | None = None, *, replay: bool = True,
+                       trust: bool | None = None, sources: Any = None,
+                       rerun: bool = True) -> tuple[SubmissionVerification, Inventory | None, Any, Any]:
+    """``verify_submission``, with the inventory, the replayed session and the workfile's lab book (each None when
+    not read), for ``compare_submissions``."""
     from .verify import _verify
 
     target = Path(target)
@@ -925,7 +933,7 @@ def verify_submission(target: str | Path, project: str | Path | None = None, *, 
         except (ValueError, KeyError):
             chain = None
     if inventory is None:
-        return result
+        return result, None, session, chain
     tolerance = inventory.data.get("tolerance") if isinstance(inventory.data.get("tolerance"), Mapping) else TOLERANCE
     cells: dict[str, list[dict[str, str]] | None] = {}
     for output in inventory.outputs:
@@ -983,4 +991,4 @@ def verify_submission(target: str | Path, project: str | Path | None = None, *, 
         result.notes.append(f"at export: {note}")
     if session is None and replay is False:
         result.notes.append("the replay was not run: numbers were compared with the lab book's record, not replayed")
-    return result
+    return result, inventory, session, chain

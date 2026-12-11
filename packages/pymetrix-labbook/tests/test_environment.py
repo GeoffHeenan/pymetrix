@@ -244,10 +244,53 @@ def test_a_single_workfile_verification_says_its_scope_and_lists_declared_branch
     result = verify(path)
     assert result.ok and result.scope == "This workfile only" and result.fits == 2
     assert result.branches == {"study-k7.pymx": "missing", "study-r2.pymx": "present", "study-x.pymx": "missing"}
-    assert ("Scope: This workfile only · 2 fits recorded in this workfile · declared branches: present study-r2.pymx; "
-            "missing study-k7.pymx, study-x.pymx (not compared)") in str(result)
+    assert ("Scope: This workfile only · 2 fits recorded in this workfile · declared branches: study-r2.pymx: same "
+            "sample, identical results (2 shared fits); missing study-k7.pymx, study-x.pymx") in str(result)
     alone = verify(folder / "study-r2.pymx", replay=False)
     assert "Scope: This workfile only · 2 fits recorded in this workfile" in str(alone)
+
+
+def _digest(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def test_each_declared_branch_present_is_compared_read_only(folder):
+    path = _study(folder)
+    branch = load_project(path)
+    branch.run(FitEquation("c ~ y", name="fit", cov="hac", hac_lags=4, start="2000Q3"))  # another sample
+    branch.run(FitEquation("c ~ y", name="fit_k", start="2001Q1"))
+    save_project(branch, folder / "study-k7.pymx")
+    same = load_project(path)
+    save_project(same, folder / "study-r2.pymx")
+    b = load_project(path)
+    declare_branches(b, ["study-k7.pymx", "study-r2.pymx", "study-gone.pymx"])
+    save_project(b, path)
+    before = {n: (_digest(folder / n), (folder / n).stat().st_mtime_ns) for n in ("study-k7.pymx", "study-r2.pymx")}
+    result = verify(path)
+    assert result.ok
+    k7 = result.branch_verdicts["study-k7.pymx"]
+    assert k7.startswith("different sample (") and "dropped" in k7 and "different results (1 shared fit; 1 only there)" in k7
+    assert result.branch_verdicts["study-r2.pymx"] == "same sample, identical results (1 shared fit)"
+    line = result.scope_line
+    assert line.startswith("This workfile only · 1 fit recorded in this workfile · declared branches: study-k7.pymx: ")
+    assert line.endswith("study-r2.pymx: same sample, identical results (1 shared fit); missing study-gone.pymx")
+    record = verify(path, replay=False)  # without a replay, from the two lab books' records
+    assert record.branch_verdicts["study-r2.pymx"] == ("same sample, identical results (1 shared fit; from the lab book "
+                                                       "records)")
+    assert "different results" in record.branch_verdicts["study-k7.pymx"]
+    after = {n: (_digest(folder / n), (folder / n).stat().st_mtime_ns) for n in ("study-k7.pymx", "study-r2.pymx")}
+    assert after == before  # never written
+
+
+def test_a_branch_that_is_not_a_workfile_is_reported_not_raised(folder):
+    path = _study(folder)
+    (folder / "notes.pymx").write_text("not a project")
+    b = load_project(path)
+    declare_branches(b, ["notes.pymx"])
+    save_project(b, path)
+    result = verify(path, replay=False)
+    assert result.ok and result.branch_verdicts["notes.pymx"].startswith("not compared (")
+    assert "declared branches: notes.pymx: not compared (" in result.scope_line and result.scope_line.endswith("missing none")
 
 
 def test_a_preparation_environment_run_outside_pymetrix_can_be_declared(folder):

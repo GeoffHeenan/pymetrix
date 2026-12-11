@@ -30,7 +30,8 @@ INSTRUCTIONS = """You are helping a person audit a research project from its lab
 record of every step of the work in pymetrix, including steps undone, failed or removed, the project brief, notes and \
 any pre-registered plan. The tools only read it.
 
-- Start from verify_report and summary (and verify_submission for a publication deposit), then look closer with entries, brief, deviations and specifications.
+- Start from verify_report and summary (and verify_submission for a publication deposit, compare_submission for two \
+of them), then look closer with entries, brief, deviations and specifications.
 - Cite the lab-book entries (their numbers) behind every statement.
 - Flag patterns for the person to judge: work before the brief or plan, data read before a plan was locked, changes \
 of sample or specification right after a result, hypotheses added after results on them, many specifications tried \
@@ -178,6 +179,17 @@ class AuditTools:
                                        "not complete: " + "; ".join(result.errors + problems))
         return text
 
+    def compare_submission(self, other: str, inventory: str = "", replay: bool = False, tolerance: float = 1e-8) -> str:
+        from .submission import INVENTORY
+        from .submission_compare import compare_submissions
+
+        mine = Path(inventory) if inventory else self.path.parent / INVENTORY
+        theirs = Path(other)
+        mine, theirs = (p if p.is_absolute() else self.path.parent / p for p in (mine, theirs))
+        result = compare_submissions(mine, theirs, tolerance, replay=replay)
+        return str(result) + ("\n\nNumerical differences beyond the tolerance: "
+                              + ("yes" if result.numerical_differences else "none"))
+
     def verify_report(self, replay: bool = False, strict: bool = False) -> str:
         from .verify import verify
 
@@ -247,5 +259,15 @@ def build_audit_server(path: str | Path) -> Any:
         headline names what does not match: "Workfile verified. Figure 1 does not match the revised submission."
         Nothing is run again or written."""
         return tools.verify_submission(inventory, replay, strict)
+
+    @server.tool(structured_output=False)
+    def compare_submission(other: str, inventory: str = "", replay: bool = False, tolerance: float = 1e-8) -> str:
+        """This project's deposit (SUBMISSION.json beside it, or ``inventory``) against another deposit (``other``: a
+        folder, inventory or zip archive, e.g. the revised submission), criterion by criterion: the fits and
+        citations in only one, the shared fits' samples, coefficients and standard errors beyond the absolute
+        ``tolerance``, fingerprint-scheme differences, the publication files' bytes, the environments (context,
+        never a failure) and each workfile's replay. Without ``replay`` the fits are the lab books' records. Its
+        headline reads like "Same fits and numbers; Figure 1 bytes differ". Nothing is written."""
+        return tools.compare_submission(other, inventory, replay, tolerance)
 
     return server
