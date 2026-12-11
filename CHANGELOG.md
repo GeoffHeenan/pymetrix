@@ -170,6 +170,36 @@
 
 ### Plugins
 
+- **pymetrix-text, phase 2: topic models and conceptual complexity** (docs/design/text-plugin.md, section 14; from a
+  clone, `pip install -e packages/pymetrix-text`).
+  - `TopicModel(topics=8, seed=20261208).fit(corpus.terms(min_df=2, max_df=0.9))` fits latent Dirichlet allocation
+    to counts: scikit-learn's variational Bayes (batch, the base install) or, with `engine="gibbs"`, tomotopy's
+    collapsed Gibbs sampler (the new optional `[gibbs]` extra; without it the dialog and the error say how to install
+    it). A seed is required and one worker is used, so a fit repeats exactly; provenance records the engine and its
+    version, every setting with the defaults applied, the vocabulary's fingerprint and the iterations run.
+  - `FittedTopicModel` keeps its own numbers (the topic-term matrix, vocabulary, shares and variational parameters;
+    no library object), so a saved project reopens with the same topics, and `transform` still works there. It has
+    `top_terms`, `label({0: "inflation"})`, `shares()` (a `TopicShares` measure by document for `to_series`; from a
+    fit to sentences, by sentence or averaged within each document, by number or by words), `transform(dtm)` (other
+    documents at the fitted topics), `coherence()` (UMass, equal to gensim's), `perplexity()`, `statistics()` and
+    `match(other)` (topics paired by the Hungarian assignment on the Hellinger distance).
+    `TopicModel.compare(dtm, topics=(5, 10, 15))` reports mean coherence and held-out perplexity by number of topics.
+  - `conceptual_complexity(corpus, jargon)` adjusts the jargon share for how jargon spreads over the terms of each
+    topic and over topics (the jargon list's categories), with its components (jargon share, dispersed share, coverage
+    weight, topics covered) and a By topic view. It is published under this neutral name, from the user's own jargon
+    list, until the authors of the working paper it follows agree to its being named after them.
+  - In the app: Text → Conceptual complexity…, Topic model…, Label topics…, Topic shares… and Compare numbers of
+    topics…; views of the fit (Summary, Top terms, a heat map of shares by year, Statistics, Coherence), its shares
+    and the comparison; the help topic `text-topic-models`, and conceptual complexity in `text-complexity`.
+  - Checks: the same seed gives identical topics twice, in a second process and after a project is saved and
+    reopened; on a corpus simulated from ten known topics, scikit-learn's and tomotopy's topics are each within a
+    Hellinger distance of 0.2 of the truth and of each other, and gensim's within 0.35; coherence equals gensim's
+    `CoherenceModel(coherence="u_mass")` to 1e-10; conceptual complexity's components match a toy corpus worked by
+    hand, and the index ranks the example corpus's 2022 statements (planted jargon) first.
+  - `DocumentTermMatrix` gains `words` and `level` (each document's words, and whether the rows are documents or
+    sentences); a matrix saved before reads back as documents without word counts. tomotopy joins the plugin's
+    `[test]` extra.
+
 - **Dynare files that include others open on every system too.** pymetrix-macro: `@#include` and `@#includepath`
   are found from the model file's path read as the system that recorded it wrote it (a Windows path, with a drive
   or backslashes, or a POSIX one), not as the opening system would: on Linux, the folder of `D:\a\model.mod` was
