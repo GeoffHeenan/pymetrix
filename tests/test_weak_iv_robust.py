@@ -9,7 +9,16 @@ import pytest
 import statsmodels.api as sm
 from scipy import stats
 
-from pymetrix import GMM, IV, Dataset, Equation, anderson_rubin, anderson_rubin_set, conditional_lr, conditional_lr_set
+from pymetrix import (
+    GMM,
+    IV,
+    Dataset,
+    Equation,
+    anderson_rubin,
+    anderson_rubin_set,
+    conditional_lr,
+    conditional_lr_set,
+)
 from pymetrix.errors import SpecificationError
 from pymetrix.estimation import Cluster
 from pymetrix.estimation import weak_iv_robust as wr
@@ -162,11 +171,10 @@ def test_one_instrument_and_a_robust_covariance_is_still_one_quadratic():
     for cov in ("white", "hc3", "classic"):
         s = anderson_rubin_set(EQ, data, "x", ["z1"], cov=cov)
         crit = stats.f.isf(0.05, 1, 497) if cov == "classic" else stats.chi2.isf(0.05, 1)
-        stat = (lambda b: anderson_rubin(EQ, data, "x", ["z1"], b, cov=cov).statistic)
         for lo, hi in s.intervals:
             for end in (lo, hi):
                 if np.isfinite(end):
-                    assert stat(end) == pytest.approx(crit, rel=1e-8)
+                    assert anderson_rubin(EQ, data, "x", ["z1"], end, cov=cov).statistic == pytest.approx(crit, rel=1e-8)
 
 
 @pytest.mark.reference("anderson_rubin_set", "conditional_lr_set", ref="linearmodels IVLIML (kappa and the estimate)",

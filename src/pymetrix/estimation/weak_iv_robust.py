@@ -316,7 +316,7 @@ def clr_critical(qt: float, k: int, alpha: float = 0.05) -> float:
     lo, hi = float(sps.chi2.isf(alpha, 1)), float(sps.chi2.isf(alpha, k))
     if k == 1 or hi - lo < 1e-12:
         return lo
-    f = lambda m: clr_pvalue(m, qt, k) - alpha  # noqa: E731
+    f = lambda m: clr_pvalue(m, qt, k) - alpha
     lo, hi = lo * (1 - 1e-9), hi * (1 + 1e-9)
     if f(lo) <= 0:
         return lo
@@ -355,12 +355,12 @@ def clr_set(s: Mapping[str, Any], alpha: float = 0.05) -> ConfidenceSet:
     {b : T'T(b) >= q*}, q* solving q + c(q) = lambda_max."""
     from scipy.optimize import brentq
 
-    G, Omega, Oi = _clr_parts(s)
+    G, _, Oi = _clr_parts(s)
     k = int(s["k"])
     R = np.linalg.cholesky(Oi)  # Oi = R R'
     lam = np.linalg.eigvalsh(R.T @ G.T @ G @ R)
     lmax = float(lam[-1])
-    h = lambda q: q + clr_critical(q, k, alpha) - lmax  # noqa: E731
+    h = lambda q: q + clr_critical(q, k, alpha) - lmax
     if h(0.0) >= 0:
         pieces: list[tuple[float, float]] = [(-np.inf, np.inf)]
     else:
