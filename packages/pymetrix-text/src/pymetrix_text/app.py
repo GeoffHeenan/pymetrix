@@ -9,13 +9,16 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
 
+import numpy as np
+
 from pymetrix.extension import Command, Widget, add_help_topic, command, plugin_context, register, register_view
 
 from . import PLUGIN
 from .corpus import Cleaning, Corpus
 from .dictionary import Dictionary
-from .results import ComplexityResult, SimilarityResult, TextMeasures, ToneResult
+from .results import ComplexityResult, ConceptualComplexityResult, SimilarityResult, TextMeasures, ToneResult
 from .terms import DocumentTermMatrix, Terms
+from .topics import FittedTopicModel, TopicComparison, TopicModel, TopicShares
 
 if TYPE_CHECKING:
     from pymetrix.commands import Session
@@ -32,9 +35,22 @@ TONE_REFERENCES = (
     "10-Ks. Journal of Finance 66(1), 35-65.",
 )
 COMPLEXITY_REFERENCES = (
+    "McMahon, M. and Naylor, M. (2023). Getting through: communicating complex central bank messages. Draft, August "
+    "2023 (preliminary).",
     "Flesch, R. (1948). A new readability yardstick. Journal of Applied Psychology 32(3), 221-233.",
     "Kincaid, J. P., Fishburne, R. P., Rogers, R. L. and Chissom, B. S. (1975). Derivation of new readability formulas "
     "for Navy enlisted personnel. Research Branch Report 8-75, Naval Technical Training Command.",
+)
+
+TOPIC_REFERENCES = (
+    "Blei, D. M., Ng, A. Y. and Jordan, M. I. (2003). Latent Dirichlet allocation. Journal of Machine Learning Research "
+    "3, 993-1022.",
+    "Griffiths, T. L. and Steyvers, M. (2004). Finding scientific topics. Proceedings of the National Academy of "
+    "Sciences 101(suppl. 1), 5228-5235.",
+    "Hoffman, M., Bach, F. and Blei, D. M. (2010). Online learning for latent Dirichlet allocation. Advances in Neural "
+    "Information Processing Systems 23.",
+    "Mimno, D., Wallach, H., Talley, E., Leenders, M. and McCallum, A. (2011). Optimizing semantic coherence in topic "
+    "models. Proceedings of EMNLP 2011, 262-272.",
 )
 
 add_help_topic("text-as-data", "Text as data (pymetrix-text)", """
@@ -89,8 +105,14 @@ add_help_topic("text-as-data", "Text as data (pymetrix-text)", """
     is its economy, monthly. No central bank's text and no published word list is shipped; read your own copy of a
     list under its own terms.
 
+    **Topics and conceptual complexity.** `TopicModel(topics=8, seed=1).fit(corpus.terms(min_df=2))` fits latent
+    Dirichlet allocation, and `fit.shares()` gives each document's topic shares as measures for `to_series`
+    (text-topic-models). `conceptual_complexity(corpus, jargon)` adjusts the share of jargon for how it is spread over
+    terms and topics (text-complexity).
+
     **In the app:** the Text menu: Load corpus…, Clean corpus…, Select documents…, Split into sentences…,
-    Pseudonymise corpus…, Document-term matrix…, Tone…, Complexity…, Similarity… and Text to time series…, each a recorded step.
+    Pseudonymise corpus…, Document-term matrix…, Tone…, Complexity…, Conceptual complexity…, Similarity…, Topic
+    model…, Label topics…, Topic shares…, Compare numbers of topics… and Text to time series…, each a recorded step.
 
     **In Python:**
     ```
@@ -108,10 +130,10 @@ add_help_topic("text-as-data", "Text as data (pymetrix-text)", """
     to 1e-10; a three-document example is worked by hand. The whole path from the example corpus to an equation and a
     local projection replays from its recorded calls.
 
-    **Not yet.** Topic models (LDA), the conceptual complexity index, temporal orientation (the share of sentences
-    about the future and the past), embeddings and text regression come in later phases (docs/design/text-plugin.md).
-    The rules are for English only.
-    """, REFERENCES, ("text-tone-and-dictionaries", "text-complexity", "local-projections", "frequency-conversion"))
+    **Not yet.** Temporal orientation (the share of sentences about the future and the past), embeddings and text
+    regression come in later phases (docs/design/text-plugin.md). The rules are for English only.
+    """, REFERENCES, ("text-tone-and-dictionaries", "text-complexity", "text-topic-models", "local-projections",
+                      "frequency-conversion"))
 
 add_help_topic("text-tone-and-dictionaries", "Tone and dictionaries (pymetrix-text)", """
     Dictionary tone counts the words of a document that are in a word list's categories: positive and negative,
@@ -195,8 +217,94 @@ add_help_topic("text-complexity", "Readability and jargon (pymetrix-text)", """
     with pyphen alone). With the plugin's sentence rules and pyphen, they differ from textstat's by less than half a
     grade on average. A passage whose sentences, words and syllables were counted by hand gives the formulas' values.
 
-    **Not yet.** The conceptual complexity index (jargon adjusted for how it is spread across topics) comes in phase 2.
+    **Conceptual complexity.** Two statements with the same share of jargon are not equally hard if one repeats a
+    single term and the other uses a dozen, across monetary policy, the labour market and financial stability.
+    `conceptual_complexity(corpus, jargon)` adjusts the jargon share for that. The jargon list's categories are the
+    topics (a file of term and topic, each term in one topic; T is the number of topics). For a document of N words:
+    - the jargon share J = jargon words / N;
+    - within each topic, the concentration psi = the square root of the sum of the squared shares of its terms in the
+      topic's jargon words W (1 for a single term), and the count scaled up as jargon disperses, W* = W / 2^(log10
+      psi): ten times less concentrated doubles it;
+    - a weight for the T_d topics covered, Phi = log10(T + v) / (log10(T + v) - log10 T_d), with v = 90 by default so
+      that covering all of ten topics doubles the count;
+    - the index, (sum of W*) x Phi / N, which equals J when the document uses one term of one topic.
+
+    The components come with the index (the jargon share, the dispersed share, Phi and T_d), and the By topic view
+    lists each document's topics with W, the terms used, psi and W*. The construction follows a 2023 working paper
+    on communicating complex central bank messages; it is published here under a neutral name, from your own jargon
+    list (the paper's list merges published glossaries, which are not ours to redistribute). On the example corpus the
+    2022 statements, with their planted jargon, have the highest index.
+
+    **In the app:** Text → Conceptual complexity….
+
+    **In Python:**
+    ```
+    from pymetrix_text import Corpus, Dictionary, conceptual_complexity
+    cc = conceptual_complexity(Corpus.example("fictional_mpc").where(kind="statement"), Dictionary.example("jargon"))
+    cc.by_topic.head()
+    ```
+
+    **Checks.** The components and the index on a toy corpus match values worked by hand, and the index ranks the
+    example corpus's 2022 statements first.
     """, COMPLEXITY_REFERENCES, ("text-as-data", "text-tone-and-dictionaries"))
+
+add_help_topic("text-topic-models", "Topic models (pymetrix-text)", """
+    What do monetary policy statements talk about, and how does the mix change over time? A topic model finds groups
+    of words that occur together (topics) and gives each document a share of each topic. `TopicModel` fits latent
+    Dirichlet allocation (LDA) to a document-term matrix of counts, and the shares become series for the core's
+    regressions and local projections like any other measure.
+
+    **Fitting.** `TopicModel(topics=10, seed=20261208).fit(corpus.terms(min_df=2, max_df=0.9))`. Fit to counts, not
+    tf-idf weights: LDA models how often each term occurs. Leave out very rare terms (`min_df`) and those in nearly
+    every document (`max_df`), which carry no topic. Two engines:
+    - `engine="variational"` (the default, in the base install): scikit-learn's variational Bayes, in batch mode;
+    - `engine="gibbs"`: tomotopy's collapsed Gibbs sampler (`pip install "pymetrix-text[gibbs]"`); `burn_in` sweeps
+      are discarded before `iterations`. Without tomotopy the dialog says how to install it.
+
+    The priors are `alpha` (on each document's shares; small values give documents few topics) and `eta` (on each
+    topic's terms); left empty, the engine's defaults are used (1/K for scikit-learn, 0.1 and 0.01 for tomotopy) and
+    recorded as used.
+
+    **Reproducible by construction.** A seed is required (the dialog fills one in) and one worker is used, because a
+    multithreaded fit is not repeatable bit for bit. Provenance records the engine and its version, every setting,
+    the vocabulary's fingerprint and the iterations run. The fitted topics, the vocabulary and the shares are the
+    result's own numbers, so a saved project opens with the same topics without refitting, even on another library
+    version. A Gibbs fit can differ between machines whose processors tomotopy drives with different instruction sets
+    (provenance names the set used).
+
+    **Reading the topics.** The Top terms view lists each topic's most probable terms. A topic has no name until you
+    give it one: `fit.label({0: "inflation", 3: "labour market"})` (Text → Label topics…). The Graph view is a heat
+    map of mean shares by year. Coherence (UMass, as gensim computes it, over each topic's top ten terms: nearer zero
+    is more coherent) and perplexity (lower fits better) are in Statistics.
+
+    **How many topics?** The model does not choose. `TopicModel(seed=1).compare(dtm, topics=(5, 10, 15, 20))` (Text →
+    Compare numbers of topics…) fits each number and reports mean coherence and perplexity on held-out documents
+    (every fifth, in date order). Read it beside the top terms of two or three candidates.
+
+    **Sentences.** Fitted to a sentence corpus (`corpus.sentences().terms(...)`, or Fit to: Sentences), each sentence
+    has its shares, and `fit.shares(level="document")` averages them within each document (`weights="words"` by their
+    words). `fit.transform(dtm)` gives the shares of documents not in the fit at the fitted topics: a later statement,
+    or whole documents from a fit on sentences.
+
+    **Into series.** `fit.shares()` is a measure by document (`topic_0`, `topic_1`, ...; each document's shares add up
+    to one) for `to_series`. Shares add up to one, so leave one topic out of a regression with a constant.
+
+    **In the app:** Text → Topic model…, Label topics…, Topic shares… and Compare numbers of topics….
+
+    **In Python:**
+    ```
+    from pymetrix_text import Corpus, TopicModel, to_series
+    corpus = Corpus.example("fictional_mpc").where(kind="statement").clean()
+    fit = TopicModel(topics=4, seed=20261208).fit(corpus.terms(min_df=2, max_df=0.9))
+    fit.top_terms(8)
+    monthly = to_series(fit.shares(), freq="Q")
+    ```
+
+    **Checks.** The same seed gives the same topics twice in one process and in two processes, and a saved project
+    reopens with identical shares. On a corpus simulated from an LDA with ten known topics (500 documents), each engine
+    recovers every topic (matched by the Hungarian assignment on the Hellinger distance), and scikit-learn's, tomotopy's
+    and gensim's topics agree with each other. Coherence equals gensim's `CoherenceModel(coherence="u_mass")`.
+    """, TOPIC_REFERENCES, ("text-as-data", "text-complexity"))
 
 
 # -- the dialogs -------------------------------------------------------------------------------------------------------------
@@ -920,9 +1028,347 @@ with plugin_context(PLUGIN):  # the module is imported under it already (registe
         def to_code(self) -> str:
             return self.to_call().to_code()
 
+    @command(menu="Text/Conceptual complexity...", id="text:conceptual_complexity")
+    @dataclass(frozen=True)
+    class TextConceptualComplexity(Command):
+        """Measure conceptual complexity: the share of jargon, scaled up as it spreads over terms and topics.
+
+        The jargon list's categories are the topics, each term in one (the example list written for the plugin, or
+        your file of term and topic). Within a topic, jargon spread over many terms counts for more than one term
+        repeated; a document covering many topics is weighted up. The components come with the index, and the By
+        topic view shows each document's topics.
+        """
+
+        maturity: ClassVar[str] = "experimental"
+        topics: ClassVar[tuple[str, ...]] = ("text-complexity",)
+        example: ClassVar[str] = """
+            from pymetrix_text import Corpus, Dictionary, conceptual_complexity
+
+            cc = conceptual_complexity(Corpus.example("fictional_mpc").where(kind="statement"), Dictionary.example("jargon"))
+            cc.summary()
+        """
+        results: ClassVar[tuple[tuple[str, str], ...]] = (
+            ("Summary", "the index and its components: mean, lowest, highest"),
+            ("Graph", "the index over time, with the documents per period"),
+            ("By topic", "each document's jargon by topic: words, terms used, concentration and the adjusted count"),
+        )
+
+        corpus: Annotated[str, Widget("object", source="Corpus", label="Text corpus", help="the corpus to measure")] = "corpus"
+        jargon: Annotated[Literal["Example jargon list", "A file"],
+                          Widget("choice", label="Jargon list",
+                                 help="the small list written for the example, or your own file of terms and topics")] = \
+            "Example jargon list"
+        jargon_path: Annotated[str, Widget("file", source=_LISTS, label="Jargon file", show_if=("jargon", ("A file",)),
+                                           help="your jargon list: a CSV file of terms and their topics")] = ""
+        coverage_v: Annotated[float, Widget("number", min=0.0, max=10000.0, step=10.0, label="Coverage constant v",
+                                            help="in log10(T + v) / (log10(T + v) - log10 T_d); 90 doubles the count "
+                                                 "of a document covering all of ten topics")] = 90.0
+        n_topics: Annotated[int, Widget("number", min=0, max=1000, advanced=True, label="Number of topics (T)",
+                                        help="0: the jargon list's categories")] = 0
+        count: Annotated[Literal["words", "terms"],
+                         Widget("choice", advanced=True, label="Count jargon by",
+                                help="words: a phrase counts each of its words (as the jargon share); terms: each use "
+                                     "of an entry counts one")] = "words"
+        name: str = "conceptual"
+
+        def validate(self, session: Session) -> list[str]:
+            problems = _missing(session, self.corpus)
+            if self.jargon == "A file" and not self.jargon_path.strip():
+                problems.append("choose the jargon list's file")
+            return problems
+
+        def to_call(self) -> Any:
+            from pymetrix.extension import Ref, make_call
+
+            jargon = _dictionary_call("Example" if self.jargon.startswith("Example") else "A file", self.jargon_path, "",
+                                      "", "jargon")
+            return make_call("text:conceptual_complexity", output=self.name, recorded_by=self.command_id,
+                             corpus=Ref(self.corpus), jargon=jargon, coverage_v=float(self.coverage_v),
+                             topics=int(self.n_topics), count=self.count, name=self.name)
+
+        def run(self, session: Session) -> Any:
+            return self.to_call().run(session)
+
+        def to_code(self) -> str:
+            return self.to_call().to_code()
+
+    @command(menu="Text/Topic model...", id="text:topic_model")
+    @dataclass(frozen=True)
+    class TextTopicModel(Command):
+        """Fit a topic model (LDA): groups of words that occur together, and each document's share of each.
+
+        The corpus's terms are counted (words after its cleaning, with the cut-offs given), and latent Dirichlet
+        allocation is fitted to the counts: scikit-learn's variational Bayes, or tomotopy's collapsed Gibbs sampler
+        (the gibbs extra). The seed is recorded, so the fit repeats exactly. Fit to sentences to average their shares
+        within each document afterwards.
+        """
+
+        maturity: ClassVar[str] = "experimental"
+        topics: ClassVar[tuple[str, ...]] = ("text-topic-models",)
+        example: ClassVar[str] = """
+            from pymetrix_text import Corpus, TopicModel
+
+            corpus = Corpus.example("fictional_mpc").where(kind="statement").clean()
+            fit = TopicModel(topics=4, seed=20261208).fit(corpus.terms(min_df=2, max_df=0.9))
+            fit.top_terms(8)
+        """
+        results: ClassVar[tuple[tuple[str, str], ...]] = (
+            ("Summary", "each topic's mean share, coherence and top terms, with the engine and its settings"),
+            ("Top terms", "each topic's most probable terms"),
+            ("Graph", "a heat map of the mean topic shares by year"),
+            ("Statistics", "topics, documents, terms, iterations, perplexity and mean coherence"),
+        )
+
+        corpus: Annotated[str, Widget("object", source="Corpus", label="Text corpus",
+                                      help="the corpus (clean it first: stop words out)")] = "corpus"
+        level: Annotated[Literal["Documents", "Sentences"],
+                         Widget("choice", label="Fit to", help="the documents, or each document's sentences")] = "Documents"
+        n_topics: Annotated[int, Widget("number", min=2, max=500, label="Number of topics", help="K, the topics to find")] = 10
+        engine: Annotated[Literal["variational", "gibbs"],
+                          Widget("choice", label="Engine",
+                                 help="variational: scikit-learn's variational Bayes; gibbs: tomotopy's collapsed Gibbs "
+                                      "sampler (pip install \"pymetrix-text[gibbs]\")")] = "variational"
+        seed: Annotated[int, Widget("number", min=0, max=4294967295, label="Seed",
+                                    help="the fit depends on it; recorded, so the fit repeats exactly")] = 20261208
+        iterations: Annotated[int, Widget("number", min=1, max=100000, label="Iterations",
+                                          help="passes over the documents (Gibbs: sampling sweeps after the burn-in)")] = 200
+        burn_in: Annotated[int, Widget("number", min=0, max=100000, advanced=True, label="Burn-in",
+                                       show_if=("engine", ("gibbs",)), help="Gibbs sweeps discarded first")] = 0
+        alpha: Annotated[float, Widget("number", min=0.0, max=100.0, step=0.01, advanced=True, label="Prior on shares (alpha)",
+                                       help="0: the engine's default (1/K for variational, 0.1 for Gibbs)")] = 0.0
+        eta: Annotated[float, Widget("number", min=0.0, max=100.0, step=0.01, advanced=True, label="Prior on terms (eta)",
+                                     help="0: the engine's default (1/K for variational, 0.01 for Gibbs)")] = 0.0
+        min_df: Annotated[float, Widget("number", min=0.0, max=1000.0, step=1.0, label="Least documents",
+                                        help="leave out terms in fewer documents than this (below 1: a share)")] = 2.0
+        max_df: Annotated[float, Widget("number", min=0.01, max=1.0, step=0.05, label="Most documents (share)",
+                                        help="leave out terms in a larger share of documents than this")] = 0.9
+        longest: Annotated[int, Widget("number", min=1, max=3, advanced=True, label="Longest n-gram",
+                                       help="1: single words; 2: words and pairs")] = 1
+        name: str = "topics"
+
+        def _model(self) -> TopicModel:
+            return TopicModel(topics=int(self.n_topics), engine=self.engine, alpha=float(self.alpha) or None,
+                              eta=float(self.eta) or None, iterations=int(self.iterations),
+                              burn_in=int(self.burn_in) if self.engine == "gibbs" else 0, seed=int(self.seed))
+
+        def _terms(self) -> Terms:
+            return Terms(ngrams=(1, int(self.longest)), min_df=float(self.min_df), max_df=float(self.max_df))
+
+        def validate(self, session: Session) -> list[str]:
+            return _missing(session, self.corpus) + _problem(self._model) + _problem(self._terms) + _engine_problem(self.engine)
+
+        def to_call(self) -> Any:
+            from pymetrix.extension import make_call
+
+            return make_call("text:topic_model.fit", self._model(), output=self.name, recorded_by=self.command_id,
+                             dtm=_counts_call(self.corpus, self.level, self._terms()))
+
+        def run(self, session: Session) -> Any:
+            return self.to_call().run(session)
+
+        def to_code(self) -> str:
+            return self.to_call().to_code()
+
+    @command(menu="Text/Label topics...", id="text:label_topics")
+    @dataclass(frozen=True)
+    class TextLabelTopics(Command):
+        """Name a topic model's topics, from what their top terms say: 0=inflation; 3=labour market.
+
+        Topics are numbered from 0, as the Top terms view shows them. The names go into the views, the shares'
+        descriptions and provenance; the model's numbers do not change.
+        """
+
+        maturity: ClassVar[str] = "experimental"
+        topics: ClassVar[tuple[str, ...]] = ("text-topic-models",)
+        example: ClassVar[str] = """
+            from pymetrix_text import Corpus, TopicModel
+
+            corpus = Corpus.example("fictional_mpc").where(kind="statement").clean()
+            fit = TopicModel(topics=4, seed=1).fit(corpus.terms(min_df=2)).label({0: "inflation", 3: "decisions"})
+            fit.top_terms(5)
+        """
+        results: ClassVar[tuple[tuple[str, str], ...]] = (("Summary", "the topics with their names"),)
+
+        model: Annotated[str, Widget("object", source="FittedTopicModel", label="Topic model",
+                                     help="the fitted topic model")] = "topics"
+        labels: Annotated[str, Widget("text", label="Names", help="number=name, separated by semicolons (e.g. "
+                                                                  "0=inflation; 3=labour market)")] = ""
+        name: str = "topics"
+
+        def validate(self, session: Session) -> list[str]:
+            problems = _missing(session, self.model) + _problem(lambda: _labels(self.labels))
+            return problems + ([] if self.labels.strip() else ["give at least one name: number=name"])
+
+        def to_call(self) -> Any:
+            from pymetrix.extension import Ref, make_call
+
+            return make_call("text:fitted_topic_model.label", Ref(self.model), output=self.name,
+                             recorded_by=self.command_id, labels=_labels(self.labels))
+
+        def run(self, session: Session) -> Any:
+            return self.to_call().run(session)
+
+        def to_code(self) -> str:
+            return self.to_call().to_code()
+
+    @command(menu="Text/Topic shares...", id="text:topic_shares")
+    @dataclass(frozen=True)
+    class TextTopicShares(Command):
+        """Take a topic model's shares as measures by document, for Text to time series.
+
+        Each document's shares of the topics add up to one. From a model fitted to sentences, the shares are by
+        sentence, or by document: the mean of its sentences' shares, each alike or weighted by its words.
+        """
+
+        maturity: ClassVar[str] = "experimental"
+        topics: ClassVar[tuple[str, ...]] = ("text-topic-models",)
+        example: ClassVar[str] = """
+            from pymetrix_text import Corpus, TopicModel, to_series
+
+            corpus = Corpus.example("fictional_mpc").where(kind="statement").clean()
+            shares = TopicModel(topics=4, seed=1).fit(corpus.terms(min_df=2)).shares()
+            to_series(shares, freq="Q")
+        """
+        results: ClassVar[tuple[tuple[str, str], ...]] = (
+            ("Summary", "each topic's share: mean, lowest, highest"),
+            ("Graph", "a heat map of the mean shares by year"),
+            ("Table", "each document's shares, date and words"),
+        )
+
+        model: Annotated[str, Widget("object", source="FittedTopicModel", label="Topic model",
+                                     help="the fitted topic model")] = "topics"
+        level: Annotated[Literal["Documents", "Sentences"],
+                         Widget("choice", label="Shares by", help="by document, or by sentence (a model fitted to "
+                                                                  "sentences)")] = "Documents"
+        weight_by_words: Annotated[bool, Widget("checkbox", label="Weight sentences by their words",
+                                                show_if=("level", ("Documents",)),
+                                                help="a document's share is its sentences' mean, weighted by words")] = False
+        name: str = "topic_shares"
+
+        def validate(self, session: Session) -> list[str]:
+            return _missing(session, self.model)
+
+        def to_call(self) -> Any:
+            from pymetrix.extension import Ref, make_call
+
+            level = "sentence" if self.level == "Sentences" else "document"
+            return make_call("text:fitted_topic_model.shares", Ref(self.model), output=self.name,
+                             recorded_by=self.command_id, level=level,
+                             weights="words" if self.weight_by_words and level == "document" else "")
+
+        def run(self, session: Session) -> Any:
+            return self.to_call().run(session)
+
+        def to_code(self) -> str:
+            return self.to_call().to_code()
+
+    @command(menu="Text/Compare numbers of topics...", id="text:compare_topics")
+    @dataclass(frozen=True)
+    class TextCompareTopics(Command):
+        """Compare topic models with several numbers of topics: coherence and held-out perplexity.
+
+        Each number of topics is fitted to all the documents (for coherence) and to all but every fifth (for
+        perplexity on those held out). A helper to choose the number, not a choice: read it beside the top terms.
+        """
+
+        maturity: ClassVar[str] = "experimental"
+        topics: ClassVar[tuple[str, ...]] = ("text-topic-models",)
+        example: ClassVar[str] = """
+            from pymetrix_text import Corpus, TopicModel
+
+            corpus = Corpus.example("fictional_mpc").where(kind="statement").clean()
+            TopicModel(seed=1).compare(corpus.terms(min_df=2), topics=(2, 4, 6, 8)).summary()
+        """
+        results: ClassVar[tuple[tuple[str, str], ...]] = (
+            ("Summary", "by number of topics: mean coherence, perplexity and held-out perplexity"),
+            ("Graph", "coherence and perplexity against the number of topics"),
+        )
+
+        corpus: Annotated[str, Widget("object", source="Corpus", label="Text corpus", help="the corpus")] = "corpus"
+        level: Annotated[Literal["Documents", "Sentences"],
+                         Widget("choice", label="Fit to", help="the documents, or each document's sentences")] = "Documents"
+        numbers: Annotated[str, Widget("text", label="Numbers of topics", help="separated by commas")] = "5, 10, 15, 20"
+        engine: Annotated[Literal["variational", "gibbs"],
+                          Widget("choice", label="Engine", help="variational (scikit-learn) or gibbs (tomotopy)")] = "variational"
+        seed: Annotated[int, Widget("number", min=0, max=4294967295, label="Seed", help="recorded, so the fits repeat")] = 20261208
+        iterations: Annotated[int, Widget("number", min=1, max=100000, label="Iterations", help="passes over the documents")] = 200
+        holdout_every: Annotated[int, Widget("number", min=2, max=100, advanced=True, label="Hold out every",
+                                             help="every n-th document, in date order, is held out")] = 5
+        min_df: Annotated[float, Widget("number", min=0.0, max=1000.0, step=1.0, label="Least documents",
+                                        help="leave out terms in fewer documents than this (below 1: a share)")] = 2.0
+        max_df: Annotated[float, Widget("number", min=0.01, max=1.0, step=0.05, label="Most documents (share)",
+                                        help="leave out terms in a larger share of documents than this")] = 0.9
+        name: str = "topic_comparison"
+
+        def _numbers(self) -> tuple[int, ...]:
+            from pymetrix.errors import SpecificationError
+
+            try:
+                values = tuple(int(w) for w in _words(self.numbers))
+            except ValueError:
+                raise SpecificationError(f"numbers of topics are whole numbers separated by commas, not {self.numbers!r}") from None
+            if not values or min(values) < 2:
+                raise SpecificationError("give numbers of topics, each 2 or more")
+            return values
+
+        def validate(self, session: Session) -> list[str]:
+            return _missing(session, self.corpus) + _problem(self._numbers) + _engine_problem(self.engine)
+
+        def to_call(self) -> Any:
+            from pymetrix.extension import make_call
+
+            model = TopicModel(engine=self.engine, iterations=int(self.iterations), seed=int(self.seed))
+            terms = Terms(min_df=float(self.min_df), max_df=float(self.max_df))
+            return make_call("text:topic_model.compare", model, output=self.name, recorded_by=self.command_id,
+                             dtm=_counts_call(self.corpus, self.level, terms), topics=self._numbers(),
+                             holdout_every=int(self.holdout_every))
+
+        def run(self, session: Session) -> Any:
+            return self.to_call().run(session)
+
+        def to_code(self) -> str:
+            return self.to_call().to_code()
+
+
+def _labels(text: str) -> dict[int, str]:
+    """``"0=inflation; 3=labour market"`` as ``{0: "inflation", 3: "labour market"}``."""
+    from pymetrix.errors import SpecificationError
+
+    out: dict[int, str] = {}
+    for part in (p for p in re.split(r"[;\n]", text or "") if p.strip()):
+        key, eq, value = (x.strip() for x in part.partition("="))
+        if not eq or not key.isdigit() or not value:
+            raise SpecificationError(f"write each name as number=name (0=inflation), not {part.strip()!r}")
+        out[int(key)] = value
+    return out
+
+
+def _counts_call(corpus: str, level: str, terms: Terms) -> Any:
+    """The call counting a corpus's terms (of its sentences, for ``level="Sentences"``), the settings that differ from
+    the defaults given."""
+    from dataclasses import asdict
+
+    from pymetrix.extension import Ref, make_call
+
+    source = make_call("text:corpus.sentences", Ref(corpus)) if level == "Sentences" else Ref(corpus)
+    settings = {k: v for k, v in asdict(terms).items() if v != getattr(Terms(), k)}
+    return make_call("text:corpus.terms", source, **settings)
+
+
+def _engine_problem(engine: str) -> list[str]:
+    if engine != "gibbs":
+        return []
+    import importlib.util
+
+    if importlib.util.find_spec("tomotopy") is None:
+        return ['the Gibbs engine needs tomotopy: pip install "pymetrix-text[gibbs]" (in a clone, pip install -e '
+                '"packages/pymetrix-text[gibbs]"), or choose the variational engine']
+    return []
+
 
 DIALOGS = ["LoadCorpus", "LoadExampleCorpus", "CleanCorpus", "SelectDocuments", "SplitSentences", "PseudonymiseCorpus", None,
-           "TextDocumentTerms", "TextTone", "TextComplexity", "TextSimilarity", None, "TextToSeries"]
+           "TextDocumentTerms", "TextTone", "TextComplexity", "TextConceptualComplexity", "TextSimilarity", None,
+           "TextTopicModel", "TextLabelTopics", "TextTopicShares", "TextCompareTopics", None, "TextToSeries"]
 
 
 # -- views ---------------------------------------------------------------------------------------------------------------------
@@ -963,22 +1409,50 @@ def _measure_views(obj: TextMeasures) -> list[Any]:
     out: list[Any] = [("Summary", obj.summary()), *_graphs("Graph", obj.plot), ("Table", obj.table())]
     if isinstance(obj, ToneResult):
         out.append(("Matches", obj.matches_table()))
+    if isinstance(obj, ConceptualComplexityResult):
+        out.append(("By topic", obj.by_topic_table()))
     return [*out, *_provenance_view(obj)]
+
+
+def _topic_model_views(obj: FittedTopicModel) -> list[Any]:
+    from pymetrix.extension import frame_table
+
+    out: list[Any] = [("Summary", obj.summary()), ("Top terms", obj.top_terms_table())]
+    if any(d is not None for d in obj.dates):
+        out += _graphs("Graph", obj.plot)
+    stats = obj.statistics().set_index("statistic")
+    coherence = obj.coherence().to_frame()
+    coherence["mean share"] = np.nanmean(obj.doc_topic, axis=0)
+    out += [("Statistics", frame_table(stats, "The fit's diagnostics")),
+            ("Coherence", frame_table(coherence, "Each topic's UMass coherence (top 10 terms) and mean share"))]
+    return [*out, *_provenance_view(obj)]
+
+
+def _topic_settings_views(obj: TopicModel) -> list[Any]:
+    """A topic model's settings, before it is fitted (registered so that scripts import the class too)."""
+    return [("Summary", obj.summary())]
+
+
+def _comparison_views(obj: TopicComparison) -> list[Any]:
+    return [("Summary", obj.summary()), *_graphs("Graph", obj.plot), *_provenance_view(obj)]
 
 
 register_view(Corpus, _corpus_views, plugin=PLUGIN)
 register_view(DocumentTermMatrix, _dtm_views, plugin=PLUGIN)
 register_view(Dictionary, _dictionary_views, plugin=PLUGIN)
-for _cls in (ToneResult, ComplexityResult, SimilarityResult):
+for _cls in (ToneResult, ComplexityResult, ConceptualComplexityResult, SimilarityResult, TopicShares):
     register_view(_cls, _measure_views, plugin=PLUGIN)
+register_view(FittedTopicModel, _topic_model_views, plugin=PLUGIN)
+register_view(TopicComparison, _comparison_views, plugin=PLUGIN)
+register_view(TopicModel, _topic_settings_views, plugin=PLUGIN)
 
 
 def _workspace_and_menu() -> None:
     from pymetrix.extension import MenuLayout, Workspace
 
     register("workspaces", Workspace("text", "Text", ("Text",), ("Objects", "History", "Problems"),
-                                     tuple(d for d in DIALOGS if d), "corpora, tone, readability, similarity and their "
-                                                                     "series"),
+                                     tuple(d for d in DIALOGS if d), "corpora, tone, readability, similarity, topics "
+                                                                     "and their series"),
              name="text", plugin=PLUGIN)
     register("menus", MenuLayout("Text", list(DIALOGS)), name="text", plugin=PLUGIN)
 
