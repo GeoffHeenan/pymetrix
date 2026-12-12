@@ -29,7 +29,7 @@
   attribution under the IMF's terms for data (the source and terms are in their metadata);
   `scripts/make_em_capital_flows.py` rebuilds them, from the same addresses the live demo reads
   (`pymetrix.demos.imf_reads`).
-- **Data → Add series from another dataset…** (`Dataset.add_from`): series from another dataset matched to this one's
+- **Data → Panel → Add series from another dataset…** (`Dataset.add_from`): series from another dataset matched to this one's
   rows by period and, in a panel, by entity code (whatever the axes are called); a lower-frequency series is repeated
   in each period it covers (annual GDP in each quarter of its year), and a series without entities (a world price)
   goes to every entity. File → Refresh data… adds them again from the refreshed datasets.

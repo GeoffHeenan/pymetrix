@@ -5318,7 +5318,7 @@ work in expressions, derived series and regressors. `max` and `min` group only
 with `by=`: `max(a, b)` is the larger of two values, period by period.
 `kmeans(y, k, country)` is each value's cluster among its group's values, from 1
 (the lowest centre) to k (the highest): one-dimensional k-means, the best of ten
-seeded starts, so the same each time. `add_from` (**Data → Add series from another
+seeded starts, so the same each time. `add_from` (**Data → Panel → Add series from another
 dataset…**) brings another dataset's series in, matched by entity code and period;
 a lower-frequency series (annual GDP) is repeated in each period it covers. **Data → Panel → Pivot table…, Panel to wide…, Wide to panel…, One entity or
 period…, Balance panel…, Panel statistics…** in the app.

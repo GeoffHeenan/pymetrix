@@ -1,4 +1,4 @@
-"""Tools for projects that read live data and refresh it: the kmeans() formula function, Data → Add series from another
+"""Tools for projects that read live data and refresh it: the kmeans() formula function, Data → Panel → Add series from another
 dataset… (Dataset.add_from), the filters' Gaps setting (gaps="last") and File → Refresh data… reading datasets again in
 the order they were first read."""
 

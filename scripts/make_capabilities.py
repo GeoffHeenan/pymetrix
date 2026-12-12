@@ -98,7 +98,7 @@ GROUPS: dict[str, Group] = {
                  "pymetrix.recessions", "pymetrix.rounding", "pymetrix.ext.connectors", "pymetrix.matrix", "pymetrix.models.eviews",
                  "pymetrix_psets", "pymetrix_eviews.bundle"),
         names=("read_tcodes", "pymetrix_r.read_dta"),
-        commands=("AddToDataset", "AggregateEntities", "BalancePanel", "CheckData", "Correlations",
+        commands=("AddToDataset", "AddSeriesFrom", "AggregateEntities", "BalancePanel", "CheckData", "Correlations",
                   "DescriptiveStatistics", "RoundingCheck", "NewSample", "Slice", "PanelStatistics", "ToWide", "PivotTable",
                   "PlotSeries", "SelectSeries", "SetSample", "ToLong", "LoadData", "LoadExample", "LoadFromConnector",
                   "NewDataset", "ImportEViews", "DataAsOf", "ReadVintages", "ImportVintages", "AnalyseRevisions",

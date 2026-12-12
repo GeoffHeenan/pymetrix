@@ -876,7 +876,7 @@ add_topic("panel-data-tools", "Working with panel data", """
     three k-means clusters of its country's values, numbered from the lowest centre (1)
     to the highest (3): kmeans(y, 3, country) == 3 marks the high readings.
 
-    Data → Add series from another dataset… brings series in from another dataset,
+    Data → Panel → Add series from another dataset… brings series in from another dataset,
     matched by entity code and period: annual GDP into a quarterly panel is repeated in
     each quarter of its year.
 
