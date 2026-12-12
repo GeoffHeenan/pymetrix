@@ -116,11 +116,21 @@
   `holidays=None`. Steps saved before open with the same choice (the dialog's schema is 2: the checkbox on is US
   federal, off is none).
 - **The refresh store's report and summary say how the bands were made** (normal, from each model's standard error).
-- **File → Refresh data…** reads datasets again in the order they were first read (it was alphabetical), so a dataset
-  that took series from another (Add series from another dataset) takes the other's refreshed ones.
+- **File → Refresh data…** reads datasets again, and runs again the steps that changed them, in the order they first
+  ran (it was alphabetical), so a dataset that took series from another (Add series from another dataset) takes the
+  other's refreshed ones, whichever was read first.
 
 ### Fixed
 
+- **A dataset changed in place is out of date when what any of its steps used has changed, not only its last
+  step.** A dataset read and then changed by later steps (a series added from another dataset, series generated or
+  filtered into it) counted as up to date as long as the last of those steps' inputs had not changed: refreshing
+  only the other dataset (File → Refresh data…), or changing it, left the series added from it, and everything
+  computed from them, silently stale. Now each of those steps counts: the dataset is marked out of date (Automatic
+  mode recomputes it), and recalculating runs its steps again in order, from the data as read (not read again; the
+  step that put it back is recorded as its load, as when the project is opened), or from the step that made it, so
+  a formula of a series itself (`x = x + 100`) is applied once. A result made by one step, and a result other than a dataset changed in place
+  (an adjusted forecast round), is recomputed as before. Projects are unchanged.
 - **`news(..., shapley=True)` no longer fails when nothing changed** between the two data sets (no new figures and no
   revisions); the order-free split is then empty and says so.
 
