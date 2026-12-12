@@ -178,3 +178,14 @@ def test_only_two_demos_read_live():
         demo("consumption", live=True)
     with pytest.raises(Exception, match="only the capital_inflows demo takes countries"):
         demo("gdp_nowcast", countries=["USA"])
+
+
+def test_it_saves_and_reopens_as_a_project(built, tmp_path):
+    from pymetrix.commands import load_project, save_project
+
+    reopened = load_project(save_project(built, tmp_path / "gdp_nowcast.pymx"))  # the vintage file kept in the project
+    reopened.compute()  # a step slow enough is left to compute when asked (deferred), however long it took here
+    assert np.allclose(reopened["dfm"].nowcast_density("gy").forecast, built["dfm"].nowcast_density("gy").forecast)
+    assert reopened.script() == built.script()
+    assert np.allclose(reopened["tracking"].path["nowcast"], built["tracking"].path["nowcast"])
+    assert np.allclose(reopened["nowcast_bt"].errors(0), built["nowcast_bt"].errors(0))
