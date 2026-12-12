@@ -47,7 +47,9 @@ def _labels(text: str) -> dict[str, str]:
     for part in [p.strip() for p in text.split(";") if p.strip()]:
         name, colon, label = part.partition(":")
         if not colon or not name.strip() or not label.strip():
-            raise ValueError(part)
+            from ..errors import SpecificationError
+
+            raise SpecificationError(f"write the labels as series: name, separated by semicolons, not {part!r}")
         out[name.strip()] = label.strip()
     return out
 
