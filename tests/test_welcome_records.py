@@ -131,6 +131,7 @@ def test_a_demo_without_the_fiscal_plugin_says_how_to_install_it(monkeypatch):
     from pymetrix import demo
     from pymetrix.welcome import demo_note
 
+    pytest.importorskip("pymetrix_fiscal")
     assert missing("debt_sustainability") == {}  # installed here
     real = builtins.__import__
 
