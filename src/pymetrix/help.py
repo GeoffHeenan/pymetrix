@@ -805,7 +805,21 @@ add_topic("instrumental-variables", "Instrumental variables", """
     squares, LIML and GMM use them; weak instruments (a low first-stage F) bias the
     estimates towards least squares, which LIML and Fuller's estimator resist better.
     Test → Weak-instrument tests runs tests that stay valid however weak the instruments
-    are (Anderson-Rubin, its confidence set, Stock-Wright) and the C test of a subset.
+    are (Anderson-Rubin, Moreira's conditional likelihood ratio, their confidence sets,
+    Stock-Wright) and the C test of a subset.
+
+    With one endogenous regressor, every linear IV, LIML, IV-GMM and GMM fit also keeps
+    what the weak-instrument-robust sets need: fit.weak_iv_robust() gives the
+    Anderson-Rubin set with the fit's own covariance (classic, robust, HAC or clustered)
+    and, with classic errors, the conditional likelihood ratio (CLR) set, both found
+    exactly rather than over a grid, and the summary shows them under
+    "Weak-instrument-robust inference" when the instruments are weak (the Weak-IV robust
+    tab always). A set may be an interval, two rays (unbounded: the instruments cannot
+    rule out large values), the whole line (they say nothing at that level) or, for
+    Anderson-Rubin with more instruments than one, empty (the over-identifying
+    restrictions are rejected): each is said as such. CLR is more powerful than
+    Anderson-Rubin with several instruments but assumes homoskedastic errors; with one
+    instrument the two coincide. LP-IV gives an Anderson-Rubin set for each horizon.
     Every IV-type fit (2SLS, LIML, IV-GMM, GMM, LP-IV, shift-share, proxy SVAR)
     reports its first stage: each regressor's F, the Cragg-Donald Wald F, the
     Kleibergen-Paap rk Wald F under robust, HAC or clustered errors, Stock and Yogo's
@@ -822,7 +836,11 @@ add_topic("instrumental-variables", "Instrumental variables", """
           "Kleibergen, F. and Paap, R. (2006). Generalized reduced rank tests using the singular value decomposition. Journal of Econometrics 133(1), 97-126. doi:10.1016/j.jeconom.2005.02.011",
           "Montiel Olea, J. L. and Pflueger, C. (2013). A robust test for weak instruments. Journal of Business and Economic Statistics 31(3), 358-369. doi:10.1080/00401706.2013.806694",
           "Stock, J. H. and Yogo, M. (2005). Testing for weak instruments in linear IV regression. In Andrews, D. W. K. and Stock, J. H. (eds.), Identification and Inference for Econometric Models: Essays in Honor of Thomas Rothenberg, 80-108. Cambridge University Press. doi:10.1017/cbo9780511614491.006",
-          "Wooldridge, J. M. (2010). Econometric Analysis of Cross Section and Panel Data, 2nd ed., chapter 5, \"Instrumental variables estimation of single-equation linear models\". MIT Press."), ("least-squares",))
+          "Wooldridge, J. M. (2010). Econometric Analysis of Cross Section and Panel Data, 2nd ed., chapter 5, \"Instrumental variables estimation of single-equation linear models\". MIT Press.",
+          "Anderson, T. W. and Rubin, H. (1949). Estimation of the parameters of a single equation in a complete system of stochastic equations. Annals of Mathematical Statistics 20(1), 46-63. doi:10.1214/aoms/1177730090",
+          "Moreira, M. J. (2003). A conditional likelihood ratio test for structural models. Econometrica 71(4), 1027-1048. doi:10.1111/1468-0262.00438",
+          "Mikusheva, A. (2010). Robust confidence sets in the presence of weak instruments. Journal of Econometrics 157(2), 236-247. doi:10.1016/j.jeconom.2009.12.003",
+          "Andrews, I., Stock, J. H. and Sun, L. (2019). Weak instruments in instrumental variables regression: theory and practice. Annual Review of Economics 11, 727-753. doi:10.1146/annurev-economics-080218-025643"), ("least-squares",))
 add_topic("systems", "Systems of equations: SUR and 3SLS", """
     Estimating equations together pays when their errors are correlated, or when their
     regressors are endogenous variables of the system.
@@ -1536,6 +1554,13 @@ add_topic("nowcasting", "Nowcasting and the ragged edge", """
     window shows it under Nowcast); the bridge's adds the uncertainty of the months
     filled by autoregressions to the equation's own. Neither counts the error in the
     estimated parameters, so out of sample the nowcast errs by more than the band says.
+    These bands are normal; nowcast errors are not (a recession quarter's is many
+    standard errors). density.with_past_errors(backtest, days=-30) makes the band from
+    the model's own past errors at that horizon instead (a nowcast backtest's): the
+    nowcast plus the k-th smallest and largest errors, split conformal's ranks for each
+    tail, so it covers at least 90% if past and future errors are alike, needs 19
+    errors for a 90% band, and is as asymmetric as the record. The summary says which
+    method made the band.
 
     The dynamic factor model can have factor blocks (Factor blocks, e.g. Global: gr,
     gip, pmi, gy; Real: gr, gip, gy; Soft: pmi): a global factor on every series and
@@ -1580,6 +1605,10 @@ add_topic("nowcast-evaluation", "Nowcast backtests and tracking", """
     shapley=True) adds an order-free split beside it (the Order-free tab): each release's and each series'
     revisions' impact averaged over every order they could have come in (each series' figures kept in period order),
     exact for a few releases and otherwise averaged over orders drawn at random with a seed, with its standard error.
+    Track a nowcast does the same each day with Order of releases: order-free (Shapley) under Advanced
+    (nowcast_tracking(..., shapley=True)); the news flow, waterfall and contributions then show the Shapley values
+    and the Order-free tab lists them beside the impacts in the order published. The refresh store takes shapley =
+    true in its specification (or --shapley) and records the order in its news order column.
 
     The window's News flow is the chart central banks publish with their nowcasts: the nowcast as a step line, one
     step on each day the data changed, over bars of each day's change by group (each series alone when no group

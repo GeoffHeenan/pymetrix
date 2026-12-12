@@ -12,6 +12,7 @@ import pandas as pd
 import pytest
 
 from pymetrix import (GMM, IV, Dataset, Equation, SmoothTransitionAR, anderson_rubin, anderson_rubin_set, backtest, binary_scores, c_test,
+                      conditional_lr, conditional_lr_set,
                       cce, cox_test, gregory_hansen, j_test, mean_group, pooled_mean_group, quantile_process, stock_wright)
 from pymetrix.commands import (BinaryForecastScores, FitPanelMeanGroup, GregoryHansenTest, InstrumentTests, NonNestedTest, QuantileProcessPlot,
                                RunBacktest, Session, SuperiorPredictiveAbility)
@@ -68,10 +69,33 @@ def test_anderson_rubin_and_its_confidence_set(iv):
     np.testing.assert_allclose(iv["arset"]["p-value"], by_api["p-value"], rtol=1e-10)
     assert iv["arset"]["in set"].tolist() == by_api["in set"].tolist()
     pd.testing.assert_frame_equal(_replay(iv, "arset"), iv["arset"])
-    # a GMM fit: the excluded instruments are those not among the regressors
+    # a GMM fit: the excluded instruments are those not among the regressors; "as fitted", its (White) covariance
     iv.run(InstrumentTests("gfit", value=0.1, name="ar_gmm"))
-    assert "['nearc4', 'nearc2']" in iv.history[-1].code
-    _same_test(iv["ar_gmm"], anderson_rubin(eq, data, "educ", ["nearc4", "nearc2"], 0.1))
+    assert "['nearc4', 'nearc2']" in iv.history[-1].code and "cov='white'" in iv.history[-1].code
+    _same_test(iv["ar_gmm"], anderson_rubin(eq, data, "educ", ["nearc4", "nearc2"], 0.1, cov="white"))
+
+
+def test_the_exact_sets_and_the_conditional_lr_test(iv):
+    data, eq = iv["data"], Equation(EQ)
+    iv.run(InstrumentTests("ivfit", test="anderson_rubin_set", name="arexact"))  # no grid: found exactly
+    assert "grid" not in iv.history[-1].code  # the classic covariance, as fitted: the default, not written
+    by_api = anderson_rubin_set(eq, data, "educ", ["nearc4", "nearc2"])
+    np.testing.assert_allclose(iv["arexact"].intervals, by_api.intervals, rtol=1e-12)
+    _typed_again(iv, _iv_session)
+    np.testing.assert_allclose(_replay(iv, "arexact").intervals, by_api.intervals, rtol=1e-12)
+    iv.run(InstrumentTests("ivfit", test="conditional_lr", value=0.1, name="clr"))
+    _same_test(iv["clr"], conditional_lr(eq, data, "educ", ["nearc4", "nearc2"], 0.1))
+    iv.run(InstrumentTests("ivfit", test="conditional_lr_set", alpha=0.1, name="clrset"))
+    np.testing.assert_allclose(iv["clrset"].intervals, conditional_lr_set(eq, data, "educ", ["nearc4", "nearc2"], 0.1).intervals, rtol=1e-7)
+    _typed_again(iv, _iv_session)
+    np.testing.assert_allclose(_replay(iv, "clrset").intervals, iv["clrset"].intervals, rtol=1e-10)
+    # a clustered fit: "as fitted" passes its Cluster to the test, and the script replays it
+    iv.run_code(f"cfit = Equation({EQ!r}).fit(data, method=IV(endog=['educ'], instruments=['nearc4', 'nearc2'], "
+                "cov=Cluster('age')))")
+    iv.run(InstrumentTests("cfit", test="anderson_rubin_set", name="arcl"))
+    assert "Cluster" in iv.history[-1].code
+    np.testing.assert_allclose(iv["arcl"].intervals, iv["cfit"].weak_iv_robust().ar.intervals, rtol=1e-10)
+    np.testing.assert_allclose(_replay(iv, "arcl").intervals, iv["arcl"].intervals, rtol=1e-10)
 
 
 def test_stock_wright_and_the_c_test(iv):
@@ -263,7 +287,12 @@ def test_the_new_forms_offscreen(iv):
     form.editors["test"].set("c_test")
     assert form.row_visible("suspect") and not form.row_visible("value")
     form.editors["test"].set("anderson_rubin_set")
-    assert form.row_visible("grid") and form.row_visible("alpha")
+    assert form.row_visible("grid") and form.row_visible("alpha") and form.row_visible("cov")
+    form.editors["test"].set("conditional_lr_set")  # Moreira's CLR: homoskedastic, so no covariance to choose
+    assert form.row_visible("alpha") and form.row_visible("endog") and not form.row_visible("cov")
+    assert not form.row_visible("grid") and not form.row_visible("value")
+    form.editors["test"].set("conditional_lr")
+    assert form.row_visible("value") and not form.row_visible("alpha")
     assert form.on_advanced_tab("instruments")
     panel = command_dialog(FitPanelMeanGroup, _panel_session())
     assert panel.row_visible("trend") and not panel.row_visible("lags")

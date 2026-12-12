@@ -2,6 +2,61 @@
 
 ## Unreleased
 
+### Added
+
+- **Order-free news in nowcast tracking, the refresh store and Track a nowcast.** `nowcast_tracking(...,
+  shapley=True)` (or `"figure"`, with `draws` and `seed`, 0 by default) splits each day's change of a bridge
+  equation's or MIDAS model's nowcast into each release's and each revised series' Shapley value, its impact averaged
+  over every order the releases could have come in, as `news(..., shapley=True)` does between two data sets. The
+  contributions, news flow, waterfall and contributions table then use the Shapley values; `track.shapley` and
+  `shapley_table()` (the window's **Order-free** tab) list them beside the impacts in the order published; the
+  summary, provenance (`news order`) and method say which split was used. A factor model's news is all the figures at
+  once, so asking changes nothing there and the provenance says so. The refresh store takes `shapley = true` (or
+  `"figure"`, with `draws` and `seed`) in its specification, `shapley=` in `nowcast_refresh` or `--shapley` on the
+  command line: its `news` and `revisions` are then the Shapley values' totals, a new `news order` column says which
+  split made each row (`as released`, `order-free (...)`, or a factor model's `all at once`), the values go to
+  `<store>_shapley.csv`, and the report adds them. **Estimate → Mixed frequency → Update and evaluate → Track a
+  nowcast (news by indicator)…** has **Order of releases** under Advanced: as released (the default) or order-free
+  (Shapley); the script gains `shapley=True`.
+- **Nowcast bands from past errors.** `NowcastDensity.with_past_errors(errors, days=None)` makes a nowcast's band
+  from the model's own past errors instead of a normal density: the nowcast plus the k_lo-th and k_hi-th smallest of
+  n errors, k_hi = ceil((n + 1)(1 + coverage) / 2) and k_lo = n + 1 - k_hi, split conformal's ranks for each tail,
+  so it covers at least the coverage if past and future errors are exchangeable, whatever their distribution
+  (fat-tailed, skewed). `errors` is a nowcast backtest (its errors at `days` from the quarter's end, the nearest
+  horizon it has: `NowcastBacktest.errors(days)`), a list of errors (actual less nowcast) or one per period. A 90%
+  band needs 19 errors and is refused with fewer. The summary's first note, the figure's title, the repr and the
+  provenance (`bands`) say which method made the band; `crps`, `pit` and `log_score` use the errors' empirical
+  distribution (the log score through a kernel density). Code only for now; normal stays the default. Why this and
+  not a Student t, and what is left (a dialog, the refresh store's own record): docs/design/nowcast-bands.md.
+- **Weak-instrument-robust confidence sets, found exactly.** With one endogenous regressor, every linear IV, LIML,
+  IV-GMM and GMM fit keeps what the Anderson-Rubin and conditional likelihood ratio (CLR) tests need, and
+  `fit.weak_iv_robust(alpha=0.05, value=0)` gives both sets and both tests of `value`: the Anderson-Rubin set with the
+  fit's own covariance (classic, the F test exact with normal errors; White, HC0 to HC5, HAC or clustered, a Wald
+  test with that covariance), and Moreira's (2003) CLR set when the covariance is classic. Neither uses a grid: the
+  Anderson-Rubin set is where a quadratic matrix inequality holds (its ends the real roots of a quadratic
+  eigenvalue problem; one quadratic with one instrument or classic errors), and the CLR set is {b : T'T(b) >= q*}
+  (Mikusheva 2010), q* from the CLR critical value, itself one integral (no simulation). A set is an interval, two
+  rays, the whole line or (Anderson-Rubin, over-identified) empty, and says so ("(-∞, -1.5] ∪ [0.25, ∞)", "empty:
+  ... the over-identifying restrictions themselves are rejected"); with several instruments and a robust covariance
+  it may be a union of more pieces. A fit with weak instruments shows them in its summary under
+  "Weak-instrument-robust inference", and every such fit's window has a **Weak-IV robust** tab. CLR is given for
+  homoskedastic errors only: its robust versions (Kleibergen's, Andrews' conditional linear combination tests) have
+  no exact inversion and can lose power without homoskedasticity, and with one instrument the robust Anderson-Rubin
+  test is already the efficient one.
+- **`conditional_lr` and `conditional_lr_set`** test and invert Moreira's CLR on an equation and data, as
+  `anderson_rubin` does; `anderson_rubin` and `anderson_rubin_set` take every covariance a fit takes (`cov="hc3"`,
+  `"hac"` with `hac_lags`, `Cluster(...)`), and `anderson_rubin_set` without a grid returns the exact set (a
+  `ConfidenceSet`; with a grid, the table as before). **Test → Weak-instrument tests…** offers the conditional LR
+  test and set, finds the Anderson-Rubin set exactly unless a grid is given, and uses the fit's covariance ("as
+  fitted"), which the generated script writes out (a `Cluster(...)` included).
+- **LP-IV: an Anderson-Rubin set at every horizon.** `FittedLocalProjection.weak_iv_robust()` (and the result's
+  Weak-IV robust tab) gives each horizon's set for the response at the bands' coverage, with the horizon's HAC,
+  robust or clustered covariance and in the responses' scale; the weak-instrument caution points to it.
+- **Checks:** the robust Anderson-Rubin statistic equals R's sandwich (`vcovHC` HC0, HC1 and HC3, `vcovCL`,
+  `NeweyWest`) to 1e-9; the sets' ends are where statsmodels' Wald tests reject, for each covariance; the classic set
+  is the quadratic inequality solved by hand in each of the four shapes; the Anderson-Rubin F's minimum is
+  linearmodels' LIML estimate, at (kappa - 1)(n - L)/k; the CLR p-value matches two million simulated draws; LR and
+  T'T match a hand computation from the reduced form; both tests keep their 5% size with weak instruments.
 - **Demo: capital inflows to emerging markets** (`pymetrix.demo("capital_inflows")`, File → Open demo project and the
   Start window's Demos page): surveillance of gross capital inflows (non-residents' net incurrence of liabilities:
   direct, portfolio debt, portfolio equity and other investment less the IMF's SDR allocations) to 56 emerging
@@ -48,8 +103,56 @@
 - **Surveillance heatmap: Row labels** (Advanced; `SurveillanceSpec(labels=)`): the rows' names as the heatmap and its
   tables show them, `series: name` for each (`gip: Industrial production; gemp: Employment`); its data keep the
   series' names.
-- **File → Refresh data…** reads datasets again in the order they were first read (it was alphabetical), so a dataset
-  that took series from another (Add series from another dataset) takes the other's refreshed ones.
+
+### Changed
+
+- **`pymetrix[all]` asks for the plugins released with 0.1.0a27, now that they are on PyPI:** pymetrix-macro,
+  pymetrix-labbook, pymetrix-guide and pymetrix-assistant 0.1.0a2 and pymetrix-eviews 0.1.0a3, or later. It asks for
+  pymetrix-finance 0.1.0a3 or later too (it was 0.1.0a2), the release on PyPI.
+
+- **Test → Weak-instrument tests… uses the fit's covariance and finds the set exactly by default.** Its Covariance
+  now starts at "as fitted" (it was classic) and its Grid empty (it was -1, 1, 81), so the Anderson-Rubin test of a
+  robust, HAC or clustered fit (GMM fits are White by default) now uses that covariance, and the set comes as
+  intervals rather than a table of grid points. Steps saved before keep the classic covariance and the grid they ran
+  with (the dialog's schema 2 migrates them).
+- **The weak-instrument caution names the new sets:** "... the conditional likelihood ratio (CLR) set or Stock-Wright
+  (Test → Weak-instrument tests…; fit.weak_iv_robust(), anderson_rubin_set, conditional_lr_set, stock_wright)", and
+  LP-IV's points to its Anderson-Rubin sets by horizon.
+- **`anderson_rubin` with a fixed-effects equation** counts the absorbed effects in the F test's degrees of freedom,
+  as the fit does.
+- **Release calendar from rules… offers UK and euro-area holidays.** **Estimate → Mixed frequency → Release calendar
+  from rules…** has **Skip holidays** (US federal, the default; England and Wales; euro area (TARGET); none) in place
+  of the Skip US federal holidays checkbox, and the script shows `holidays='UK'`, `holidays='TARGET'` or
+  `holidays=None`. Steps saved before open with the same choice (the dialog's schema is 2: the checkbox on is US
+  federal, off is none).
+- **The refresh store's report and summary say how the bands were made** (normal, from each model's standard error).
+- **File → Refresh data…** reads datasets again, and runs again the steps that changed them, in the order they first
+  ran (it was alphabetical), so a dataset that took series from another (Add series from another dataset) takes the
+  other's refreshed ones, whichever was read first.
+
+### Fixed
+
+- **A dataset changed in place is out of date when what any of its steps used has changed, not only its last
+  step.** A dataset read and then changed by later steps (a series added from another dataset, series generated or
+  filtered into it) counted as up to date as long as the last of those steps' inputs had not changed: refreshing
+  only the other dataset (File → Refresh data…), or changing it, left the series added from it, and everything
+  computed from them, silently stale. Now each of those steps counts: the dataset is marked out of date (Automatic
+  mode recomputes it), and recalculating runs its steps again in order, from the data as read (not read again; the
+  step that put it back is recorded as its load, as when the project is opened), or from the step that made it, so
+  a formula of a series itself (`x = x + 100`) is applied once. A result made by one step, and a result other than a dataset changed in place
+  (an adjusted forecast round), is recomputed as before. Projects are unchanged.
+- **`news(..., shapley=True)` no longer fails when nothing changed** between the two data sets (no new figures and no
+  revisions); the order-free split is then empty and says so.
+
+### Plugins
+
+- **pymetrix-eviews checks a model's text only with `pymetrix.extension.check_eviews`** (extension API 1.16); its
+  fallback to the core's `ModelSource`, for a pymetrix older than 0.1.0a26, is gone, as its floor is 0.1.0a27. The same
+  models are read and refused with the same messages.
+- **pymetrix-labbook catches `ProjectChangedOnDisk` directly**, without the check it kept while pymetrix 0.1.0a27 was
+  not on PyPI; a save over a newer project file is refused as before.
+- **pymetrix-labbook always adds its "What was tried" line to exported reports** (`ReportNote`, extension API 1.6),
+  without checking that pymetrix has it: every pymetrix its 0.1.0a27 floor allows does. Reports are unchanged.
 
 ## 0.1.0a27: a welcome tour, weak-instrument diagnostics, news for bridge equations and a Lab Book for referees (11 December 2026)
 

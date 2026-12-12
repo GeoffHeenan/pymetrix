@@ -276,6 +276,11 @@ def _(obj: FittedEquation) -> list[Section]:
     if p.cov is not None:
         out.append(("Covariance", _frame_table(pd.DataFrame(p.cov, index=list(p.names), columns=list(p.names)), "Coefficient covariance")))
     out.append(("Statistics", _statistics(obj)))
+    if obj.extra.get("weak_iv_robust", None):  # one endogenous regressor: the Anderson-Rubin and conditional LR sets
+        try:
+            out.append(("Weak-IV robust", obj.weak_iv_robust().table()))
+        except Exception as exc:  # noqa: BLE001 - a convenience: say why there is none
+            out.append(("Weak-IV robust", Table(["note"], [[str(exc)]])))
     from .estimation.families import Gaussian
 
     if not isinstance(obj.equation.family, Gaussian) and not obj.equation.has_error_model:  # logit, counts, ordered, Tobit...
@@ -865,8 +870,9 @@ def _register_late() -> None:
 
     @register_view(FittedLocalProjection)
     def _(obj: FittedLocalProjection) -> list[Section]:
+        robust = [("Weak-IV robust", obj.weak_iv_robust())] if obj.spec.instruments else []  # LP-IV: Anderson-Rubin by horizon
         return [("Responses", obj.table()), *_figure(obj.plot), ("Regressions", obj.fits.coefficients()), ("Statistics", obj.fits.stats()),
-                *_bootstrap_view(obj)]
+                *robust, *_bootstrap_view(obj)]
 
     @register_view(FittedStateSpace)
     def _(obj: FittedStateSpace) -> list[Section]:
@@ -1772,6 +1778,8 @@ def _register_nowcast_evaluation() -> None:
             out.append((f"Within {component}", _frame_table(within, f"{component}'s contribution to each day's change, by release and part")))
         if len(obj.news):
             out.append(("News", obj.news_table()))
+        if getattr(obj, "shapley", None) is not None and len(obj.shapley):  # order-free: each day's Shapley values
+            out.append(("Order-free", obj.shapley_table()))
         return [*out, *_provenance(obj)]
 
 

@@ -9,6 +9,7 @@ The specification (a TOML or JSON file, or a dict) names the data, how to transf
     variable = "gy"                       # the quarterly series to nowcast
     level = 0.9                           # the band's probability
     calendar = "releases.csv"             # optional: a release calendar (ReleaseCalendar.from_table)
+    shapley = true                        # optional: order-free news (Shapley values; "figure" by figure; default false)
 
     [quarterly]
     source = "fred://GDPC1"               # any Dataset.read address or file; example = "sample_macro" for an example
@@ -34,6 +35,14 @@ and that change split into the news of the figures published since (by series or
 its Kalman filter, a bridge equation's or MIDAS model's by adding the figures one at a time in the order they were
 published, each with today's parameters), revisions, and the rest (re-estimation). The news itself goes, figure by
 figure, to the file beside the store named ``<store>_news.csv``. ``report`` writes a short Markdown report.
+
+With ``shapley = true`` (or ``"figure"``) in the specification, or ``shapley=`` given to ``nowcast_refresh``, a bridge
+equation's or MIDAS model's news and revisions are split order-free instead: each release's (or figure's) and each
+revised series' Shapley value, its impact averaged over every order they could have come in (``FittedBridge.news(...,
+shapley=True)``; ``draws`` and ``seed`` as there, the seed 0 unless given). The store's ``news`` and ``revisions``
+are then the Shapley values' totals, its ``news order`` column says which split made them, and the values go to
+``<store>_shapley.csv``; the news file keeps each figure's impact in the order published. A factor model's news is
+all the figures at once, so the same either way.
 
 The store is the record: re-running on the same day replaces that day's rows, so a failed job can simply run again.
 """
@@ -62,9 +71,12 @@ if TYPE_CHECKING:
 __all__ = ["NowcastRefresh", "NowcastRefreshError", "main", "nowcast_refresh"]
 
 STORE_COLUMNS = ["run", "day", "model", "variable", "quarter", "nowcast", "se", "lower", "upper", "level", "previous", "previous day",
-                 "change", "news", "revisions", "other"]
+                 "change", "news", "revisions", "other", "news order"]
 NEWS_COLUMNS = ["run", "day", "model", "variable", "quarter", "period", "series", "release", "observed", "expected", "news", "weight",
                 "impact"]
+SHAPLEY_COLUMNS = ["run", "day", "model", "variable", "quarter", "player", "kind", "released", "figures", "series", "shapley", "ordered", "se"]
+IN_ORDER = "as released"  # the store's news order when the news is figure by figure in the order published
+ALL_AT_ONCE = "all at once (a factor model's Kalman filter)"  # a factor model's news, which has no order
 
 
 class NowcastRefreshError(PyMetrixError, ValueError):
@@ -153,8 +165,8 @@ def _model(settings: Mapping[str, Any]) -> tuple[str, Any]:
 # -- the store --------------------------------------------------------------------------------------------------------
 
 
-def _news_path(store: Path) -> Path:
-    return store.with_name(f"{store.stem}_news{'.parquet' if store.suffix.lower() == '.parquet' else '.csv'}")
+def _news_path(store: Path, what: str = "news") -> Path:
+    return store.with_name(f"{store.stem}_{what}{'.parquet' if store.suffix.lower() == '.parquet' else '.csv'}")
 
 
 def _read_store(path: Path, columns: Sequence[str]) -> pd.DataFrame:
@@ -186,10 +198,12 @@ def _density(fitted: Any, low: Dataset, high: Dataset, variable: str, level: flo
 
 
 def _news_since(fitted: Any, low: Dataset, high: Dataset, since: pd.Timestamp, variable: str, quarter: str, known: Any,
-                calendar: Any) -> tuple[pd.DataFrame, float, float] | None:
+                calendar: Any, shapley: Any = False, draws: int | None = None,
+                seed: int | None = 0) -> tuple[pd.DataFrame, float, float, pd.DataFrame | None, str] | None:
     """The news between the data as known on ``since`` and now, with today's parameters: the figures' rows, their total
-    impact, and the impact of revisions. A factor model's from its Kalman filter; a bridge equation's or MIDAS model's
-    by adding the figures one at a time in the order they were published (``FittedBridge.news``). None for others."""
+    impact, the impact of revisions, and (``shapley``) the order-free split with how it was found. A factor model's
+    from its Kalman filter; a bridge equation's or MIDAS model's by adding the figures one at a time in the order they
+    were published (``FittedBridge.news``), or order-free, the totals then the Shapley values'. None for others."""
     from .midas import FittedMIDAS
     from .nowcast import FittedBridge, FittedDynamicFactor
 
@@ -203,14 +217,22 @@ def _news_since(fitted: Any, low: Dataset, high: Dataset, since: pd.Timestamp, v
         rows["release"] = [release.release_of(s) if release is not None else s for s in rows["series"]]
     elif isinstance(fitted, (FittedBridge, FittedMIDAS)):
         try:
-            news = fitted.news(low, high, lo_then, hi_then, period=quarter, calendar=calendar)
+            news = fitted.news(low, high, lo_then, hi_then, period=quarter, calendar=calendar,
+                               **({"shapley": shapley, "draws": draws, "seed": seed} if shapley else {}))
         except SpecificationError:  # a quarter already published (MIDAS gives its fitted value too): nothing to explain
             return None
         rows = news.details.copy()
     else:
         return None
     impact = float(rows["impact"].sum()) if news.available else np.nan  # missing when the breakdown is unavailable
-    return rows, impact, float(news.revisions) if news.available else np.nan
+    revisions = float(news.revisions) if news.available else np.nan
+    free = getattr(news, "shapley", None)
+    if free is not None:  # order-free: the totals are the Shapley values' (the same change, split without an order)
+        revision = free["kind"] == "revision"
+        if news.available:
+            impact, revisions = float(free.loc[~revision, "shapley"].sum()), float(free.loc[revision, "shapley"].sum())
+        return rows, impact, revisions, free, f"order-free (Shapley values, {news.shapley_method})"
+    return rows, impact, revisions, None, ALL_AT_ONCE if isinstance(fitted, FittedDynamicFactor) else IN_ORDER
 
 
 @dataclass(frozen=True, eq=False)
@@ -225,17 +247,33 @@ class NowcastRefresh:
     store: str
     report: str = ""
     provenance: Any = None
+    shapley: pd.DataFrame | None = None  # the order-free split of the news (asked for), by model and quarter
 
     def summary(self) -> Table:
         frame = self.rows.set_index("model")[["variable", "quarter", "nowcast", "se", "lower", "upper", "previous", "change", "news",
                                               "revisions", "other"]]
         notes = [f"Nowcasts on {self.day}, added to {self.store}" + (f"; report {self.report}" if self.report else ""),
-                 "change: since the store's previous nowcast of the quarter = news + revisions + other (re-estimation)"]
+                 "change: since the store's previous nowcast of the quarter = news + revisions + other (re-estimation)",
+                 "lower, upper: normal bands, the nowcast plus and minus the normal quantile times se"]
+        orders = [str(o) for o in dict.fromkeys(self.rows.get("news order", pd.Series(dtype=str)).dropna()) if str(o)]
+        if orders:
+            notes.append("News: " + "; ".join(orders))
         return Table.from_frame(frame, title=f"Nowcast refresh: {self.day}", notes=notes)
 
     def news_table(self) -> Table:
         frame = self.news.drop(columns=["run"], errors="ignore")
-        return Table.from_frame(frame.set_index("series") if len(frame) else frame, title="News since the previous refresh")
+        return Table.from_frame(frame.set_index("series") if len(frame) else frame, title="News since the previous refresh",
+                                notes=["impact: each figure's, added in the order published"])
+
+    def shapley_table(self) -> Table:
+        """The order-free split of the news since the previous refresh (asked for with ``shapley``): each release's (or
+        figure's) and each revised series' Shapley value, beside its impact in the order published."""
+        if self.shapley is None or not len(self.shapley):
+            raise SpecificationError("no order-free split: ask for it with shapley = true in the specification (bridge equations and MIDAS)")
+        frame = self.shapley.drop(columns=["run"], errors="ignore")
+        return Table.from_frame(frame.set_index("player"), title="Order-free news since the previous refresh",
+                                notes=["shapley: the impact averaged over every order the releases and revisions could have come in; "
+                                       "ordered: in the order published"])
 
     def plot(self) -> Any:
         """Each model's nowcasts of the latest quarter in the store, refresh by refresh."""
@@ -265,11 +303,21 @@ def _report(path: Path, result: NowcastRefresh) -> None:
         change = "" if pd.isna(r.change) else f"{r.change:+.2f}"
         parts = ["" if pd.isna(v) else f"{v:+.2f}" for v in (r.news, r.revisions, r.other)]
         lines.append(f"| {r.model} | {r.variable} | {r.quarter} | {r.nowcast:.2f} | {band} | {change} | {' | '.join(parts)} |")
+    lines += ["", "Bands: normal, the nowcast plus and minus the normal quantile times its standard error (each model's "
+              "nowcast_density)."]
     if len(result.news):
         lines += ["", "## News since the previous refresh", "", "| model | release | series | period | observed | expected | impact |",
                   "|---|---|---|---|---|---|---|"]
         for r in result.news.itertuples(index=False):
             lines.append(f"| {r.model} | {r.release} | {r.series} | {r.period} | {r.observed:.3g} | {r.expected:.3g} | {r.impact:+.3f} |")
+    if result.shapley is not None and len(result.shapley):
+        lines += ["", "## Order-free news (Shapley values)", "", "| model | quarter | release or revisions | figures | shapley | in the order published |",
+                  "|---|---|---|---|---|---|"]
+        for r in result.shapley.itertuples(index=False):
+            lines.append(f"| {r.model} | {r.quarter} | {r.player} | {r.figures} | {r.shapley:+.3f} | {r.ordered:+.3f} |")
+    orders = [str(o) for o in dict.fromkeys(result.rows["news order"].dropna()) if str(o)] if "news order" in result.rows else []
+    if orders:
+        lines += ["", "News: " + "; ".join(orders) + "."]
     lines += ["", "## The record", "", "| day | model | quarter | nowcast | se |", "|---|---|---|---|---|"]
     for r in result.history.tail(20).itertuples(index=False):
         lines.append(f"| {r.day} | {r.model} | {r.quarter} | {float(r.nowcast):.2f} | {float(r.se):.2f} |")
@@ -278,10 +326,12 @@ def _report(path: Path, result: NowcastRefresh) -> None:
 
 
 @api("pymetrix:nowcast_refresh")
-def nowcast_refresh(spec: Any, store: Any, day: Any = None, report: Any = None) -> NowcastRefresh:
+def nowcast_refresh(spec: Any, store: Any, day: Any = None, report: Any = None, shapley: bool | str | None = None) -> NowcastRefresh:
     """Read the data the specification ``spec`` names (a TOML or JSON file, or a dict), keep what was known on ``day``
     (default today), estimate each model, and append each quarter's nowcast, band and news to ``store`` (CSV or
-    Parquet); ``report``: a Markdown file to write. See the module's documentation for the specification."""
+    Parquet); ``report``: a Markdown file to write. ``shapley``: order-free news (True or "release", "figure"), or
+    False for the order published; None (the default) takes the specification's ``shapley`` (false when absent). See
+    the module's documentation for the specification."""
     from ._version import __version__
     from .metadata import Provenance
     from .nowcast_backtest import _Known
@@ -292,6 +342,12 @@ def nowcast_refresh(spec: Any, store: Any, day: Any = None, report: Any = None) 
     if not variable:
         raise NowcastRefreshError("the specification names no variable (the quarterly series to nowcast)")
     level = float(settings.get("level", 0.9))
+    order_free = settings.get("shapley", False) if shapley is None else shapley
+    if order_free not in (False, None, True, "release", "figure"):
+        raise NowcastRefreshError(f"shapley is false (news in the order published), true or \"release\" (order-free, by release) or "
+                                  f"\"figure\" (order-free, by figure); not {order_free!r}")
+    draws = int(settings["draws"]) if settings.get("draws") else None
+    seed = int(settings.get("seed", 0))
     when = pd.Timestamp(str(day) if day is not None else datetime.now().date().isoformat()).normalize()
     low = _read(settings.get("quarterly") or {}, where, "quarterly")
     high = _read(settings.get("monthly") or {}, where, "monthly")
@@ -307,9 +363,10 @@ def nowcast_refresh(spec: Any, store: Any, day: Any = None, report: Any = None) 
     store_path = Path(store).expanduser()
     history = _read_store(store_path, STORE_COLUMNS)
     news_history = _read_store(_news_path(store_path), NEWS_COLUMNS)
+    shapley_history = _read_store(_news_path(store_path, "shapley"), SHAPLEY_COLUMNS) if order_free else None
     run = datetime.now().isoformat(timespec="seconds")
     today = str(when.date())
-    rows, news_rows = [], []
+    rows, news_rows, shapley_rows = [], [], []
     for entry in models:
         name, spec_ = _model(entry)
         fitted = spec_.fit(lo, hi)
@@ -322,11 +379,16 @@ def nowcast_refresh(spec: Any, store: Any, day: Any = None, report: Any = None) 
             previous = float(before["nowcast"].iloc[-1]) if len(before) else np.nan
             previous_day = str(before["day"].iloc[-1]) if len(before) else ""
             news = revisions = other = np.nan
+            order = ""
             if previous_day:
-                found = _news_since(fitted, lo, hi, pd.Timestamp(previous_day), variable, q, known, calendar)
+                found = _news_since(fitted, lo, hi, pd.Timestamp(previous_day), variable, q, known, calendar, order_free, draws, seed)
                 if found is not None:
-                    details, news, revisions = found
+                    details, news, revisions, free, order = found
                     other = float(r["forecast"]) - previous - news - revisions
+                    for f in (free.itertuples(index=False) if free is not None else ()):
+                        shapley_rows.append({"run": run, "day": today, "model": name, "variable": variable, "quarter": q, "player": f.player,
+                                             "kind": f.kind, "released": f.released, "figures": f.figures, "series": f.series,
+                                             "shapley": f.shapley, "ordered": f.ordered, "se": f.se})
                     for d in details.itertuples(index=False):
                         news_rows.append({"run": run, "day": today, "model": name, "variable": variable, "quarter": q, "period": d.period,
                                           "series": d.series, "release": d.release, "observed": d.observed, "expected": d.expected,
@@ -337,7 +399,7 @@ def nowcast_refresh(spec: Any, store: Any, day: Any = None, report: Any = None) 
                          "se": float(r["se"]), "lower": float(r["lower"]), "upper": float(r["upper"]), "level": level,
                          "previous": previous, "previous day": previous_day,
                          "change": float(r["forecast"]) - previous if previous_day else np.nan,
-                         "news": news, "revisions": revisions, "other": other})
+                         "news": news, "revisions": revisions, "other": other, "news order": order})
     new = pd.DataFrame(rows, columns=STORE_COLUMNS)
     new_news = pd.DataFrame(news_rows, columns=NEWS_COLUMNS)
     names = set(new["model"])
@@ -348,14 +410,23 @@ def nowcast_refresh(spec: Any, store: Any, day: Any = None, report: Any = None) 
     keep_news = news_history[~((news_history["day"].astype(str) == today) & news_history["model"].isin(names))] if len(news_history) else news_history
     all_news = pd.concat([keep_news, new_news], ignore_index=True) if len(keep_news) else new_news.copy()
     _write_store(all_news, _news_path(store_path))
+    new_shapley = None
+    if shapley_history is not None:
+        new_shapley = pd.DataFrame(shapley_rows, columns=SHAPLEY_COLUMNS)
+        keep_shapley = shapley_history[~((shapley_history["day"].astype(str) == today) & shapley_history["model"].isin(names))] \
+            if len(shapley_history) else shapley_history
+        _write_store(pd.concat([keep_shapley, new_shapley], ignore_index=True) if len(keep_shapley) else new_shapley.copy(),
+                     _news_path(store_path, "shapley"))
     prov = Provenance(
         data_vintages={n: d.variables[n].vintage for d in (low, high) for n in d.names if n in d.variables},
         spec={"specification": str(spec) if not isinstance(spec, Mapping) else "a dict", "variable": variable, "day": today,
               "models": [str(m.get("name", m.get("type", "DynamicFactor"))) for m in models], "store": str(store_path),
-              **({"release calendar": str(settings["calendar"])} if settings.get("calendar") else {})},
+              **({"release calendar": str(settings["calendar"])} if settings.get("calendar") else {}),
+              "news order": (f"order-free (Shapley values of each {'figure' if order_free == 'figure' else 'release'} and each series' "
+                             f"revisions; draws {draws or 'automatic'}, seed {seed})") if order_free else IN_ORDER},
         method={"type": "nowcast refresh: data as known on the day, each model re-estimated"},
         sample=(today, today), nobs=len(new), dropped=0, package_version=__version__)
-    result = NowcastRefresh(today, new, new_news, history, str(store_path), str(report) if report else "", prov)
+    result = NowcastRefresh(today, new, new_news, history, str(store_path), str(report) if report else "", prov, new_shapley)
     if report:
         _report(Path(report).expanduser(), result)
     return result
@@ -374,9 +445,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     refresh.add_argument("--store", required=True, help="the store of nowcasts (CSV, or .parquet)")
     refresh.add_argument("--report", default=None, help="a Markdown report to write")
     refresh.add_argument("--day", default=None, help="the day of the nowcast (default today): the data as known then")
+    refresh.add_argument("--shapley", nargs="?", const="release", default=None, choices=["release", "figure", "none"],
+                         help="order-free news (Shapley values) by release (the default when given) or figure; none: in the "
+                              "order published (default: the specification's shapley)")
     args = parser.parse_args(list(argv) if argv is not None else None)
+    order = None if args.shapley is None else (False if args.shapley == "none" else args.shapley)
     try:
-        result = nowcast_refresh(args.spec, args.store, args.day, args.report)
+        result = nowcast_refresh(args.spec, args.store, args.day, args.report, shapley=order)
     except (NowcastRefreshError, SpecificationError) as exc:
         print(f"pymetrix-nowcast: {exc}", file=sys.stderr)
         return 2

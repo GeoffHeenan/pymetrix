@@ -21,7 +21,7 @@ blocking you, say so: that is how priorities get set.
 - **The API may change** before 0.1. Saved projects are versioned, and older ones are
   migrated when opened, so projects should keep opening as it changes.
 - **Documentation** is the README, the [user guide](guide.md), the in-app help, the course packs and a
-  [command and function reference](reference/reference.md) generated from the code; there is no hosted site yet.
+  [command and function reference](reference/reference.md) generated from the code, all published as a site at [docs.pymetrix.org](https://docs.pymetrix.org).
 
 ## Data and connectors
 
@@ -117,8 +117,19 @@ blocking you, say so: that is how priorities get set.
   only, held to their conservative 23.1 (no K_eff-specific or TSLS-bias critical values), and the Sanderson-Windmeijer
   F's are not computed. GMM and IV-GMM are held to the 2SLS tables (Stock and Yogo give none for GMM). The proxy
   SVAR's weak-proxy caution has no weak-instrument-robust confidence sets for the responses (Montiel Olea, Stock and
-  Watson 2021) to go with it, and its bootstrap bands are not robust to a weak proxy; LP-IV has no weak-IV-robust
-  bands either (each horizon's regression takes `anderson_rubin` and `anderson_rubin_set`).
+  Watson 2021) to go with it: a response there is a ratio of two reduced-form quantities at every horizon and
+  impulse, with the VAR's coefficients estimated too, so its Anderson-Rubin set is not the single-equation one and is
+  not computed; its bootstrap bands are not robust to a weak proxy.
+- **Weak-instrument-robust sets** (`fit.weak_iv_robust()`, `anderson_rubin_set`, `conditional_lr_set`) are for one
+  endogenous regressor in a linear equation: with several, only the joint Anderson-Rubin test of all their
+  coefficients is meaningful and there is no projection-based or subvector set (Guggenberger, Kleibergen and
+  Mavroeidis), and nonlinear (explicit-form) IV and GMM, systems and panel IV have none. Moreira's CLR is given for
+  homoskedastic (classic) errors only; there is no robust CLR (Kleibergen 2005, or Andrews' 2016 conditional linear
+  combination tests), no Kleibergen K (LM) or J test set apart from the LM statistic in `conditional_lr`'s details,
+  and no tF procedure (Lee, McCrary, Moreira and Porter 2022): with one instrument the Anderson-Rubin set is the
+  efficient robust answer, with the fit's covariance. A weighted IV fit's sets use the weighted data; the standalone
+  `anderson_rubin` functions take no weights. LP-IV has Anderson-Rubin sets by horizon but its bands are not drawn
+  from them, and its bootstrap bands are not robust to weak instruments.
 - **GMM on moment functions** (`MomentGMM`) is code only, with numerical derivatives, and has no dialog (a Python
   function cannot be a dialog field).
 - **Regression without a formula** (`pymetrix.ols`) is least squares only (no IV, ML or fixed effects to absorb:
@@ -362,8 +373,9 @@ blocking you, say so: that is how priorities get set.
 - `nowcast_tracking` follows a quarter's nowcast with each release's news, grouped by release with a
   `ReleaseCalendar`; every model has news figure by figure (the factor model's from its Kalman filter, a bridge
   equation's and MIDAS model's by adding the figures one at a time in publication order, with an optional order-free
-  split beside it: `news(..., shapley=True)`, each release's Shapley value over the orders it could have come in),
-  and revisions by series
+  split beside it: `news(..., shapley=True)`, each release's Shapley value over the orders it could have come in,
+  which tracking, the refresh store and the Track a nowcast dialog's Order of releases offer too), and revisions by
+  series
 - `revision_analysis` describes a series' revisions
 - `apply_tcodes` applies FRED-MD transformation codes
 - a real-time backtest is scored against the latest data or a chosen release (`outturn=`)
@@ -382,7 +394,8 @@ an audit of the nowcasting workflow against central-bank practice):
   precedence-constrained Shapley value: a month never comes before the month ahead of it), and costs a nowcast for
   every set of releases an order can reach (exact up to 256 of them, sampled beyond; when there are too many orders
   even to count, over 200,000 such sets, the orders are drawn by a simpler rule that is not exactly uniform, and the
-  method says so). It is not in tracking, the refresh store or a dialog. Each series' revisions are applied together, so a bridge
+  method says so). Tracking and the refresh store recompute it on every day with new figures; a component bridge's
+  tracking has no order-free split. Each series' revisions are applied together, so a bridge
   equation's revisions are by series, not by figure. Component bridges still split a non-factor component's change
   into new data and re-estimation only.
 - **Fat tails after the pandemic.** Masks and the outlier rule set values to missing; there are no fat-tailed or
@@ -393,7 +406,8 @@ an audit of the nowcasting workflow against central-bank practice):
   delay changes, or one that publishes several periods at once; weekly and daily series are not read. The BEA's and
   BLS's own schedules and other countries' release calendars are not read; rules know US federal holidays, bank
   holidays in England and Wales and TARGET2's closing days (Scotland's and Northern Ireland's, other countries' and a
-  statistical office's own closures are given as `holidays=`); the Release rules dialog offers US holidays or none.
+  statistical office's own closures are given as `holidays=`), and the Release calendar from rules dialog offers
+  each of the three or none.
 - **Vintages beyond ALFRED.** `read_vintages` reads ALFRED (FRED API key), several series in turn and with an on-disk
   cache (a day for every vintage, for good for past ones; listed and cleared by function, with a size limit for the
   session only, not a saved setting, and nothing in the app); there is no
@@ -405,7 +419,10 @@ an audit of the nowcasting workflow against central-bank practice):
 - **Building large panels.** No table of stationarity tests for a panel (the transformation codes are there).
 - **The bands.** The factor model's band leaves out the parameters' estimation error (it is the Kalman smoother's
   variance given the estimates); the bridge's leaves out the error in the AR coefficients that fill the missing
-  months; all three are normal. `nowcast.combine` averages points only: no density of a combination. The factor
+  months; all three are normal, unless made from past errors instead (`density.with_past_errors(backtest,
+  days=...)`: the nowcast plus the split-conformal ranks of a backtest's errors at that horizon, needing 19 errors
+  for 90%; code only, no dialog, and not in the refresh store; no Student-t band: see
+  [design/nowcast-bands.md](design/nowcast-bands.md)). `nowcast.combine` averages points only: no density of a combination. The factor
   model's `factor_multiplicities`, per-block VAR orders and `standardize` are reached only through `backend_options`,
   and the dialog's blocks are one factor each.
 - **Quantile nowcasts.** `QuantileBridge` takes the quarter's averages or months (U-MIDAS), not restricted MIDAS lag

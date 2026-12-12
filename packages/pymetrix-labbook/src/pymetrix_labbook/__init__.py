@@ -68,8 +68,7 @@ def register() -> None:
         return
     from pymetrix.extension import plugin_context, register as add
 
-    import pymetrix.extension as extension
-    from pymetrix.extension import AppPanel
+    from pymetrix.extension import AppPanel, ReportNote
 
     from .app import create_panel
     from .tried import report_note
@@ -77,8 +76,8 @@ def register() -> None:
     with plugin_context(PLUGIN):
         add("observers", SessionObserver("labbook", observe), name="labbook")
         add("panels", AppPanel("Lab book", create_panel, area="right"), name="labbook_panel")  # View → Lab book
-        if hasattr(extension, "ReportNote"):  # extension API 1.6: reports carry "1 of 23 fitted"
-            add("report_notes", extension.ReportNote("tried", "What was tried", report_note), name="tried")
+        # reports carry "1 of 23 fitted"
+        add("report_notes", ReportNote("tried", "What was tried", report_note), name="tried")
     _registered = True
 
 

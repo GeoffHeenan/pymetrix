@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
 
 from .nowcast import _RELEASE_LAGS_HELP, _datasets, _day_errors, _mask, _mask_errors, _names, _release_lag_errors, _release_lags, _time_series
-from .registry import Command, Widget, command
+from .registry import Command, Widget, command, renamed_fields
 
 if TYPE_CHECKING:
     from .session import Session
@@ -583,20 +583,26 @@ class ReleaseCalendarFromRules(_Runs, Command):
 
     Rules: name: rule; name: rule, each rule one of first (second, third, fourth, last) Monday...Sunday, first (2nd,
     3rd... last) business day, day 28 or about the 28th, in the month after the period; add ", 2 months after" for a
-    later month. Weekends are skipped, and US federal holidays unless Skip US federal holidays is off. The periods run
+    later month. Weekends are skipped, and the holidays chosen in Skip holidays: US federal holidays (the default),
+    bank holidays in England and Wales (substitute days and one-off royal occasions included), the euro area's TARGET2
+    closing days, or none (weekends only). The periods run
     from First period to Last period (months like 2025-01, or quarters like 2025Q1: a quarter's month after is the one
     after its last month). In code, cal.merge(other) puts calendars together.
     """
 
     maturity: ClassVar[str] = "beta"
+    schema_version: ClassVar[int] = 2  # 2: Skip holidays (US, England and Wales, TARGET or none) in place of Skip US federal holidays
     topics: ClassVar[tuple[str, ...]] = _REAL_TIME_TOPICS
     results: ClassVar[tuple[tuple[str, str], ...]] = (("Summary", "each series and the days its figures come out"),)
 
     rules: Annotated[str, Widget("text", help="name: rule; name: rule, e.g. pmi: first business day; emp: first Friday; cpi: about the 13th")]
     start: Annotated[str, Widget("period", help="the first period, e.g. 2024-01 or 2024Q1")]
     end: Annotated[str, Widget("period", help="the last period, e.g. 2026-12 (the same frequency as the first)")]
-    us_holidays: Annotated[bool, Widget("checkbox", label="Skip US federal holidays",
-                                        help="a release day on a US federal holiday moves to the next business day; off: weekends only")] = True
+    holidays: Annotated[Literal["US federal", "England and Wales", "euro area (TARGET)", "none"],
+                        Widget("choice", label="Skip holidays",
+                               help="a release day on one of these holidays moves to the next business day: US federal holidays, "
+                                    "bank holidays in England and Wales, the euro area's TARGET2 closing days, or none (weekends "
+                                    "only)")] = "US federal"
     releases: Annotated[str, Widget("text", help="release: series; release: series, e.g. surveys: pmi, ism; empty = each series alone")] = ""
     name: str = "calendar"
 
@@ -636,8 +642,12 @@ class ReleaseCalendarFromRules(_Runs, Command):
 
     def to_call(self) -> Any:
         return _call("pymetrix:release_calendar.from_rules", output=self.name, recorded_by=self.command_id, rules=self._rules(),
-                     start=self.start.strip(), end=self.end.strip(), holidays="US" if self.us_holidays else None,
+                     start=self.start.strip(), end=self.end.strip(), holidays=_HOLIDAYS[self.holidays],
                      releases=_releases(self.releases))
+
+
+_HOLIDAYS = {"US federal": "US", "England and Wales": "UK", "euro area (TARGET)": "TARGET", "none": None}  # the choice -> holidays=
+renamed_fields(ReleaseCalendarFromRules.command_id, 1, us_holidays=("holidays", lambda on: "US federal" if on else "none"))
 
 
 # -- your own vintage archive (Data → Import vintages) ----------------------------------------------------------------

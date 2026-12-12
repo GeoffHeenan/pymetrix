@@ -584,6 +584,21 @@ class NowcastBacktest:
     def _scored(self) -> pd.DataFrame:
         return self.nowcasts.dropna(subset=["error"])
 
+    def errors(self, days: int) -> pd.Series:
+        """The errors (actual less nowcast) of the nowcasts made ``days`` from their quarter's end (negative before it
+        ends), by quarter; the nearest horizon the backtest has when it has not that one (``attrs["days"]`` says which,
+        the later of two as near). What ``NowcastDensity.with_past_errors`` makes bands from."""
+        scored = self._scored()
+        if not len(scored):
+            raise NowcastBacktestError("this backtest has no scored nowcasts (no outturns yet)")
+        horizons = np.array(sorted({int(d) for d in scored["days"]}))
+        nearest = int(horizons[np.argmin(np.abs(horizons - int(days)) - 1e-9 * horizons)])
+        rows = scored[scored["days"] == nearest]
+        out = pd.Series(rows["error"].to_numpy(float), index=pd.PeriodIndex(rows["quarter"].astype(str), freq="Q", name="quarter"),
+                        name="error")
+        out.attrs["days"] = nearest
+        return out
+
     def scores(self) -> pd.DataFrame:
         """By days from the quarter's end: the stage, n, RMSE, MAE and mean error of the nowcasts and, with a
         benchmark, its RMSE and MAE, the ratio of RMSEs (below 1: the model is more accurate) and Diebold-Mariano's

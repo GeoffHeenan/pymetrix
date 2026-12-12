@@ -1,7 +1,7 @@
 """Dialogs for single-equation tests that need the data as well as the fit, and for heterogeneous panels:
 
-- Test > Weak-instrument tests: Anderson-Rubin (a test, or the confidence set by inversion), Stock-Wright S, and the C
-  (difference-in-Sargan) test, on an equation estimated by IV or GMM;
+- Test > Weak-instrument tests: Anderson-Rubin and Moreira's conditional likelihood ratio (a test, or the confidence
+  set, found exactly), Stock-Wright S, and the C (difference-in-Sargan) test, on an equation estimated by IV or GMM;
 - Test > Non-nested tests: Davidson-MacKinnon's J and the Cox test, of one fitted equation against another;
 - Test > Omitted variables: regressors added to a fitted equation, tested jointly (Wald F, LR and LM forms);
 - Test > Gregory-Hansen cointegration test (beside Johansen cointegration);
@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
 
 from ..errors import SpecificationError
-from .registry import Command, Widget, command, renamed_fields
+from .registry import Command, Widget, command, migration, renamed_fields
 
 if TYPE_CHECKING:
     from .session import Session
@@ -72,25 +72,34 @@ def _fitted(session: Session, name: str, what: str) -> list[str]:
 
 # -- weak instruments -----------------------------------------------------------------------------------------------
 
-_IV_TESTS = Literal["anderson_rubin", "anderson_rubin_set", "stock_wright", "c_test"]
+_IV_TESTS = Literal["anderson_rubin", "anderson_rubin_set", "conditional_lr", "conditional_lr_set", "stock_wright", "c_test"]
 _AR = ("anderson_rubin", "anderson_rubin_set")
+_CLR = ("conditional_lr", "conditional_lr_set")
+_COVS = ("classic", "white", "hc0", "hc2", "hc3", "hc4", "hc5", "hac")
 
 
 @command(menu="Test/Weak-instrument tests...")
 @dataclass(frozen=True)
 class InstrumentTests(Command):
-    """Tests for instrumental-variable equations that stay valid however weak the instruments: Anderson-Rubin and
-    Stock-Wright; and the C test of whether some of the instruments are valid.
+    """Tests for instrumental-variable equations that stay valid however weak the instruments: Anderson-Rubin,
+    Moreira's conditional likelihood ratio and Stock-Wright; and the C test of whether some of the instruments are
+    valid.
 
     Choose an equation estimated by IV or GMM (Estimate > Equation, method IV, LIML or GMM) and the data it was fitted
     to; the test uses its equation, its instruments and its sample.
 
     Anderson-Rubin tests that the coefficient on one endogenous regressor takes a given value, by regressing
     y - value * regressor on the other regressors and the excluded instruments: an F test (or, with robust errors, a
-    Wald test) that the instruments' coefficients are zero. Its size is right whatever the instruments' strength,
-    where the 2SLS t test over-rejects with weak instruments. Inverting it over a grid of values gives the
-    Anderson-Rubin confidence set: the values not rejected. With weak instruments it can be wide, unbounded or empty
-    (empty means the over-identifying restrictions fail), which is the honest answer.
+    Wald test with the fit's own covariance: robust, HAC or clustered) that the instruments' coefficients are zero.
+    Its size is right whatever the instruments' strength, where the 2SLS t test over-rejects with weak instruments.
+    Inverting it gives the Anderson-Rubin confidence set: the values not rejected, found exactly (no grid needed) as
+    an interval, two rays (unbounded), the whole line or empty (the over-identifying restrictions fail), which is the
+    honest answer with weak instruments.
+
+    The conditional likelihood ratio (CLR) test of Moreira (2003) is valid however weak the instruments too, and more
+    powerful than Anderson-Rubin with several instruments; its set is found exactly as well and always holds the LIML
+    estimate. It assumes homoskedastic errors: with a robust, HAC or clustered fit use Anderson-Rubin with the fit's
+    covariance.
 
     Stock and Wright's S tests that every parameter of a GMM equation takes the given values: the continuously updated
     GMM objective there, chi-squared with as many degrees of freedom as instruments, again whatever their strength.
@@ -101,50 +110,60 @@ class InstrumentTests(Command):
     """
 
     maturity: ClassVar[str] = "beta"
+    schema_version: ClassVar[int] = 2  # 2: grid empty (the exact set) and cov "as fitted" by default
     example: ClassVar[str] = """
-        from pymetrix import GMM, IV, Dataset, Equation, anderson_rubin, anderson_rubin_set, c_test, stock_wright
+        from pymetrix import GMM, IV, Dataset, Equation, anderson_rubin, anderson_rubin_set, c_test, conditional_lr_set, stock_wright
 
         card = Dataset.example("card")
         eq = Equation("lwage ~ educ + exper + black + south")
         anderson_rubin(eq, card, "educ", ["nearc4", "nearc2"], 0.1)                  # is the return to schooling 10%?
-        anderson_rubin_set(eq, card, "educ", ["nearc4", "nearc2"], [i / 100 for i in range(0, 41)])  # the values not rejected
+        anderson_rubin_set(eq, card, "educ", ["nearc4", "nearc2"])                   # the values not rejected, exactly
+        anderson_rubin_set(eq, card, "educ", ["nearc4", "nearc2"], cov="white")      # with robust errors
+        conditional_lr_set(eq, card, "educ", ["nearc4", "nearc2"])                   # Moreira's CLR set
         gmm = GMM(instruments=["nearc4", "nearc2", "exper", "black", "south"])
         c_test(eq, card, gmm, ["nearc2"])                                          # is nearc2 a valid instrument?
         stock_wright(eq, card, gmm, {"const": 4.0, "educ": 0.1, "exper": 0.04, "black": -0.2, "south": -0.1})
     """
     results: ClassVar[tuple[tuple[str, str], ...]] = (
         ("statistic, df, p-value", ("the test's statistic: F (or chi-squared with robust errors) for Anderson-Rubin, "
-                                    "chi-squared for Stock-Wright and C")),
-        ("value, in set", "the confidence set: each value of the grid, its Anderson-Rubin p-value and whether it is in the set"),
+                                    "LR (p-value given T'T) for CLR, chi-squared for Stock-Wright and C")),
+        ("lower, upper", ("the confidence set's pieces: one for an interval, two rays (-inf to a, b to inf) when "
+                          "unbounded, (-inf, inf) for the whole line, none when empty; with a grid, each value, its "
+                          "p-value and whether it is in the set")),
     )
     topics: ClassVar[tuple[str, ...]] = ("instrumental-variables", "diagnostic-tests")
 
     fit: Annotated[str, Widget("object", source="FittedEquation",
                                help="an equation estimated by IV or GMM: its equation, instruments and sample are used")]
-    test: Annotated[_IV_TESTS, Widget("choice", help="Anderson-Rubin test or confidence set (IV or GMM fits); Stock-Wright S "
-                                                     "and the C test (GMM fits)")] = "anderson_rubin"
+    test: Annotated[_IV_TESTS, Widget("choice", help="Anderson-Rubin or conditional LR (Moreira) test or confidence set (IV or "
+                                                     "GMM fits); Stock-Wright S and the C test (GMM fits)")] = "anderson_rubin"
     data: Annotated[str, Widget("object", source="Dataset", help="the data the equation was fitted to")] = "data"
-    endog: Annotated[str, Widget("text", show_if=("test", _AR),
+    endog: Annotated[str, Widget("text", show_if=("test", _AR + _CLR),
                                  help="the endogenous regressor whose coefficient is tested; empty = the fit's first")] = ""
-    value: Annotated[float, Widget("number", min=-1e6, max=1e6, step=0.01, show_if=("test", ("anderson_rubin",)),
+    value: Annotated[float, Widget("number", min=-1e6, max=1e6, step=0.01, show_if=("test", ("anderson_rubin", "conditional_lr")),
                                    help="the coefficient's value under the null")] = 0.0
     grid: Annotated[str, Widget("text", advanced=True, show_if=("test", ("anderson_rubin_set",)),
-                                help="values to test: low, high, points (e.g. -1, 1, 81), or a list of more than three")] = "-1, 1, 81"
-    alpha: Annotated[float, Widget("number", min=0.001, max=0.5, step=0.01, show_if=("test", ("anderson_rubin_set",)),
+                                help="empty: the set found exactly; or values to test: low, high, points (e.g. -1, 1, 81), "
+                                     "or a list of more than three")] = ""
+    alpha: Annotated[float, Widget("number", min=0.001, max=0.5, step=0.01, show_if=("test", ("anderson_rubin_set", "conditional_lr_set")),
                                    help="significance level: the set has coverage 1 - alpha")] = 0.05
-    cov: Annotated[Literal["classic", "white"], Widget("choice", show_if=("test", _AR),
-                                                       help="classic: the exact F test; white: robust to heteroskedasticity")] = "classic"
+    cov: Annotated[Literal["as fitted", "classic", "white"], Widget(
+        "choice", show_if=("test", _AR),
+        help="as fitted: the fit's covariance (robust, HAC or clustered as estimated); classic: the exact F test; white: "
+             "robust to heteroskedasticity (HC1)")] = "as fitted"
     values: Annotated[str, Widget("text", show_if=("test", ("stock_wright",)),
                                   help="every parameter's value under the null, e.g. const=4, educ=0.1, exper=0.04")] = ""
     suspect: Annotated[str, Widget("text", show_if=("test", ("c_test",)),
                                    help="the instruments whose validity is tested, among the fit's, e.g. nearc2")] = ""
     name: str = "iv_test"
     instruments: Annotated[str, Widget("text", advanced=True,
-                                       help="Anderson-Rubin: the excluded instruments; empty = the fit's")] = ""
+                                       help="Anderson-Rubin and CLR: the excluded instruments; empty = the fit's")] = ""
     start: Annotated[str, Widget("period", advanced=True, help="first period; empty = the fit's sample")] = ""
     end: Annotated[str, Widget("period", advanced=True, help="last period; empty = the fit's sample")] = ""
 
-    def _grid(self) -> list[float]:
+    def _grid(self) -> list[float] | None:
+        if not self.grid.strip():
+            return None  # the set found exactly
         values = _numbers(self.grid)
         if len(values) == 3 and float(values[2]).is_integer() and values[2] >= 2:
             import numpy as np
@@ -153,6 +172,28 @@ class InstrumentTests(Command):
         if len(values) < 2:
             raise SpecificationError("give the grid as low, high, points, or a list of values")
         return values
+
+    def _cov(self, fit: Any) -> dict[str, Any]:
+        """The Anderson-Rubin test's covariance arguments: the chosen one, or "as fitted" the fit's own (with its HAC
+        lags), where the test offers it (a covariance it does not, such as a wrapped estimator's kernel, is White's)."""
+        from ..estimation import Cluster
+
+        if self.cov != "as fitted":
+            return {"cov": self.cov}
+        method = fit.method
+        cov = getattr(method, "cov", "classic")
+        if isinstance(cov, Cluster):
+            return {"cov": cov}
+        cov = {"robust": "white", "hc1": "white"}.get(str(cov), str(cov))
+        if cov not in _COVS:
+            return {"cov": "white"}
+        out: dict[str, Any] = {"cov": cov}
+        if cov == "hac":
+            if getattr(method, "hac_lags", None) is not None:
+                out["hac_lags"] = int(method.hac_lags)
+            if getattr(method, "hac_correction", True) is False:
+                out["hac_correction"] = False
+        return out
 
     def _excluded(self, fit: Any) -> list[str]:
         from ..estimation import GMM
@@ -185,7 +226,7 @@ class InstrumentTests(Command):
             return problems
         fit = session.objects[self.fit]
         try:
-            if self.test in _AR:
+            if self.test in _AR + _CLR:
                 if not self._excluded(fit):
                     return [f"{self.fit} has no excluded instruments: fit it by IV or GMM, or list them under Instruments"]
                 self._endog(fit)
@@ -210,10 +251,17 @@ class InstrumentTests(Command):
                   "span": _fit_span(session, fit, self.data, self.start, self.end)}
         if self.test == "anderson_rubin":
             return make_call("pymetrix:anderson_rubin", endog=self._endog(fit), instruments=self._excluded(fit), value=self.value,
-                             cov=self.cov, **common)
+                             **self._cov(fit), **common)
         if self.test == "anderson_rubin_set":
+            grid = self._grid()
             return make_call("pymetrix:anderson_rubin_set", endog=self._endog(fit), instruments=self._excluded(fit),
-                             grid=self._grid(), alpha=self.alpha, cov=self.cov, **common)
+                             **({} if grid is None else {"grid": grid}), alpha=self.alpha, **self._cov(fit), **common)
+        if self.test == "conditional_lr":
+            return make_call("pymetrix:conditional_lr", endog=self._endog(fit), instruments=self._excluded(fit), value=self.value,
+                             **common)
+        if self.test == "conditional_lr_set":
+            return make_call("pymetrix:conditional_lr_set", endog=self._endog(fit), instruments=self._excluded(fit),
+                             alpha=self.alpha, **common)
         if self.test == "stock_wright":
             return make_call("pymetrix:stock_wright", method=fit.method, values=_values(self.values), **common)
         return make_call("pymetrix:c_test", method=fit.method, suspect=_names(self.suspect), **common)
@@ -223,6 +271,16 @@ class InstrumentTests(Command):
 
     def to_code(self) -> str:  # the code needs the fit's equation and method: Session writes to_call(session).to_code()
         return f"# {self.test} on {self.fit}: see the recorded call"
+
+
+@migration("pymetrix:instrument_tests", 1)
+def _instrument_tests_defaults(fields: dict[str, Any]) -> dict[str, Any]:
+    """Schema 2 (0.1.0a28): the Anderson-Rubin set is found exactly unless a grid is given, and the test uses the
+    fit's covariance unless one is chosen. A step saved before, with those fields left at their defaults then, keeps
+    the grid and the classic covariance it ran with."""
+    fields.setdefault("grid", "-1, 1, 81")
+    fields.setdefault("cov", "classic")
+    return fields
 
 
 # -- non-nested tests ------------------------------------------------------------------------------------------------

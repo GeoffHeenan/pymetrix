@@ -89,7 +89,9 @@ april.nowcast_density("gy")                       # standard error 2.41, interva
 A bridge equation's news is figure by figure too: its parameters held fixed, each new figure is added in the order it
 was published, and its impact is the change in the nowcast it makes (so it can depend on the figures added before it).
 `shapley=True` adds an order-free split, each release's impact averaged over every order the releases could have come
-in; here it is the same as the ordered one, since nothing was revised and the series do not interact.
+in; here it is the same as the ordered one, since nothing was revised and the series do not interact. Tracking does
+the same day by day with `shapley=True` (Track a nowcast…: Order of releases, order-free (Shapley), under Advanced),
+and the refresh store with `shapley = true` in its specification.
 
 ```python
 from pymetrix import Bridge
@@ -265,7 +267,9 @@ change it); check that convention against your own use before reading a nowcast 
 
 - **The band leaves out the parameters' uncertainty.** It is the uncertainty of the factors given the data and the
   estimated model; the estimation error of the loadings and the VAR is not in it. Out of sample the nowcast errs by
-  more: check the band's coverage over past quarters before quoting it.
+  more: check the band's coverage over past quarters before quoting it. The band is normal, too, and nowcast errors
+  are fat-tailed: `density.with_past_errors(backtest, days=-30)` makes it from the model's own backtest errors at that
+  horizon instead (split conformal's ranks for each tail; 19 errors or more for a 90% band), and its summary says so.
 - **One nowcast is not a record.** How good the model is shows only over many quarters, made each time with the data
   known on the day: `nowcast_backtest` (Estimate → Mixed frequency → Nowcast backtest by release day…) scores the
   model by days from the quarter's end against a benchmark, and `nowcast_tracking` (Track a nowcast…) follows one
@@ -283,7 +287,9 @@ change it); check that convention against your own use before reading a nowcast 
   Projects keep a copy of the file, so a revised file does not change a saved project's vintages.
 - **Fixed lags misdate releases.** Offices publish on set weekdays and move around holidays: give the actual dates
   as a `ReleaseCalendar` (`calendar=` in `as_of`, the backtest and tracking), which also groups series published
-  together so news adds up by release.
+  together so news adds up by release. Rules (`ReleaseCalendar.from_rules`, Release calendar from rules…) skip US
+  federal holidays by default, or bank holidays in England and Wales (`holidays="UK"`) or the euro area's TARGET2
+  closing days (`holidays="TARGET"`: Skip holidays in the dialog).
 - **A series made from others is out when the last of them is.** `as_of` dates a derived series (`gip =
   1200*dlog(ip)`, or `b = a + 1` built on another derived `a`) by the latest release day of its sources, and masks
   each before the series built on it are computed, so a delayed intermediate never shows through. A `derive` series'

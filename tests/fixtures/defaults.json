@@ -1639,14 +1639,14 @@
   "weight_period": "",
   "year_start": "january"
  },
- "command pymetrix:instrument_tests (schema 1)": {
+ "command pymetrix:instrument_tests (schema 2)": {
   "alpha": 0.05,
-  "cov": "classic",
+  "cov": "as fitted",
   "data": "data",
   "end": "",
   "endog": "",
   "fit": "<required>",
-  "grid": "-1, 1, 81",
+  "grid": "",
   "instruments": "",
   "name": "iv_test",
   "start": "",
@@ -2120,13 +2120,13 @@
   "series": "<required>",
   "start": ""
  },
- "command pymetrix:release_calendar_from_rules (schema 1)": {
+ "command pymetrix:release_calendar_from_rules (schema 2)": {
   "end": "<required>",
+  "holidays": "US federal",
   "name": "calendar",
   "releases": "",
   "rules": "<required>",
-  "start": "<required>",
-  "us_holidays": true
+  "start": "<required>"
  },
  "command pymetrix:release_calendar_from_table (schema 1)": {
   "linked": false,
@@ -2488,6 +2488,7 @@
   "low": "",
   "model": "<required>",
   "name": "tracking",
+  "news_order": "as released",
   "quarter": "<required>",
   "reestimate": "once",
   "release_lags": "",

@@ -264,6 +264,7 @@ def _shapley(predict: Predict, start: Mapping[str, pd.DataFrame], newer: Mapping
 
     what = "figures" if by == "figure" else "releases"
     phi, se = np.zeros(n), np.full(n, np.nan)
+    method = "none: no new figures or revisions"  # nothing to split (the data did not change)
     sets = _downsets(before, SHAPLEY_COUNT) if n else [0]
     if sets is not None and full not in sets:
         raise SpecificationError("the releases cannot be put in an order that keeps each series' figures in period order; "

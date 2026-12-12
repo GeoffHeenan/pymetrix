@@ -240,8 +240,8 @@ Areas: [Data and connectors](#data-and-connectors) · [Single equations](#single
 
 ## Fiscal (plugin)
 
-The fiscal plugin is its own package, `pymetrix-fiscal` (experimental, not yet on PyPI; in a clone,
-`pip install -e packages/pymetrix-fiscal`), with a Fiscal menu and workspace. Its help topics are *Debt
+The fiscal plugin is its own package, `pymetrix-fiscal` (experimental, on PyPI:
+`pip install "pymetrix[fiscal]"`, and in `[all]`), with a Fiscal menu and workspace. Its help topics are *Debt
 sustainability analysis (pymetrix-fiscal)* and *Cyclically adjusted and structural balances (pymetrix-fiscal)*.
 Results are PyMetrix's implementation of the published guidance, not IMF, World Bank, OECD or European Commission
 products.
