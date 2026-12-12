@@ -135,7 +135,7 @@ def test_the_types_heatmap_names_its_rows_in_words():
     from pymetrix.commands import MakeSurveillanceHeatmap, Session
 
     h = demo("capital_inflows")["types_heatmap"]
-    words = ["Total", "Direct investment", "Portfolio debt", "Portfolio equity", "Other investment (less SDR allocations)"]
+    words = ["Total", "Direct investment", "Portfolio debt", "Portfolio equity", "Other investment"]
     assert h.table().index == words and h.latest_table().index == words
     assert [t.get_text() for t in h.plot().draw().axes[0].get_yticklabels()] == words
     assert h.to_frame().index.tolist()[0] == "em_total_gdp"  # its data keep the series' names
