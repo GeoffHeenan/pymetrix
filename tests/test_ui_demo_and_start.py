@@ -33,9 +33,13 @@ def test_every_demo_says_what_it_shows_first():
         assert view in [t for t, _ in view_sections(s[obj])]
 
 
-@pytest.mark.parametrize("name", ["forecast_round", "consumption", "policy_and_nonlinear", "capital_inflows"])
+@pytest.mark.parametrize("name", ["forecast_round", "consumption", "policy_and_nonlinear", "capital_inflows",
+                                  "debt_sustainability"])
 def test_opening_a_demo_shows_its_headline_results(app, name):
     from pymetrix.ui.qt import main_window
+
+    if name == "debt_sustainability":
+        pytest.importorskip("pymetrix_fiscal")
 
     window = main_window(Session())
     try:
