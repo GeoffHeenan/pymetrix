@@ -801,8 +801,7 @@ class Session:
         wanted = self.objects if names is None else [n for n in names if n in self.objects]
         out = {}
         for name in wanted:
-            record = self.producer(name)
-            if record is not None and (found := self._frozen_behind(record.reads, record.writes, changed)):
+            if found := self._frozen_behind(self._chain_reads(name), (), changed):
                 out[name] = found
         return out
 
@@ -819,8 +818,8 @@ class Session:
             seen.add(name)
             if name in changed:
                 out.append(name)
-            elif name not in self.frozen and (record := self.producer(name)) is not None:
-                queue += [u for u in record.reads if u not in record.writes]
+            elif name not in self.frozen:
+                queue += list(self._chain_reads(name))
         return out
 
     def _frozen_cautions(self, writes: Any, reads: Any) -> tuple[str, ...]:
@@ -1332,8 +1331,10 @@ class Session:
         ``.model``): the project keeps the files as read, and refreshing the model reads them as they are now.
 
         Each load step runs again, recorded as a new step, and so do the later steps that changed the dataset in place
-        (series generated or added to it), in order; the datasets are read again in the order they were first read. What was computed from the dataset is then out of date: Automatic
-        mode recomputes it, Manual mode marks it. Typed code that changed the dataset is not run again: the refresh is
+        (series generated or added to it), all in the order they first ran: a series added from another dataset that is
+        refreshed too is added as refreshed. What was computed from the dataset is then out of date, and so is a
+        dataset not refreshed that a step changed in place with what was (``_chain``): Automatic mode recomputes them,
+        Manual mode marks them. Typed code that changed the dataset is not run again: the refresh is
         refused, naming the step, so the change can be made again by hand after refreshing. Returns the steps run."""
         wanted = list(names) or self.refreshable()
         plans: list[tuple[CommandRecord, list[CommandRecord]]] = []
@@ -1350,8 +1351,10 @@ class Session:
                                          "which refreshing would not run again: refresh it in code, or make the change again after "
                                          "refreshing")
             plans.append((step, later))
-        plans.sort(key=lambda plan: self.history.index(plan[0]))  # in the order they were read: a dataset combined
-        # from two reads (Add series from another dataset) then takes the other's refreshed series
+        # the loads and the steps after them run again in the order they first ran, whichever dataset each is for: a
+        # dataset that takes series from another (Add series from another dataset) takes them refreshed, whichever was
+        # read first; a step that changed two of them runs once
+        replay = sorted({id(r): r for step, later in plans for r in (step, *later)}.values(), key=self.history.index)
         start = len(self.history)
         # the reload and the steps that change the dataset in place are one refresh: what depends on the dataset is
         # recalculated once the revised dataset is whole again (its generated series back), not in between; if a step
@@ -1363,10 +1366,8 @@ class Session:
         redoable = self.redo_blocked() is None
         self._refreshing = True
         try:
-            for step, later in plans:
-                self.run(step.command)
-                for r in later:
-                    self.run(r.command)
+            for r in replay:
+                self.run(r.command)
         except BaseException:
             failed = [r for r in self.history[start:] if not r.ok]
             self._restore_state(state)
@@ -1800,37 +1801,83 @@ class Session:
         version = self._snapshot().get(name)
         return next((r for r in reversed(self.history) if r.ok and r.writes.get(name) == version), None)
 
+    def _writers(self) -> dict[int, CommandRecord]:
+        """Each version of an object -> the step that wrote it (the last one, as ``producer``)."""
+        return {v: r for r in self.history if r.ok for v in r.writes.values()}
+
+    def _chain(self, name: str, writers: dict[int, CommandRecord] | None = None,
+               versions: dict[str, int] | None = None) -> list[CommandRecord]:
+        """The steps that made the current version of ``name``, in order: the step that made it (a load, a
+        derivation) and those that then changed it in place (series generated, added from another dataset, filtered
+        into it...), each working on the version the one before wrote. One step for most results (``producer``);
+        none for an object placed directly. The chain stops at typed code kept as code, which is not run again. Only a
+        dataset's goes back past its last step: other results changed in place (a forecast round adjusted, a model
+        whose parameters were set) are taken from their last step, as they always were."""
+        from ..data import Dataset
+
+        writers = self._writers() if writers is None else writers
+        out: list[CommandRecord] = []
+        version, seen = (self._snapshot() if versions is None else versions).get(name), set()
+        whole = not isinstance(self.objects.get(name), Dataset)
+        while version is not None and version not in seen and not (whole and out):
+            seen.add(version)
+            record = writers.get(version)
+            if record is None:
+                break
+            out.append(record)
+            if record.typed:
+                break
+            version = record.reads.get(name)
+        out.reverse()
+        return out
+
     def stale(self, frozen: bool = False) -> dict[str, str]:
         """Objects computed from inputs that have changed since: name -> reason. Frozen results count as up to
         date (so nothing is recomputed because of them); ``frozen=True`` lists instead the frozen results whose
-        inputs have changed."""
-        versions = self._snapshot()
-        memo: dict[str, str | None] = {}
+        inputs have changed. A dataset changed in place counts as out of date when what any of the steps that made it
+        used has changed (``_chain``): a series added from another dataset that was read again, not only the last
+        series generated into it."""
+        return {n: why for n, (why, _) in self._stale_steps(frozen).items()}
 
-        def reason(name: str, seen: frozenset[str]) -> str | None:
+    def _stale_steps(self, frozen: bool = False) -> dict[str, tuple[str, int]]:
+        """``stale``, with the place in each object's ``_chain`` of the first step that is out of date."""
+        versions = self._snapshot()
+        writers = self._writers()
+        memo: dict[str, tuple[str, int] | None] = {}
+
+        def reason(name: str, seen: frozenset[str]) -> tuple[str, int] | None:
             if name in self.frozen and seen:
                 return None  # a frozen input is taken as it is (before the memo, which holds its own warning)
             if name in memo:
                 return memo[name]
-            record = self.producer(name)
             why = None
-            if record is not None:
+            for at, record in enumerate(self._chain(name, writers, versions)):
                 for used, version in record.reads.items():
                     if used in record.writes:
                         continue  # updated by the same step, e.g. adding a series to data
                     if versions.get(used) != version:
-                        why = self._change(used, version, versions.get(used), name, record.series.get(used),
-                                           used in record.schema)
-                        if why:
+                        changed = self._change(used, version, versions.get(used), name, record.series.get(used),
+                                               used in record.schema)
+                        if changed:
+                            why = (changed, at)
                             break
                     if used not in seen and reason(used, seen | {name}):
-                        why = f"it depends on {used}, which is out of date"
+                        why = (f"it depends on {used}, which is out of date", at)
                         break
+                if why:
+                    break
             memo[name] = why
             return why
 
         found = {n: r for n in self.objects if (r := reason(n, frozenset()))}
         return {n: r for n, r in found.items() if (n in self.frozen) == frozen}
+
+    def _chain_reads(self, name: str) -> dict[str, int]:
+        """What the steps that made ``name`` read (``_chain``), less what each wrote itself."""
+        reads: dict[str, int] = {}
+        for record in self._chain(name):
+            reads.update({u: v for u, v in record.reads.items() if u not in record.writes})
+        return reads
 
     def _change(self, used: str, then: int, now: int | None, name: str, only: frozenset[str] | None = None,
                 whole: bool = False) -> str | None:
@@ -1875,18 +1922,59 @@ class Session:
     def _recompute_steps(self, wanted: set[str] | None, done: list[CommandRecord]) -> list[CommandRecord]:
         rerun: set[str] = set()  # results recomputed already: each once (one still out of date is not retried)
         for _ in range(len(self.history) + 1):
-            stale = self.stale()
-            chosen = stale if wanted is None else self._prerequisites(wanted, stale)
-            targets = [n for n in stale if n in chosen and n not in rerun]
-            producers = [r for n in targets if (r := self.producer(n)) is not None]
-            if not producers:
+            stale = self._stale_steps()
+            chosen = stale if wanted is None else self._prerequisites(wanted, {n: why for n, (why, _) in stale.items()})
+            units = {n: unit for n in stale if n in chosen and n not in rerun if (unit := self._rerun_unit(n, stale[n][1]))}
+            if not units:
                 break
-            first = min(producers, key=self.history.index)
-            rerun |= set(first.writes) | set(first.outputs)
-            with _generator_of(first):  # the generator the result was first made with
-                self.run(first.command)
-            done.append(self.history[-1])
+            # a result whose inputs are up to date (none waiting here), the one whose first out-of-date step comes first:
+            # a step run again later in the history (a refresh, an earlier recalculation) is not taken for an input's
+            ready = [n for n in units if not (set(self._chain_reads(n)) - {n}) & set(units)] or list(units)
+            _, unit = min((units[n] for n in ready), key=lambda u: self.history.index(u[0]))
+            for record in unit:
+                rerun |= set(record.writes) | set(record.outputs)
+                if record.loaded is not None and load_target(record.command) is not None:
+                    done.append(self._reload_as_read(record))
+                    continue
+                with _generator_of(record):  # the generator the result was first made with
+                    self.run(record.command)
+                done.append(self.history[-1])
         return done
+
+    def _rerun_unit(self, name: str, first: int) -> tuple[CommandRecord, list[CommandRecord]] | None:
+        """The steps to run again to bring ``name`` up to date, its ``_chain``'s step ``first`` being out of date: the
+        step that made it alone, as before, for a result made in one step; for a dataset then changed in place, the
+        whole chain from the step that made it, so each step works on what the one before made, as when the project
+        is opened (a dataset read from a file or a data service starts again from the data as read, not read again).
+        A dataset that no step here made (placed directly, or made by typed code) has its steps from ``first`` run
+        again on it as it is."""
+        chain = self._chain(name)
+        if first >= len(chain):
+            return None
+        base = chain[0]
+        if len(chain) == 1 or name in base.reads or base.typed:
+            return chain[first], chain[first:]
+        if load_target(base.command) == name and base.loaded is None:
+            return chain[first], chain[first:]  # no copy of the data as read (a project from before copies were kept by step)
+        return chain[first], chain
+
+    def _reload_as_read(self, record: CommandRecord) -> CommandRecord:
+        """Put back the dataset a load step read, as it read it (``CommandRecord.loaded``), recorded as that step:
+        what opening the project does, so the steps after it can run again without reading the source again."""
+        name = load_target(record.command)
+        self._remember_initial()
+        self._snapshot()
+        self.objects[name] = self.loaded[name] = record.loaded
+        self.made.add(name)
+        version = self._snapshot()[name]
+        again = CommandRecord(record.command, record.code, True, writes={name: version},
+                              outputs=(name,), call=record.call, loaded=record.loaded, sources=dict(record.sources),
+                              random_generator=record.random_generator)
+        self.history.append(again)
+        self.dirty = True
+        self._emit("step", records=(again,))
+        self.push()
+        return again
 
     def _prerequisites(self, names: set[str], stale: dict[str, str]) -> set[str]:
         """The named results and the out-of-date results they depend on, back through their inputs (not through a
@@ -1898,10 +1986,7 @@ class Session:
             if name in need:
                 continue
             need.add(name)
-            record = self.producer(name)
-            if record is None:
-                continue
-            queue += [u for u in record.reads if u in stale and u not in self.frozen and u not in record.writes]
+            queue += [u for u in self._chain_reads(name) if u in stale and u not in self.frozen]
         return need
 
     def script(self) -> str:

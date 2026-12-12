@@ -250,12 +250,12 @@ def _capital_inflows(s: Any, live: bool = False, countries: Any = None) -> None:
     regions = {r: m for r, m in {**regions, "Other": others}.items() if m}
     if live:  # the IMF's data as they are today; File > Refresh data... reads them again and recomputes the rest
         bop, weo = imf_reads(countries)
-        s.run(LoadFromConnector("sdmx", weo, start="2000", options="entity=COUNTRY&name=gdp", name="gdp"))
         s.run(LoadFromConnector("sdmx", bop, start="2000-Q1", options="entity=COUNTRY", name="flows"))
+        s.run(LoadFromConnector("sdmx", weo, start="2000", options="entity=COUNTRY&name=gdp", name="gdp"))
     else:
         s.run_code(_LIVE_NOTE)
-        s.run(LoadExample("em_gdp", name="gdp"))
         s.run(LoadExample("em_capital_flows", name="flows"))
+        s.run(LoadExample("em_gdp", name="gdp"))
     s.run(AddSeriesFrom("flows", "gdp", "gdp"))  # annual GDP in each quarter of its year
     gen("fdi", "l_nil_t_d_f")  # gross inflows by type, US dollars
     gen("pdebt", "l_nil_t_p_f3")
