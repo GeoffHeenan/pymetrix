@@ -1332,7 +1332,7 @@ class Session:
         ``.model``): the project keeps the files as read, and refreshing the model reads them as they are now.
 
         Each load step runs again, recorded as a new step, and so do the later steps that changed the dataset in place
-        (series generated or added to it), in order. What was computed from the dataset is then out of date: Automatic
+        (series generated or added to it), in order; the datasets are read again in the order they were first read. What was computed from the dataset is then out of date: Automatic
         mode recomputes it, Manual mode marks it. Typed code that changed the dataset is not run again: the refresh is
         refused, naming the step, so the change can be made again by hand after refreshing. Returns the steps run."""
         wanted = list(names) or self.refreshable()
@@ -1350,6 +1350,8 @@ class Session:
                                          "which refreshing would not run again: refresh it in code, or make the change again after "
                                          "refreshing")
             plans.append((step, later))
+        plans.sort(key=lambda plan: self.history.index(plan[0]))  # in the order they were read: a dataset combined
+        # from two reads (Add series from another dataset) then takes the other's refreshed series
         start = len(self.history)
         # the reload and the steps that change the dataset in place are one refresh: what depends on the dataset is
         # recalculated once the revised dataset is whole again (its generated series back), not in between; if a step

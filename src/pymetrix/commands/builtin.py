@@ -1122,6 +1122,9 @@ class Filter(Command):
     takes the error in forecasting the series two years ahead. Two-sided filters use future values, so the last few
     years of the cycle are revised as data arrive and are unreliable in real time; Baxter-King loses points at
     both ends instead. Compare two filters before drawing conclusions about the latest output gap.
+
+    A series with a gap inside it is refused; under Advanced, Gaps can instead filter its last unbroken stretch (each
+    entity's, in a panel), the periods before it left without trend or cycle.
     """
 
     maturity: ClassVar[str] = "beta"
@@ -1152,6 +1155,9 @@ class Filter(Command):
                                        "average; each defines the cycle differently")] = "HP"
     settings: Annotated[str, Widget("options", depends_on="method", source="filters", group="Filter settings")] = ""
     keep_updated: Annotated[bool, Widget("checkbox", help="recompute the trend and cycle whenever the series changes")] = True
+    gaps: Annotated[Literal["refuse", "last"], Widget("choice", advanced=True,
+                                                      help="a series with a gap inside it: stop with a message, or filter its last "
+                                                           "unbroken stretch (each entity's), the periods before it left blank")] = "refuse"
     name: Annotated[str, Widget("text", help="a new dataset for the result; empty = add to the dataset itself")] = ""
 
     def validate(self, session: Session) -> list[str]:
@@ -1170,7 +1176,8 @@ class Filter(Command):
 
         names = _names(self.variables)
         return make_call("pymetrix:dataset.filter", Ref(self.data), output=self.name or self.data, recorded_by=self.command_id,
-                         names=names[0] if len(names) == 1 else names, method=self._method(), derived=self.keep_updated)
+                         names=names[0] if len(names) == 1 else names, method=self._method(), derived=self.keep_updated,
+                         **({"gaps": self.gaps} if self.gaps != "refuse" else {}))
 
     def run(self, session: Session) -> Any:
         return self.to_call().run(session)

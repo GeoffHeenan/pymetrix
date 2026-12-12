@@ -14,7 +14,7 @@ and last observation; leading and trailing missing values are left missing.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Annotated, ClassVar
+from typing import TYPE_CHECKING, Annotated, ClassVar, Literal
 
 import numpy as np
 import pandas as pd
@@ -351,21 +351,32 @@ def _check_unbroken(values: np.ndarray, periods: pd.PeriodIndex | None, first: i
                                  "filters need an unbroken series")
 
 
-def _one_series(method: Filter, s: pd.Series, f: int, name: str) -> tuple[np.ndarray, np.ndarray]:
+def _last_stretch(values: np.ndarray, periods: pd.PeriodIndex | None, last: int) -> int:
+    """Where the unbroken stretch of observations ending at ``last`` begins: back past no blank and no missing period."""
+    first = last
+    while first > 0 and np.isfinite(values[first - 1]) and (periods is None or periods[first].ordinal - periods[first - 1].ordinal == 1):
+        first -= 1
+    return first
+
+
+def _one_series(method: Filter, s: pd.Series, f: int, name: str, gaps: str = "refuse") -> tuple[np.ndarray, np.ndarray]:
     values = s.to_numpy(dtype=float)
     ok = np.flatnonzero(np.isfinite(values))
     trend, cycle = np.full(len(values), np.nan), np.full(len(values), np.nan)
     if not len(ok):
         return trend, cycle
     first, last = ok[0], ok[-1]
+    if gaps == "last":  # the last unbroken stretch: earlier periods get no trend or cycle
+        first = _last_stretch(values, _periods(s.index), last)
     _check_unbroken(values, _periods(s.index), first, last, name)
     t, c = _trend_cycle(method, values[first : last + 1], f)
     trend[first : last + 1], cycle[first : last + 1] = t, c
     return trend, cycle
 
 
-def trend_cycle(data: Dataset, name: str, method: Filter) -> tuple[pd.Series, pd.Series]:
-    """Trend and cycle of one series, within each entity of a panel."""
+def trend_cycle(data: Dataset, name: str, method: Filter, gaps: Literal["refuse", "last"] = "refuse") -> tuple[pd.Series, pd.Series]:
+    """Trend and cycle of one series, within each entity of a panel. A series with a gap is refused, or with
+    ``gaps="last"`` its last unbroken stretch is filtered (each entity's, in a panel) and earlier periods get none."""
     t = data.time_axis
     if t is None:
         raise SpecificationError("filters need a time axis")
@@ -377,14 +388,15 @@ def trend_cycle(data: Dataset, name: str, method: Filter) -> tuple[pd.Series, pd
     level = entities[0] if len(entities) == 1 else entities  # one axis: plain keys, not 1-tuples
     groups = frame[name].groupby(level=level) if entities else [(None, frame[name])]
     for key, s in groups:
-        tr, cy = _one_series(method, s, f, name if key is None else f"{name} ({key})")
+        tr, cy = _one_series(method, s, f, name if key is None else f"{name} ({key})", gaps)
         trend.loc[s.index], cycle.loc[s.index] = tr, cy
     return trend, cycle
 
 
-def apply(data: Dataset, names: str | list[str], method: Filter, derived: bool = True) -> Dataset:
+def apply(data: Dataset, names: str | list[str], method: Filter, derived: bool = True,
+          gaps: Literal["refuse", "last"] = "refuse") -> Dataset:
     """Add ``{name}_trend`` and ``{name}_cycle``. With ``derived`` (the default) they keep their
-    recipe and are recomputed when ``name`` changes; otherwise they are plain values."""
+    recipe and are recomputed when ``name`` changes; otherwise they are plain values. ``gaps``: see ``trend_cycle``."""
     from dataclasses import replace
 
     from .data import Dataset
@@ -393,7 +405,7 @@ def apply(data: Dataset, names: str | list[str], method: Filter, derived: bool =
 
     names = [names] if isinstance(names, str) else list(names)
     if derived:
-        out = data.derive(**{f"{n}_{part}": Filtered(n, method, part) for n in names for part in ("trend", "cycle")})
+        out = data.derive(**{f"{n}_{part}": Filtered(n, method, part, gaps) for n in names for part in ("trend", "cycle")})
         variables = dict(out.variables)
         for n in names:  # units follow the filtered series
             for part in ("trend", "cycle"):
@@ -403,11 +415,11 @@ def apply(data: Dataset, names: str | list[str], method: Filter, derived: bool =
     frame = data.frame.copy()
     variables = dict(data.variables)
     for name in names:
-        trend, cycle = trend_cycle(data, name, method)
+        trend, cycle = trend_cycle(data, name, method, gaps)
         frame[f"{name}_trend"], frame[f"{name}_cycle"] = trend, cycle
         base = data.variables[name]
         for part in ("trend", "cycle"):
-            label = Filtered(name, method, part).describe(data)
+            label = Filtered(name, method, part, gaps).describe(data)
             variables[f"{name}_{part}"] = Variable(f"{name}_{part}", units=base.units, scale=base.scale, derived_from=label)
     return Dataset(frame, data.axes, variables, data.flags, data.meta)
 

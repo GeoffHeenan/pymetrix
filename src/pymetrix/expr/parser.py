@@ -415,6 +415,20 @@ class _Parser:
                 self.error("pch() takes one argument", tok)
             x = args[0]
             return BinOp("*", Num(100.0), BinOp("-", BinOp("/", x, x.shift(-1)), Num(1.0)), grouped=True, source=f"pch({x})")
+        if fn == "kmeans":
+            if len(args) not in (2, 3) or (by is not None and len(args) != 2):
+                self.error("kmeans() takes a series, the number of clusters and, optionally, what to group by: "
+                           "kmeans(x, 3, country) or kmeans(x, 3, by=country)", tok)
+            clusters = args[1]
+            if not (isinstance(clusters, Num) and float(clusters.value).is_integer() and clusters.value >= 2):
+                self.error("kmeans(x, k, ...): k, the number of clusters, is a whole number of at least 2", tok)
+            group = Level(by.id) if by is not None else None
+            if len(args) == 3:
+                named = args[2]
+                if not isinstance(named, Name) or named.lag != 0:
+                    self.error(f"kmeans(): group by an axis or a series name, e.g. kmeans({args[0]}, {clusters}, country)", tok)
+                group = Level(named.id)  # type: ignore[attr-defined]
+            return Call(fn, (args[0], clusters) if group is None else (args[0], clusters, group))
         if fn in GROUPWISE:
             if len(args) not in (1, 2) or (by is not None and len(args) != 1):
                 self.error(f"{fn}() takes a series and, optionally, what to group by: {fn}(y, by=country)", tok)

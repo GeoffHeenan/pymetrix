@@ -49,7 +49,7 @@ def test_menus_group_by_task_and_tidy_their_separators():
     assert [e.label if e.kind != "action" else "@" + e.action for e in data[:2]] == ["Plot series…", "@spreadsheet"]
     submenus = {e.label: [c.info.cls.__name__ for c in _flat(e.entries)] for e in data if e.kind == "submenu"}
     assert submenus == {"Sample": ["SetSample", "NewSample"], "Statistics": ["DescriptiveStatistics", "Correlations", "RoundingCheck", "DateBusinessCycles", "RealTimeGaps", "MakeSurveillanceHeatmap"], "Transform": ["Filter", "SeasonalAdjust", "CalendarRegressors", "ConvertFrequency", "Disaggregate", "Reconcile", "IndexNumbers", "ApplyTransformCodes"],
-                        "Panel": ["PanelStatistics", "BalancePanel", "Slice", "ToWide", "ToLong", "PivotTable", "AggregateEntities"]}
+                        "Panel": ["PanelStatistics", "BalancePanel", "Slice", "ToWide", "ToLong", "PivotTable", "AggregateEntities", "AddSeriesFrom"]}
     assert sum(e.kind != "separator" for e in data) == 13  # 21 lines before; Import vintages added after the Panel submenu
     for top in ("Data", "Estimate", "Test", "Model", "File", "Forecast"):
         entries = menu_entries(top, infos)

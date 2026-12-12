@@ -1,5 +1,6 @@
 {
   "_note": "The built-in commands' stable IDs and schema versions. Projects store these, so an ID must never change or disappear: if a class is renamed, give it command_id= its old ID. When a schema version rises, add a migration from the old version and update the number here.",
+  "pymetrix:add_series_from": 1,
   "pymetrix:add_to_dataset": 2,
   "pymetrix:adjust_round": 1,
   "pymetrix:annotate_figure": 1,

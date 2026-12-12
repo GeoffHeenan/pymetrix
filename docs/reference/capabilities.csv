@@ -29,6 +29,7 @@ Data & connectors,rounding_diagnostics,function,pymetrix,yes
 Data & connectors,Sample,class,pymetrix,
 Data & connectors,Selection,class,pymetrix,
 Data & connectors,test_each,function,pymetrix,
+Data & connectors,AddSeriesFrom,dialog,Data → Add series from another dataset…,
 Data & connectors,AddToDataset,dialog,Data → Add results to dataset…,
 Data & connectors,AggregateEntities,dialog,Data → Aggregate over entities…,
 Data & connectors,AnalyseRevisions,dialog,Estimate → Revision analysis…,

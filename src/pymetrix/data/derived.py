@@ -58,10 +58,13 @@ class Filtered:
     of: str
     method: Any
     part: Literal["trend", "cycle"] = "trend"
+    gaps: Literal["refuse", "last"] = "refuse"  # a series with a gap: refused, or its last unbroken stretch filtered
 
     def __post_init__(self) -> None:
         if self.part not in ("trend", "cycle"):
             raise DataError("part must be 'trend' or 'cycle'")
+        if self.gaps not in ("refuse", "last"):
+            raise DataError("gaps must be 'refuse' or 'last'")
 
     def inputs(self, data: Dataset) -> frozenset[str]:
         return frozenset({self.of})
@@ -69,7 +72,7 @@ class Filtered:
     def compute(self, data: Dataset) -> pd.Series:
         from ..filters import trend_cycle
 
-        trend, cycle = trend_cycle(data, self.of, self.method)
+        trend, cycle = trend_cycle(data, self.of, self.method, self.gaps)
         return trend if self.part == "trend" else cycle
 
     def describe(self, data: Dataset | None = None) -> str:
@@ -81,7 +84,7 @@ class Filtered:
                 label = self.method.describe(periods_per_year(data.time_axis.freq))
             except ValueError:
                 pass
-        return f"{label} {self.part} of {self.of}"
+        return f"{label} {self.part} of {self.of}" + (" (its last unbroken stretch)" if self.gaps == "last" else "")
 
 
 @dataclass(frozen=True)
