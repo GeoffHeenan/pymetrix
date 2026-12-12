@@ -371,9 +371,21 @@ def _gdp_nowcast(s: Any, live: bool = False) -> None:
     The vintages are dated by the day each was published.
 
     The bridge equation regresses GDP growth on the quarterly means of the five growth rates; the dynamic factor model
-    has one factor common to the five and GDP. Both leave the pandemic's months out of estimation (March 2020 to June
-    2021) and are estimated on the data as known on 29 July 2025 (Data as known on a day...), so the factor model's
-    window shows its nowcast of 2025Q2 and the 90% band from its standard error, the evening before the figure.
+    has one factor common to the five and GDP. Both start in 2007, when monthly real consumption starts (since BEA's
+    2023 comprehensive update), leave the pandemic's months out of estimation (March 2020 to June 2021), and are
+    estimated on the data as known on 29 July 2025 (Data as known on a day...), so the factor model's window shows its
+    nowcast of 2025Q2 and the 90% band from its standard error, the evening before the figure.
+
+    The story: the bridge equation's nowcast fell from 2.0% at the quarter's start to 1.1% the week before the figure,
+    most of it with each month's weak real consumption; the advance estimate was 2.9% (400 times the log change;
+    3.0% at BEA's compound annual rate), a rebound that came from imports falling back after the first quarter's
+    tariff-driven surge, which no monthly activity indicator here measures. The factor model's band (-1.2 to 3.9)
+    holds it. With one indicator per release and each indicator's missing months forecast from its own history, the
+    bridge equation is additive in its releases, so the order-free news equals the news in the order published; the
+    order matters when a day's releases interact (several figures of one series, or revisions with new figures).
+    Over 2022Q1-2025Q1 the backtest's largest misses are the first half of 2022, when GDP's first estimates fell while
+    payrolls boomed (both quarters since revised up); against GDP's first release the bridge equation does no better
+    than the AR(1) by the quarter's end, which is what these five indicators can and cannot see.
 
     Track a nowcast follows the bridge equation's nowcast of 2025Q2 from the quarter's start, on each release day of
     the calendar, until the advance estimate: each day's change split into each indicator's news (the parameters held

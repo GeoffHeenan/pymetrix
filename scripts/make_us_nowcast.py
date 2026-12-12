@@ -23,16 +23,22 @@ redistributable, and the regional Federal Reserve surveys (Philadelphia, New Yor
 Required" on FRED.
 
 No values are changed: as ALFRED gives them (the vintage file keeps a value only where it is new or changed, which
-is the same information). ALFRED's answers are read without an API key: through the connector's ALFRED download
+is the same information). One cut: real personal consumption by month (PCEC96) starts in 2007 since BEA's
+comprehensive update of September 2023, so its vintages are kept from 2007-01 (the earlier vintages also had
+1999-2006), as the snapshot of 30 July 2025 has it. ALFRED's answers are read without an API key: through the connector's ALFRED download
 (``fred://ID?vintage=``), the list of each series' vintage dates from ALFRED's series page (or, with FRED_API_KEY
 set, from ``pymetrix.vintages.read_vintages``, which then gives the values too). ``--cache DIR`` keeps each
-download in DIR (``<ID>_<vintage>.csv``) and reuses it on the next run. Needs the network to alfred.stlouisfed.org
+download in DIR (``<ID>_<vintage>.csv``, and each series' vintage dates as ``<ID>.vintages.txt``) and reuses it
+on the next run; ALFRED's site is slow and refuses requests now and then (each is tried again, waiting longer each
+time), and a download can be put in the cache by hand, e.g. ``curl -o DIR/PAYEMS_2025-07-30.csv
+"https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=PAYEMS&vintage_date=2025-07-30"``. Needs the network to alfred.stlouisfed.org
 (and api.stlouisfed.org with a key).
 """
 
 from __future__ import annotations
 
 import argparse
+import http.client
 import re
 import time
 import urllib.parse
@@ -53,6 +59,7 @@ QUARTERLY = ("GDPC1",)
 FIRST_MONTH, FIRST_QUARTER = "1999-01", "1999Q1"  # the values kept: from 1999 (growth rates from 1999-02 and 1999Q2)
 TRACKED, AS_OF = "2025Q2", "2025-07-30"  # the quarter the demo follows, and the day its GDP's advance estimate came out
 VINTAGES_FROM, LAST_VINTAGE = "2021-06-01", AS_OF  # the vintages kept (and the last one before VINTAGES_FROM)
+SINCE = {"PCEC96": "2007-01"}  # real PCE by month starts in 2007 since BEA's 2023 comprehensive update: earlier vintages' values before are left out
 PAUSE = 1.0  # seconds between requests to ALFRED
 LICENSE = ("Source: U.S. Bureau of Economic Analysis (GDPC1, PCEC96), U.S. Bureau of Labor Statistics (PAYEMS), Board of "
            "Governors of the Federal Reserve System (INDPRO), U.S. Census Bureau (RSAFS; HOUST with the U.S. Department of "
@@ -62,12 +69,35 @@ LICENSE = ("Source: U.S. Bureau of Economic Analysis (GDPC1, PCEC96), U.S. Burea
            "endorsed by them.")
 
 
+CACHE: Path | None = None  # --cache
+
+
+def _patient(fetch: object) -> object:
+    """ALFRED drops or refuses a request now and then: try again, waiting longer each time."""
+
+    def get(url: str) -> bytes:
+        for attempt in range(8):
+            try:
+                return fetch(url)  # type: ignore[operator]
+            except (ConnectionError, OSError, http.client.HTTPException) as exc:
+                if attempt == 7:
+                    raise
+                print(f"  again in {5 * (attempt + 1)} s: {exc}")
+                time.sleep(5 * (attempt + 1))
+        raise AssertionError
+
+    return get
+
+
 def _cached(cache: Path | None) -> None:
     """Serve ALFRED's downloads from ``cache`` (<ID>_<vintage>.csv) when there, and keep each new one there."""
+    global CACHE
+    fetch = _patient(connectors._get)
     if cache is None:
+        connectors._get = fetch
         return
+    CACHE = cache
     cache.mkdir(parents=True, exist_ok=True)
-    fetch = connectors._get
 
     def get(url: str) -> bytes:
         query = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query))
@@ -85,10 +115,16 @@ def _cached(cache: Path | None) -> None:
 
 
 def _vintage_dates(sid: str) -> list[str]:
-    """Every vintage date ALFRED lists for ``sid`` (its series page's download form)."""
+    """Every vintage date ALFRED lists for ``sid`` (its series page's download form; kept in the cache as <ID>.vintages.txt)."""
+    kept = CACHE / f"{sid}.vintages.txt" if CACHE is not None else None
+    if kept is not None and kept.is_file():
+        return kept.read_text().split()
     page = connectors._get(f"https://alfred.stlouisfed.org/series/downloaddata?seid={sid}").decode()
     start = page.find("form_selected_vintage_dates")
-    return sorted(set(re.findall(r'value="(\d{4}-\d{2}-\d{2})"', page[start:page.find("</select>", start)])))
+    dates = sorted(set(re.findall(r'value="(\d{4}-\d{2}-\d{2})"', page[start:page.find("</select>", start)])))
+    if kept is not None:
+        kept.write_text("\n".join(dates))
+    return dates
 
 
 def _wanted(dates: list[str]) -> list[str]:
@@ -109,6 +145,14 @@ def _vintages(sid: str, first: str) -> dict[str, pd.Series]:
         data = Dataset.read(f"fred://{sid}?vintage={day}&start={first}")
         out[day] = data.frame[name].dropna()
     return out
+
+
+def _since(sid: str, vintages: dict[str, pd.Series]) -> dict[str, pd.Series]:
+    """Each vintage from the first period every vintage kept has (``SINCE``)."""
+    if sid not in SINCE:
+        return vintages
+    first = pd.Period(SINCE[sid])
+    return {day: values[values.index >= first] for day, values in vintages.items()}
 
 
 def _changes(vintages: dict[str, pd.Series]) -> pd.DataFrame:
@@ -142,7 +186,7 @@ def main() -> None:
     frames = []
     for sid in (*MONTHLY, *QUARTERLY):
         first = FIRST_QUARTER if sid in QUARTERLY else FIRST_MONTH
-        changes = _changes(_vintages(sid, first))
+        changes = _changes(_since(sid, _vintages(sid, first)))
         frames.append(changes.assign(series=sid.lower()))
         print(f"{sid}: {changes['released'].nunique()} vintages, {len(changes)} values new or revised")
     table = pd.concat(frames)[["series", "period", "released", "value"]]
