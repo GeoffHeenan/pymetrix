@@ -98,7 +98,8 @@
 ### Changed
 
 - **`pymetrix[all]` asks for the plugins released with 0.1.0a27, now that they are on PyPI:** pymetrix-macro,
-  pymetrix-labbook, pymetrix-guide and pymetrix-assistant 0.1.0a2 and pymetrix-eviews 0.1.0a3, or later.
+  pymetrix-labbook, pymetrix-guide and pymetrix-assistant 0.1.0a2 and pymetrix-eviews 0.1.0a3, or later. It asks for
+  pymetrix-finance 0.1.0a3 or later too (it was 0.1.0a2), the release on PyPI.
 
 - **Test → Weak-instrument tests… uses the fit's covariance and finds the set exactly by default.** Its Covariance
   now starts at "as fitted" (it was classic) and its Grid empty (it was -1, 1, 81), so the Anderson-Rubin test of a
@@ -131,6 +132,8 @@
   models are read and refused with the same messages.
 - **pymetrix-labbook catches `ProjectChangedOnDisk` directly**, without the check it kept while pymetrix 0.1.0a27 was
   not on PyPI; a save over a newer project file is refused as before.
+- **pymetrix-labbook always adds its "What was tried" line to exported reports** (`ReportNote`, extension API 1.6),
+  without checking that pymetrix has it: every pymetrix its 0.1.0a27 floor allows does. Reports are unchanged.
 
 ## 0.1.0a27: a welcome tour, weak-instrument diagnostics, news for bridge equations and a Lab Book for referees (11 December 2026)
 
