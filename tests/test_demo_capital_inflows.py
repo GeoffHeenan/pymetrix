@@ -211,5 +211,5 @@ def test_the_live_version_takes_other_countries_and_totals_only_quarters_all_rep
                                                             "Europe, Middle East and Africa (average)", "surges_TUR", "surges_ZAF"]
     em = s["em"].frame["em_total_gdp"]
     assert np.isfinite(em[pd.Period("2026Q1", "Q")]) and np.isnan(em[pd.Period("2026Q2", "Q")])  # not a total of three
-    with pytest.raises(Exception, match="only the capital_inflows demo"):
+    with pytest.raises(Exception, match="only the capital_inflows and gdp_nowcast demos read"):
         demo("consumption", live=True)
