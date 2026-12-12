@@ -120,6 +120,13 @@ def test_its_script_reads_the_snapshots_and_says_how_to_read_them_live():
     assert "kmeans(inflows, 3, COUNTRY) == 3" in script and "flows.filter('inflows', Hamilton(), gaps='last')" in script
 
 
+def test_surges_are_red_and_stops_blue():
+    s = demo("capital_inflows")
+    assert {n: s.objects[f"{n}_heatmap"].spec.cmap for n in ("surges", "net_surges", "stops", "net_stops", "inflows")} == \
+        {"surges": "Reds", "net_surges": "Reds", "stops": "", "net_stops": "", "inflows": ""}
+    assert s.objects["surges_heatmap"].plot().panels[0].layers[0].cmap == "Reds"
+
+
 def test_its_headline_windows_open_on_views_they_have():
     from pymetrix.demos import headline
     from pymetrix.views import view_sections

@@ -69,7 +69,8 @@
   outflows, the Hamilton cycle more than one standard deviation below trend). Two more apply all eight to net flows
   (inflows less residents' outflows, reserves and derivatives left out), Ghosh et al.'s own measure. Behind them, a
   heatmap of each country's inflows (4-quarter sum, % of GDP) as a z-score against its own 2008Q4-2019Q4 history, by
-  region with a composite, and one of the group's inflows by type. Every step is one of the app's dialogs.
+  region with a composite, and one of the group's inflows by type. Surges are shaded white to red, sudden stops white
+  to blue. Every step is one of the app's dialogs.
 - **The capital inflows demo, live:** `pymetrix.demo("capital_inflows", live=True)` runs the same steps on the IMF's
   data as they are today, read through the SDMX connector (File → Load from connector…), and `countries=[...]` for
   other economies (grouped by region where known, "Other" otherwise). File → Refresh data… reads the IMF again and
@@ -112,6 +113,8 @@
 - **Filters: Gaps** (Advanced; `data.filter(..., gaps="last")`): a series with a gap inside it can be filtered over its
   last unbroken stretch (each entity's, in a panel) instead of refused, the periods before left without trend or
   cycle. Refusing stays the default.
+- **Surveillance heatmap: Colours** (Advanced; `SurveillanceSpec(cmap=)`): the colour scale, blue to red or white to
+  red, blue, green or grey, in place of the automatic one (blue to red around zero, blues otherwise).
 
 ### Changed
 
@@ -135,11 +138,21 @@
   `holidays=None`. Steps saved before open with the same choice (the dialog's schema is 2: the checkbox on is US
   federal, off is none).
 - **The refresh store's report and summary say how the bands were made** (normal, from each model's standard error).
-- **File → Refresh data…** reads datasets again in the order they were first read (it was alphabetical), so a dataset
-  that took series from another (Add series from another dataset) takes the other's refreshed ones.
+- **File → Refresh data…** reads datasets again, and runs again the steps that changed them, in the order they first
+  ran (it was alphabetical), so a dataset that took series from another (Add series from another dataset) takes the
+  other's refreshed ones, whichever was read first.
 
 ### Fixed
 
+- **A dataset changed in place is out of date when what any of its steps used has changed, not only its last
+  step.** A dataset read and then changed by later steps (a series added from another dataset, series generated or
+  filtered into it) counted as up to date as long as the last of those steps' inputs had not changed: refreshing
+  only the other dataset (File → Refresh data…), or changing it, left the series added from it, and everything
+  computed from them, silently stale. Now each of those steps counts: the dataset is marked out of date (Automatic
+  mode recomputes it), and recalculating runs its steps again in order, from the data as read (not read again; the
+  step that put it back is recorded as its load, as when the project is opened), or from the step that made it, so
+  a formula of a series itself (`x = x + 100`) is applied once. A result made by one step, and a result other than a dataset changed in place
+  (an adjusted forecast round), is recomputed as before. Projects are unchanged.
 - **`news(..., shapley=True)` no longer fails when nothing changed** between the two data sets (no new figures and no
   revisions); the order-free split is then empty and says so.
 - **A FRED read with a vintage gives that vintage.** `fred://GDPC1?vintage=2020-01-30` (and File → Load from

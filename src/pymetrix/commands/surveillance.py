@@ -125,6 +125,9 @@ class MakeSurveillanceHeatmap(Command):
                     Widget("choice", advanced=True, help="a lower-frequency reading on the calendar: in each period of its own, in its "
                                                          "last only, or from its release until the next")] = "repeat"
     changes: Annotated[str, Widget("text", advanced=True, help="periods over which the latest table shows changes")] = "3, 6, 12"
+    colours: Annotated[Literal["auto", "RdBu_r", "Reds", "Blues", "Greens", "Greys"],
+                       Widget("choice", advanced=True, help="the colour scale; automatic: blue to red around zero when readings "
+                                                            "fall either side of it, blues otherwise")] = "auto"
     annotate: Annotated[bool, Widget("checkbox", advanced=True, help="write each value in its cell (small heatmaps)")] = False
     date_format: Annotated[str, Widget("text", advanced=True, help="how dates are written under the cells, e.g. %b %y; empty = as periods")] = ""
     title: Annotated[str, Widget("text", advanced=True, help="the heatmap's title; empty = Surveillance heatmap")] = ""
@@ -195,7 +198,7 @@ class MakeSurveillanceHeatmap(Command):
             groups=groups or None, composite=None if self.composite == "auto" else self.composite, order=self.order,
             frequency=self.frequency.strip() or None, fill=self.fill, last=self.last or None,
             changes=tuple(int(float(c)) for c in _names(self.changes)), dendrogram=self.order == "cluster", annotate=self.annotate,
-            date_format=self.date_format, title=self.title)
+            date_format=self.date_format, title=self.title, cmap="" if self.colours == "auto" else self.colours)
 
     def to_call(self) -> Any:
         from ..calls import make_call
