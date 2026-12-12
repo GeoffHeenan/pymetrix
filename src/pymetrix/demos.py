@@ -305,4 +305,5 @@ def _capital_inflows(s: Any, live: bool = False, countries: Any = None) -> None:
         rows = ", ".join(f"{what}_{c}" for members in regions.values() for c in members)
         s.run(MakeSurveillanceHeatmap(rows, data="counts", normalise="level", thresholds="0.5, 1.5, 2.5, 3.5", groups=groups,
                                       order="group", composite="none", start=_SURGES_FROM, name=f"{what}_heatmap",
+                                      colours="Reds" if what.endswith("surges") else "auto",  # surges red, stops blue
                                       title=f"{title}: how many of four published rules flag one (0 to 4)"))
