@@ -123,6 +123,10 @@
 
 - **`news(..., shapley=True)` no longer fails when nothing changed** between the two data sets (no new figures and no
   revisions); the order-free split is then empty and says so.
+- **A FRED read with a vintage gives that vintage.** `fred://GDPC1?vintage=2020-01-30` (and File → Load from
+  connector…'s Vintage for FRED) asked FRED's CSV download for it, which ignores the vintage and returns the latest
+  data, labelled as the vintage; it now reads ALFRED's download, which gives the data as published that day (no API
+  key needed, as before).
 
 ### Plugins
 
