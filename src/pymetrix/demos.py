@@ -27,6 +27,10 @@ _DEMOS = {
                        "how many of four published surge rules flag each country, and how many of their mirror images flag a sudden "
                        "stop, in gross inflows and in net flows; a heatmap of each country's inflows against its own history, by "
                        "region, and one of the group's inflows by type.",
+    "debt_sustainability": "Public debt sustainability of Brazil, India, Italy, Japan and South Africa (IMF World Economic "
+                           "Outlook, 2000-2031), with the pymetrix-fiscal plugin: what drove each country's debt since 2000, "
+                           "the WEO's baseline to 2031 with each assumption's source, the Debt Dynamics Tool's stress "
+                           "tests, and the cyclically adjusted and structural balances.",
 }
 
 _HEADLINES = {  # the windows the app opens with a demo, the last on top, each on the view that shows the work; a note
@@ -42,6 +46,10 @@ _HEADLINES = {  # the windows the app opens with a demo, the last on top, each o
                         ("the surge heatmap is open: how many of four published rules flag a surge of gross inflows (sudden "
                          "stops and the inflows heatmap behind it; net flows and inflows by type in Objects); Latest shows "
                          "where each country stands now")),
+    "debt_sustainability": ((("rg_heatmap", "Graph"), ("debt_paths", "Figure")),
+                            ("the debt paths are open: each country's debt to 2025 and the WEO baseline to 2031 (the "
+                             "interest-growth differential behind it, red where interest outruns growth); for each country "
+                             "its history_, dsa_, stress_ and cab_ results are in Objects")),
 }
 
 _TITLES = {  # each demo's name for people (the Start window's Demos task); the id is what code uses
@@ -50,6 +58,7 @@ _TITLES = {  # each demo's name for people (the Start window's Demos task); the 
     "nk_estimation": "New Keynesian estimation",
     "policy_and_nonlinear": "Policy at the lower bound",
     "capital_inflows": "Capital inflows to emerging markets",
+    "debt_sustainability": "Debt sustainability",
 }
 
 _NEEDS = {  # the dialogs (pymetrix.commands names) each demo's steps run: missing() checks they can be had
@@ -60,7 +69,16 @@ _NEEDS = {  # the dialogs (pymetrix.commands names) each demo's steps run: missi
                              "ParameterSweep", "SolveSecondOrder"),
     "capital_inflows": ("LoadExample", "LoadFromConnector", "AddSeriesFrom", "GenerateSeries", "ToWide", "MakeSurveillanceHeatmap",
                         "AggregateEntities", "Filter"),
+    "debt_sustainability": ("LoadExample", "LoadFromConnector", "GenerateSeries", "SeriesInfo", "Slice", "ToWide", "PlotSeries",
+                            "MakeSurveillanceHeatmap", "DebtProfileDialog", "DebtHistory", "DebtSustainability",
+                            "DebtStressTests", "CyclicallyAdjustedBalance"),
 }
+
+# dialogs a plugin gives (not pymetrix.commands names): the plugin, the module that defines them and how to install it
+_PLUGIN_DIALOGS = {name: "fiscal" for name in ("DebtProfileDialog", "DebtHistory", "DebtSustainability", "DebtStressTests",
+                                               "CyclicallyAdjustedBalance")}
+_PLUGINS = {"fiscal": ("pymetrix-fiscal", "pymetrix_fiscal.app", 'python -m pip install "pymetrix[fiscal]" (in a clone of '
+                                                                  "pymetrix: python -m pip install -e packages/pymetrix-fiscal)")}
 
 _NK_DATA = '''nk_truth = nk.solve().simulate(120, nk.shock_sd, seed=11)
 nk_truth.index = pd.period_range("1995Q1", periods=120, freq="Q", name="time")
@@ -105,10 +123,22 @@ def missing(name: str) -> dict[str, str]:
     out = {}
     for dialog in needs(name):
         try:
-            getattr(commands, dialog)
+            _dialog(dialog) if dialog in _PLUGIN_DIALOGS else getattr(commands, dialog)
         except AttributeError as exc:  # a plugin's dialog without the plugin: its message says how to install it
             out[dialog] = str(exc)
     return out
+
+
+def _dialog(name: str) -> Any:
+    """A plugin's dialog (``_PLUGIN_DIALOGS``), or an AttributeError saying which plugin it is in and how to install it."""
+    import importlib
+
+    package, module, install = _PLUGINS[_PLUGIN_DIALOGS[name]]
+    try:
+        return getattr(importlib.import_module(module), name)
+    except ImportError as exc:
+        why = "is not installed" if getattr(exc, "name", "") and module.startswith(str(exc.name)) else f"could not be imported: {exc}"
+        raise AttributeError(f"{name} is in the {package} plugin, which {why}: {install}") from None
 
 
 def imf_reads(countries: Any) -> tuple[str, str]:
@@ -119,10 +149,18 @@ def imf_reads(countries: Any) -> tuple[str, str]:
     return (f"IMF/IMF.STA,BOP/{codes}.L_NIL_T+A_NFA_T.D_F+P_F3+P_F5+O_F+O_F12_S1N+P_F.USD.Q", f"IMF/IMF.RES,WEO/{codes}.NGDPD.A")
 
 
+def weo_read(countries: Any) -> str:
+    """The debt sustainability demo's read, as an SDMX code for File → Load from connector… (provider sdmx): the IMF
+    World Economic Outlook's general government debt and balances and GDP (``_WEO_SERIES``), annual, for
+    ``countries`` (ISO codes)."""
+    codes = "+".join(sorted(str(c).upper() for c in countries))
+    return f"IMF/IMF.RES,WEO/{codes}.{'+'.join(_WEO_SERIES)}.A"
+
+
 def demo(name: str = "forecast_round", *, live: bool = False, countries: Any = None) -> Any:
-    """A new session with the demo's steps already run. The capital inflows demo can instead read the IMF
-    (``live=True``: the same steps on the data as they are today, which File → Refresh data… brings up to date), for
-    its 20 countries or for others (``countries``, ISO codes)."""
+    """A new session with the demo's steps already run. The capital inflows and debt sustainability demos can instead
+    read the IMF (``live=True``: the same steps on the data as they are today, which File → Refresh data… brings up to
+    date), for their countries or for others (``countries``, ISO codes)."""
     from .commands import AdjustRound, FitEquation, FitVAR, Forecast, GenerateSeries, LoadExample, MakeRound, Session
 
     if name not in _DEMOS:
@@ -133,10 +171,11 @@ def demo(name: str = "forecast_round", *, live: bool = False, countries: Any = N
         _models(s, name)
         s.dirty = False  # as opened: nothing changed yet
         return s
-    if (live or countries is not None) and name != "capital_inflows":
-        raise SpecificationError("only the capital_inflows demo reads its data live (live=True, countries=...)")
-    if name == "capital_inflows":
-        _capital_inflows(s, live or countries is not None, countries)
+    if (live or countries is not None) and name not in ("capital_inflows", "debt_sustainability"):
+        raise SpecificationError("only the capital_inflows and debt_sustainability demos read their data live "
+                                 "(live=True, countries=...)")
+    if name in ("capital_inflows", "debt_sustainability"):
+        (_capital_inflows if name == "capital_inflows" else _debt_sustainability)(s, live or countries is not None, countries)
         s.dirty = False
         return s
     s.run(LoadExample())
@@ -307,3 +346,124 @@ def _capital_inflows(s: Any, live: bool = False, countries: Any = None) -> None:
                                       order="group", composite="none", start=_SURGES_FROM, name=f"{what}_heatmap",
                                       colours="Reds" if what.endswith("surges") else "auto",  # surges red, stops blue
                                       title=f"{title}: how many of four published rules flag one (0 to 4)"))
+
+
+_DSA_COUNTRIES = ("ITA", "JPN", "BRA", "ZAF", "IND")  # the default: see _debt_sustainability's docstring
+_COUNTRY_NAMES = {"BRA": "Brazil", "IND": "India", "ITA": "Italy", "JPN": "Japan", "ZAF": "South Africa"}
+_WEO_SERIES = ("GGXWDG_NGDP", "GGXWDG", "GGR_NGDP", "GGX_NGDP", "GGXCNL_NGDP", "GGXONLB_NGDP", "GGSB_NPGDP", "NGDP", "NGDP_R",
+               "NGDP_RPCH", "NGDP_D")
+_HISTORY_TO = "2025"  # the last year of history; the WEO's later years are its projections, the DSA's baseline
+_WEO_NOTE = '''# The read below is a snapshot of the IMF's World Economic Outlook installed with pymetrix, so this demo opens
+# without the network (the dataset's meta says which WEO and when it was read). The same project reading the IMF
+# live, which File > Refresh data... brings up to date, is pymetrix.demo("debt_sustainability", live=True) (and
+# countries=[...] for others).'''
+_WEO = "IMF World Economic Outlook"
+_DRIVERS = {  # the DSA's inputs from the WEO: layout column -> (formula, where it comes from)
+    "debt": ("ggxwdg_ngdp", f"{_WEO}: GGXWDG_NGDP, general government gross debt, % of GDP"),
+    "growth": ("ngdp_rpch", f"{_WEO}: NGDP_RPCH, real GDP growth, per cent"),
+    "inflation": ("100*(ngdp_d/ngdp_d[-1] - 1)", f"{_WEO}: NGDP_D, the change in the GDP deflator, per cent"),
+    "primary_balance": ("ggxonlb_ngdp", f"{_WEO}: GGXONLB_NGDP, general government primary net lending/borrowing, % of GDP"),
+    "net_interest": ("ggxonlb_ngdp - ggxcnl_ngdp", f"{_WEO}: GGXONLB_NGDP less GGXCNL_NGDP, net interest paid, % of GDP"),
+    "interest": ("net_interest*ngdp/ggxwdg[-1]", f"{_WEO}: net interest paid (GGXONLB_NGDP less GGXCNL_NGDP, times NGDP) "
+                                                 "over the year before's gross debt (GGXWDG): the effective interest rate, per cent"),
+    "other_flows": ("debt - debt[-1]*(1 + interest/100)/((1 + growth/100)*(1 + inflation/100)) + primary_balance",
+                    f"{_WEO}: the stock-flow adjustment its own debt projection (GGXWDG_NGDP) implies, the part of the "
+                    "change in debt the identity leaves, % of GDP"),
+}
+
+
+def _debt_sustainability(s: Any, live: bool = False, countries: Any = None) -> None:
+    """Public debt sustainability on the IMF's World Economic Outlook, with the pymetrix-fiscal plugin: each step a
+    dialog command.
+
+    The countries: five market-access economies with a clear debt story, two advanced and three emerging, in Europe,
+    Asia, Latin America and Africa, of high, upper-middle and lower-middle income (World Bank groups), whose
+    general government data the WEO gives in full from 2001 (Brazil's balances start then). In the WEO of October
+    2026, 2025 and 2031:
+
+    - Italy, 137% and 136% of GDP: the euro area's high-debt case. Since 2001 real interest has added about 44
+      points to its debt and growth taken off only 14, so the ratio rose despite primary surpluses;
+    - Japan, 205% and 189%: the highest of the advanced economies, built by primary deficits (about 108 points since
+      2001) at very low interest rates; the baseline falls as inflation returns;
+    - Brazil, 93% and 105%: debt rising in the baseline with a primary balance near zero, from high real interest
+      rates, and a large residual: flows outside the balance, such as lending to public banks;
+    - South Africa, 78% (24% in 2007) and 80%: a decade of primary deficits, weak growth and real interest above it,
+      and a large residual (support to state-owned companies, the revaluation of its foreign-currency debt);
+    - India, 84% and 75%: the largest primary deficits of the five, but growth fast enough to take off about 115
+      points since 2001, so its debt has barely risen and falls in the baseline.
+
+    All five borrow mostly in their own currency (a tenth or less in foreign currency), so the WEO's debt ratio, which
+    has no currency composition, serves the identity without a foreign-currency share; the revaluation of the rest
+    falls in the residual. Each is a market-access country, the countries the Debt Dynamics Tool and the SRDSF are
+    for (low-income countries use the LIC DSF, not in the plugin yet).
+
+    The data. One read of the WEO (``weo_read``): offline the snapshot weo_fiscal, exactly what the SDMX connector
+    returned (scripts/make_weo_fiscal.py; its meta says which WEO and when); live, read from the IMF, so the same
+    steps give today's WEO, for these countries or others. Each series of the DSA is generated from the WEO's and
+    described by SeriesInfo with its source (``_DRIVERS``), which the assumptions keep:
+
+    - debt: gross debt, % of GDP; history to 2025, the WEO's projection after it;
+    - growth and inflation: real GDP growth and the change in the GDP deflator;
+    - the primary balance: the WEO's primary net lending/borrowing (net interest left out);
+    - the effective interest rate: net interest paid over the year before's gross debt. The WEO gives net, not gross,
+      interest, so the rate is low where governments earn much on their assets (Japan's above all);
+    - other flows (the projection only): the stock-flow adjustment the WEO's own debt projection implies, so the
+      baseline is the WEO's path, explained by its drivers.
+
+    The steps, for each country: a panel slice (weo_XXX); Fiscal > Debt profile..., history 2000 to 2025
+    (profile_XXX); Fiscal > Debt history..., the identity on that history (history_XXX: what drove the debt, and the
+    residual, the stock-flow adjustments history leaves: bank support, privatisation, valuation, coverage);
+    Fiscal > Debt sustainability... with the WEO's years after 2025 as the assumptions (dsa_XXX: the baseline to the
+    WEO's last year); Fiscal > Stress tests..., the Debt Dynamics Tool's scenarios (stress_XXX: the historical
+    scenario, the constant primary balance and shocks of one historical standard deviation to the primary balance,
+    growth and the interest rate, in 2027-2028; with no foreign-currency debt the exchange rate shock moves nothing);
+    and Fiscal > Cyclically adjusted balance... (cab_XXX), the IMF's method (revenue elasticity 1, expenditure 0) with
+    the output gap from an HP filter on real GDP over 2000 to the WEO's last year, so the projections temper the
+    filter's end-point problem. The WEO has no one-offs, so the structural balance is the cyclically adjusted one;
+    the WEO's own structural balance (ggsb_npgdp: IMF staff's gaps and one-offs) is in the data to compare.
+
+    Across the countries: the debt ratios, history and baseline (debt_paths), and a heatmap of the interest-growth
+    differential, the effective interest rate less nominal growth (rg_heatmap: red where interest outruns growth, so
+    debt grows unless the primary balance is in surplus).
+
+    The results are PyMetrix's implementation of the published methods, not IMF products.
+    """
+    import json
+
+    from .commands import (GenerateSeries, LoadExample, LoadFromConnector, MakeSurveillanceHeatmap, PlotSeries, SeriesInfo,
+                           Slice, ToWide)
+
+    fiscal = {n: _dialog(n) for n in ("DebtProfileDialog", "DebtHistory", "DebtSustainability", "DebtStressTests",
+                                      "CyclicallyAdjustedBalance")}  # the plugin's, or an error that says how to install it
+    order = [str(c).upper() for c in (countries or _DSA_COUNTRIES)]
+    if live:  # the WEO as it is today; File > Refresh data... reads it again and recomputes the rest
+        s.run(LoadFromConnector("sdmx", weo_read(order), start="2000", options="entity=COUNTRY", name="weo"))
+    else:
+        s.run_code(_WEO_NOTE)
+        s.run(LoadExample("weo_fiscal", name="weo"))
+    for series, (formula, source) in _DRIVERS.items():
+        s.run(GenerateSeries(series, formula, data="weo"))
+        s.run(SeriesInfo(data="weo", series=series, info=json.dumps({"source": source})))
+    s.run(GenerateSeries("r_g", "interest - 100*((1 + growth/100)*(1 + inflation/100) - 1)", data="weo"))
+    for c in order:
+        data, profile = f"weo_{c}", f"profile_{c}"
+        s.run(Slice("weo", entity=c, name=data))
+        s.run(fiscal["DebtProfileDialog"]("debt", data=data, growth="growth", inflation="inflation",
+                                          primary_balance="primary_balance", interest="interest", end=_HISTORY_TO,
+                                          name=profile))
+        s.run(fiscal["DebtHistory"](profile, name=f"history_{c}"))
+        s.run(fiscal["DebtSustainability"](profile, data=data, name=f"dsa_{c}"))
+        s.run(fiscal["DebtStressTests"](profile, data=data, name=f"stress_{c}"))
+        s.run(fiscal["CyclicallyAdjustedBalance"](data, revenue="ggr_ngdp", expenditure="ggx_ngdp", interest="net_interest",
+                                                  gap_from="Real GDP, HP filter", real_gdp="ngdp_r", name=f"cab_{c}"))
+    s.run(ToWide("weo", "debt, r_g", name="by_country"))
+    last = s["by_country"].frame.index.max()  # the WEO's last projection year
+    for c in order:  # each line named by its country
+        s.run(SeriesInfo(data="by_country", series=f"debt_{c}", info=json.dumps({"label": _COUNTRY_NAMES.get(c, c)})))
+    s.run(PlotSeries(", ".join(f"debt_{c}" for c in order), data="by_country", shade=f"{int(_HISTORY_TO) + 1}:{last}=WEO baseline",
+                     line_labels=True, title="General government gross debt, % of GDP", name="debt_paths",
+                     subtitle=f"History to {_HISTORY_TO}; then the WEO's projection, the DSA's baseline",
+                     footnote=f"Source: {_WEO}."))
+    s.run(MakeSurveillanceHeatmap(", ".join(f"r_g_{c}" for c in order), data="by_country", normalise="level",
+                                  thresholds="-4, -2, 0, 2, 4", composite="none", start="2001", name="rg_heatmap",
+                                  title="Interest rate less nominal growth, points: red where interest outruns growth"))
