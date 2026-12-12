@@ -381,16 +381,17 @@ def _debt_sustainability(s: Any, live: bool = False, countries: Any = None) -> N
     general government data the WEO gives in full from 2001 (Brazil's balances start then). In the WEO of October
     2026, 2025 and 2031:
 
-    - Italy, 137% and 136% of GDP: the euro area's high-debt case. Since 2001 real interest has added about 44
-      points to its debt and growth taken off only 14, so the ratio rose despite primary surpluses;
-    - Japan, 205% and 189%: the highest of the advanced economies, built by primary deficits (about 108 points since
-      2001) at very low interest rates; the baseline falls as inflation returns;
+    - Italy, 137% and 136% of GDP: a high-debt euro-area economy. Since 2001 real interest has added about 44 points
+      to its debt and growth taken off only 14, so the ratio rose despite primary surpluses on average;
+    - Japan, 205% and 189%: the highest of the advanced economies, built by primary deficits (4.3% of GDP a year on
+      average, about 108 points since 2001) at very low interest rates; the baseline falls as inflation returns;
     - Brazil, 93% and 105%: debt rising in the baseline with a primary balance near zero, from high real interest
       rates, and a large residual: flows outside the balance, such as lending to public banks;
-    - South Africa, 78% (24% in 2007) and 80%: a decade of primary deficits, weak growth and real interest above it,
-      and a large residual (support to state-owned companies, the revaluation of its foreign-currency debt);
-    - India, 84% and 75%: the largest primary deficits of the five, but growth fast enough to take off about 115
-      points since 2001, so its debt has barely risen and falls in the baseline.
+    - South Africa, 78% (24% in 2007) and 80%: primary deficits in all but one year since 2009, weak growth,
+      interest above it, and a large residual (flows outside the balance, the revaluation of its foreign-currency
+      debt among them);
+    - India, 84% and 75%: primary deficits of 3.3% of GDP a year on average, but growth fast enough to take off
+      about 115 points since 2001, so its debt has barely risen and falls in the baseline.
 
     All five borrow mostly in their own currency (a tenth or less in foreign currency), so the WEO's debt ratio, which
     has no currency composition, serves the identity without a foreign-currency share; the revaluation of the rest
