@@ -14,13 +14,13 @@
 - ``REVIEW.html``: the same report as a web page, rendered from ``REVIEW.md``'s text: one self-contained file, its
   style inline, with no script and no link out, so it reads offline in any browser.
 
-The bundle is deterministic: its entries are sorted, each with the same fixed time and permissions, so the same
-inputs give the same bytes (``REVIEW.md`` and ``REVIEW.html`` hold no time of their own). It records no personal path or host name: files
-are named relative to the bundle, and the report's text has the workfile's folder taken out, the home folder written
-as ``~`` and the host name as ``<host>``, as the lab book's own environment records keep neither. The workfile and its
-lab book are included as they are: their entries were hash-chained when written, so they cannot be edited here. When
-the lab book quotes the folders the work was done in (a step reading a file by its full path, a save's path),
-``ReviewBundle.warnings`` and ``REVIEW.md`` say so, without naming them.
+The bundle is deterministic: its entries are sorted, each with the same fixed time and permissions, so the same inputs
+give the same bytes (``REVIEW.md`` and ``REVIEW.html`` hold no time of their own). It records no personal path or host
+name: files are named relative to the bundle, and the report's text has the workfile's folder taken out, the home
+folder written as ``~`` and the host name as ``<host>``, as the lab book's own environment records keep neither. The
+workfile and its lab book are included as they are: their entries were hash-chained when written, so they cannot be
+edited here. When the lab book quotes the folders the work was done in (a step reading a file by its full path, a
+save's path), ``ReviewBundle.warnings`` and ``REVIEW.md`` say so, without naming them.
 """
 
 from __future__ import annotations

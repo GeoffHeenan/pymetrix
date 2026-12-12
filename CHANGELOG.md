@@ -147,6 +147,12 @@
   not on PyPI; a save over a newer project file is refused as before.
 - **pymetrix-labbook always adds its "What was tried" line to exported reports** (`ReportNote`, extension API 1.6),
   without checking that pymetrix has it: every pymetrix its 0.1.0a27 floor allows does. Reports are unchanged.
+- **pymetrix-labbook's review bundle in the app, and as a web page.** The Lab book panel's **Review bundle…** asks
+  where to save (`<workfile>-review.zip` beside the saved workfile by default), writes the bundle, and reports its
+  headline, the exit status `review-bundle` would give, its warnings and its files. The bundle now holds
+  `REVIEW.html` beside `REVIEW.md`: the same report as one self-contained page (style inline, no script, no link out)
+  that reads offline in any browser, with the same paths and host name taken out; the bundle's file table lists it,
+  `ReviewBundle.html` holds its text, and the same inputs still give the same bytes.
 
 ## 0.1.0a27: a welcome tour, weak-instrument diagnostics, news for bridge equations and a Lab Book for referees (11 December 2026)
 

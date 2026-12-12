@@ -467,7 +467,8 @@ def create_panel(app: Any) -> Any:
                    if session.dirty else "")
         status = 0 if made.ok else 1
         lines = [f"Wrote {made.path}: {len(made.files)} file(s)", "", made.headline, "",
-                 f"Exit status: {status} ({'verified' if made.ok else 'not verified'}; the bundle is written either way)"]
+                 f"Exit status: {status} ({'verified' if made.ok else 'not verified'}; the bundle is written "
+                 "either way)"]
         if made.warnings:
             lines += ["", "Warnings:"] + [f"- {w}" for w in made.warnings]
         lines += ["", "Files:"] + [f"  - {name} ({size} bytes, SHA-256 {digest[:16]})"

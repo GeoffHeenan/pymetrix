@@ -1,7 +1,7 @@
 """A referee's review bundle, external preparation steps and the export preview: ``export_review_bundle`` writes one
-deterministic zip (the workfile, its lab book, the deposit, REVIEW.md and REVIEW.html) that checks offline and names no personal
-path or host; ``declare_external_step`` records a preparation run outside PyMetrix, which ``verify`` checks where its
-outputs are present; ``preview_submission`` lists what an export would write, writing nothing."""
+deterministic zip (the workfile, its lab book, the deposit, REVIEW.md and REVIEW.html) that checks offline and names
+no personal path or host; ``declare_external_step`` records a preparation run outside PyMetrix, which ``verify``
+checks where its outputs are present; ``preview_submission`` lists what an export would write, writing nothing."""
 
 import json
 import re
