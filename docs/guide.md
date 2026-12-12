@@ -5890,9 +5890,13 @@ Task page: [Run a script in the app](../src/pymetrix/howto/run-a-script-in-the-a
   run (`forecast_round`, Lab 3; `consumption`, Lecture 1; `nk_estimation`, a New
   Keynesian model estimated with its posterior, identification and data
   contributions; `policy_and_nonlinear`, the lower bound, optimal policy, the best
-  simple rule, a sweep and second order), with its history and script, and its
-  headline results open (the round's fan chart, the dynamic consumption function,
-  the posterior, the zero-lower-bound episode), as the status bar says. In code:
+  simple rule, a sweep and second order; `capital_inflows`, surges and sudden stops
+  of capital inflows to 20 emerging markets by four published rules, with heatmaps),
+  with its history and script, and its headline results open (the round's fan chart,
+  the dynamic consumption function, the posterior, the zero-lower-bound episode, the
+  surge heatmap), as the status bar says. The capital inflows demo can also read the
+  IMF's data as they are today (`pymetrix.demo("capital_inflows", live=True)`), and
+  **File → Refresh data…** then brings it up to date. In code:
   `pymetrix.demo("forecast_round")`. The window title names the demo; **File →
   Reload demo project** opens it again as it first was, after trying things in
   it; its steps are in Script, and **File → Export → Script…** saves them as a

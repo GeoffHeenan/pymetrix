@@ -126,6 +126,13 @@ Demos and labs, most of them on one simulated economy installed with pymetrix:
   - the project reopened;
   - a nowcast of the quarter in progress from monthly indicators (bridge equation and dynamic
     factor model), with the news as the quarter's figures arrive.
+- **Surveillance:** a demo project on capital inflows to 20 emerging markets (`pymetrix-gui --demo capital_inflows`),
+  from the IMF's balance of payments data, bundled as `em_capital_flows`:
+  - how many of four published surge rules flag each country, in gross inflows and in net flows, and the sudden stops
+    at the other end;
+  - heatmaps of each country's inflows against its own 2008Q4-2019Q4 history, and of the group's inflows by type;
+  - a live version, `pymetrix.demo("capital_inflows", live=True)`, that reads the IMF's data as they are today, which
+    **File → Refresh data…** brings up to date.
 - **Forecasting course:** [six labs](examples/forecasting/README.md) following the topics of Elliott and
   Timmermann's *Economic Forecasting*:
   - loss functions, forecast comparison, combination, densities, many predictors, and breaks;
