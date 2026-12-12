@@ -14,9 +14,9 @@ This roadmap is founder-led until the project has active maintainers beyond the 
 > Feature work has not been frozen. Since 0.1.0a23:
 > - **0.1.0a24** added forecasting and policy tools (the QPM, fan charts with a balance of risks, policy-rule
 >   benchmarks, business-cycle dating, early-warning signals), price and national-accounts statistics, provenance on
->   nearly every result type, and two plugins not yet on PyPI: pymetrix-fiscal (debt sustainability, structural
->   balances) and pymetrix-r (R scripts translated). An independent QA review found estimators that gave wrong
->   numbers; they are fixed.
+>   nearly every result type, and two plugins: pymetrix-fiscal (debt sustainability, structural balances; on PyPI
+>   since) and pymetrix-r (R scripts translated; not yet on PyPI). An independent QA review found estimators that
+>   gave wrong numbers; they are fixed.
 > - **0.1.0a25** is mainly about correctness: calendar periods instead of rows in about thirty tools, weights handled
 >   throughout, numerical reliability, real-time data, and **Help → Report a problem (alpha reviewers)…** for reviewers.
 > - **0.1.0a26** moved the DSGE layer into its own plugin, pymetrix-macro, and added the multivariate filter and
@@ -144,7 +144,7 @@ The project has a short, prioritized 0.1 issue list and no unresolved blocker ar
 - [x] A tested demo workflow.
 - [x] Project save/reopen with trust controls.
 - [x] A validation matrix for numerical methods ([validation.md](validation.md)).
-- [ ] Clear documentation for data, equations, models, forecasts, reports and projects (the [user guide](guide.md) and in-app help exist; a hosted site does not).
+- [ ] Clear documentation for data, equations, models, forecasts, reports and projects (the [user guide](guide.md), in-app help and a site at [docs.pymetrix.org](https://docs.pymetrix.org) exist).
 - [x] Contribution rules, governance and AI-assisted contribution policy; a code of conduct beyond the short one in CONTRIBUTING.md is not yet adopted.
 - [x] Issue templates for bug reports, numerical discrepancies, feature requests and validation cases (`.github/ISSUE_TEMPLATE`, beside the review-feedback form and the pull-request template; security reports go to the Security tab).
 

@@ -21,7 +21,7 @@ blocking you, say so: that is how priorities get set.
 - **The API may change** before 0.1. Saved projects are versioned, and older ones are
   migrated when opened, so projects should keep opening as it changes.
 - **Documentation** is the README, the [user guide](guide.md), the in-app help, the course packs and a
-  [command and function reference](reference/reference.md) generated from the code; there is no hosted site yet.
+  [command and function reference](reference/reference.md) generated from the code, all published as a site at [docs.pymetrix.org](https://docs.pymetrix.org).
 
 ## Data and connectors
 

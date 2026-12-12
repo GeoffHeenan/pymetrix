@@ -83,7 +83,7 @@ jdemetra = ["pymetrix-seasonal[jdemetra]"]  # TRAMO-SEATS through JDemetra+, in 
 all = ["linearmodels>=6", "arch>=7", "scikit-learn>=1.5", "mcp>=2.3", "openpyxl>=3.1", "python-docx>=1.1",
        "PySide6>=6.6,!=6.12.0; python_version < '3.12'", "PySide6>=6.6; python_version >= '3.12'",
        "qtconsole>=5.5", "qtpy>=2.4", "pyflakes>=3", "jedi>=0.19", "ipywidgets>=8",
-       "pymetrix-finance>=0.1.0a2", "pymetrix-labbook>=0.1.0a2", "pymetrix-guide>=0.1.0a2", "pymetrix-assistant>=0.1.0a2",
+       "pymetrix-finance>=0.1.0a3", "pymetrix-labbook>=0.1.0a2", "pymetrix-guide>=0.1.0a2", "pymetrix-assistant>=0.1.0a2",
        "pymetrix-seasonal>=0.1.0a1", "pymetrix-eviews>=0.1.0a3", "pymetrix-fiscal>=0.1.0a1",
        "pymetrix-macro>=0.1.0a2"]
 dev = ["pytest>=9.0.3", "pytest-xdist>=3.5", "openpyxl>=3.1", "linearmodels>=6", "arch>=7", "scikit-learn>=1.5", "mcp>=2.3", "python-docx>=1.1",
