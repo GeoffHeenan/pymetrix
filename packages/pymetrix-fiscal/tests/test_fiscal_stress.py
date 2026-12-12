@@ -142,3 +142,26 @@ def test_provenance_records_the_tests_and_moments(result):
     assert [t["kind"] for t in prov.resolved["tests"]["tests"]] == ["HistoricalScenario", "ConstantPrimaryBalance"] + ["Shock"] * 4
     assert prov.resolved["window"] == "2016 to 2025" and "growth" in prov.resolved["historical_sds"]
     assert "historical" in HistoricalScenario().describe()
+
+
+def test_debt_without_foreign_currency_takes_the_standard_tests_without_an_exchange_rate():
+    """A profile with no foreign-currency debt and no exchange-rate history (all debt in local currency, as the
+    WEO's debt ratios are given): the historical scenario leaves the exchange rate out, and the depreciation shock
+    revalues nothing, so it is the baseline; the provenance says so. With foreign-currency debt it is still an error."""
+    frame = pd.read_csv(layout.example_file()).set_index("year")
+    local = frame[["debt", "growth", "inflation", "interest_domestic", "primary_balance"]].rename(
+        columns={"interest_domestic": "interest"})
+    local.index = pd.PeriodIndex(local.index.astype(str), freq="Y", name="year")
+    history, future = local.loc[local["debt"].notna()], local.loc[local["debt"].isna()].drop(columns=["debt"])
+    dsa = DSA(DebtProfile(history), Assumptions.from_frame(future))
+    result = dsa.stress(StressTests.ddt2021())
+    base = result.paths[dsa.name].debt
+    np.testing.assert_allclose(result.paths["Exchange rate shock"].debt, base, rtol=0, atol=0)
+    hist = result.paths["Historical"].assumptions
+    means = dsa.profile.history_moments(10)[0]
+    assert hist["growth"].iloc[1:].tolist() == pytest.approx([means["growth"]] * (len(hist) - 1))
+    assert "depreciation" not in hist.columns
+    assert "no foreign-currency debt" in result.provenance.resolved["exchange_rate"]
+    with_fx = DSA(DebtProfile(history.assign(fx_share=10.0)), Assumptions.from_frame(future.assign(fx_share=10.0)))
+    with pytest.raises(DataError, match="depreciation"):
+        with_fx.stress(StressTests.ddt2021())
