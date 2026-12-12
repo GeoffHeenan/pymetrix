@@ -14,8 +14,8 @@
   outflows, the Hamilton cycle more than one standard deviation below trend). Two more apply all eight to net flows
   (inflows less residents' outflows, reserves and derivatives left out), Ghosh et al.'s own measure. Behind them, a
   heatmap of each country's inflows (4-quarter sum, % of GDP) as a z-score against its own 2008Q4-2019Q4 history, by
-  region with a composite, and one of the group's inflows by type. Surges are shaded blue (no rule) to red (all four),
-  sudden stops white to blue. Every step is one of the app's dialogs.
+  region with a composite, and one of the group's inflows by type. Surges are shaded white to red, sudden stops white
+  to blue. Every step is one of the app's dialogs.
 - **The capital inflows demo, live:** `pymetrix.demo("capital_inflows", live=True)` runs the same steps on the IMF's
   data as they are today, read through the SDMX connector (File → Load from connector…), and `countries=[...]` for
   other economies (grouped by region where known, "Other" otherwise). File → Refresh data… reads the IMF again and
