@@ -116,3 +116,22 @@ def test_the_dialogs_validate():
 def test_result_types():
     assert DebtPath.stage == "forecast" and StressTestResult.stage == "forecast"
     assert DebtProfile.next_steps[0][1] == "DebtSustainability"
+
+
+def test_the_decomposition_chart_leaves_out_components_that_are_zero_throughout(session):
+    """With no foreign-currency debt the exchange-rate terms are zero in every year: no bars or legend entries for
+    them, so the colours go to the components that move the debt. The example's debt is partly foreign, so all show."""
+    import pandas as pd
+
+    from pymetrix_fiscal import DSA, DebtProfile
+
+    def series(fig):
+        return {layer.label for panel in fig.panels for layer in panel.layers if getattr(layer, "label", "")}
+
+    full = series(session.objects["history"].plot_decomposition())
+    assert {"Real exchange rate", "Residual"} <= full
+    frame = session.objects["profile"].frame[["debt", "growth", "inflation", "interest_domestic", "primary_balance"]]
+    local = DSA(DebtProfile(frame.rename(columns={"interest_domestic": "interest"}))).decompose()
+    shown = series(local.plot_decomposition())
+    assert "Real exchange rate" not in shown and "Residual" in shown and "Real interest rate" in shown
+    assert isinstance(local.decompositions["srdsf"], pd.DataFrame) and "real_exchange_rate" in local.decompositions["srdsf"]

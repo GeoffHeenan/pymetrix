@@ -149,7 +149,9 @@ class DebtPath:
                       title=f"Debt path: {self.name}", footnote=f"{LABEL}.")
 
     def plot_decomposition(self, style: str | None = None) -> Any:
-        """The contributions as stacked bars, with the change in debt as a line."""
+        """The contributions as stacked bars, with the change in debt as a line. Components that are zero in every
+        year (the exchange rate, with no foreign-currency debt) are left out, so the legend and colours are for those
+        that move the debt."""
         from pymetrix.figures import contributions_figure
 
         style = style or self.style
@@ -157,7 +159,7 @@ class DebtPath:
         parts = self.decompositions[style]
         if self.kind == "projection":
             parts = parts.drop(columns=["residual"])
-        parts = parts.rename(columns=labels)
+        parts = parts.loc[:, parts.abs().max() > 1e-12].rename(columns=labels)
         return contributions_figure(parts, self.frame["change"], title="Contributions to the change in debt",
                                     total_label="change in debt", ylabel="points of GDP")
 
