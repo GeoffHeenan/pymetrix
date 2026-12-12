@@ -131,6 +131,21 @@ def test_surges_are_red_and_stops_blue():
     assert s.objects["surges_heatmap"].plot().panels[0].layers[0].cmap == "Reds"
 
 
+def test_the_types_heatmap_names_its_rows_in_words():
+    from pymetrix.commands import MakeSurveillanceHeatmap, Session
+
+    h = demo("capital_inflows")["types_heatmap"]
+    words = ["Total", "Direct investment", "Portfolio debt", "Portfolio equity", "Other investment (less SDR allocations)"]
+    assert h.table().index == words and h.latest_table().index == words
+    assert [t.get_text() for t in h.plot().draw().axes[0].get_yticklabels()] == words
+    assert h.to_frame().index.tolist()[0] == "em_total_gdp"  # its data keep the series' names
+    s = Session()
+    s.run_code("import pandas as pd\ndata = Dataset.from_frame(pd.DataFrame({'a': range(20), 'b': range(20)}, "
+               "index=pd.period_range('2000Q1', periods=20, freq='Q')))")
+    assert MakeSurveillanceHeatmap("a, b", labels="a: Alpha; c: Gamma").validate(s) == ["'c' (a label) is not among the series shown"]
+    assert MakeSurveillanceHeatmap("a, b", labels="Alpha").validate(s) == ["write the labels as series: name, separated by semicolons, not 'Alpha'"]
+
+
 def test_its_headline_windows_open_on_views_they_have():
     from pymetrix.demos import headline
     from pymetrix.views import view_sections

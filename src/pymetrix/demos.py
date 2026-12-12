@@ -293,6 +293,8 @@ def _capital_inflows(s: Any, live: bool = False, countries: Any = None) -> None:
     s.run(AggregateEntities("flows", by="time", how="mean", name="em"))  # one row a quarter (the group's are the same in each)
     s.run(MakeSurveillanceHeatmap("em_total_gdp, em_fdi_gdp, em_pdebt_gdp, em_pequity_gdp, em_other_gdp", data="em",
                                   normalise="zscore", reference_start=start, reference_end=end, start=start, name="types_heatmap",
+                                  labels="em_total_gdp: Total; em_fdi_gdp: Direct investment; em_pdebt_gdp: Portfolio debt; "
+                                         "em_pequity_gdp: Portfolio equity; em_other_gdp: Other investment (less SDR allocations)",
                                   title=f"Gross inflows to the {len(countries)} by type, 4-quarter sum, % of their GDP: z-score against {start}-{end}"))
     # four published surge rules, each a 0/1 series per country (see the docstring), their mirror images for sudden
     # stops, and how many agree; for gross inflows (inflows, of total) and net flows (net_gdp, of net)
