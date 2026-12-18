@@ -84,6 +84,10 @@ plugins:
 extra_css:
   - assets/extra.css
 
+extra_javascript:
+  - assets/mathjax.js
+  - https://unpkg.com/mathjax@3.2.2/es5/tex-mml-chtml.js
+
 extra:
   generator: false
   social:
@@ -106,6 +110,8 @@ markdown_extensions:
       slugify: !!python/object/apply:pymdownx.slugs.slugify
         kwds:
           case: lower
+  - pymdownx.arithmatex:  # formulas ($...$, $$...$$), typeset by MathJax (extra_javascript)
+      generic: true
   - pymdownx.details
   - pymdownx.emoji:
       emoji_index: !!python/name:material.extensions.emoji.twemoji
@@ -136,8 +142,13 @@ nav:
       - Coming from another package: coming-from.md
       - Stability and versions: stability.md
       - Modelling quickstart: modelling-quickstart.md
-      - Case studies: case-studies.md
+  - Teaching:
+      - Overview: teaching.md
+      # filled in by the hook: each course's README, notes and notebooks (scripts/build_docs_site.py, COURSES)
+      - Example course: teaching/course/01_consumption.md
+      - Forecasting course: teaching/forecasting/index.md
       - Teaching a forecasting session: teaching-forecasting.md
+      - Case studies: case-studies.md
       - Exercise packs: exercise-packs.md
   # filled in by the hook, in the pages' order
   - How do I: how-do-i/index.md
