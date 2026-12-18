@@ -165,6 +165,17 @@ without it.
   licence, "Copyright (c) 2022 Sequence-Jacobian Team"; the plugin's `THIRD-PARTY-NOTICES.md` reproduces the licence.
   sequence-jacobian itself is a dependency installed from PyPI, not shipped.
 
+## Documentation site
+
+- **Mermaid** 11.17.2 (`docs/assets/javascripts/mermaid-11.17.2.min.js`, from the npm package `mermaid`, checked
+  against its published SHA-512): draws the class diagrams of the documentation site's "API by object" pages, served
+  from the site itself. MIT licence, "Copyright (c) 2014 - 2022 Knut Sveidqvist". It is in the repository for
+  building the site only, not in any pymetrix package.
+- **MathJax** 3.2.2 (`docs/assets/javascripts/mathjax-3.2.2-tex-svg.js`, the `es5/tex-svg.js` build from the npm
+  package `mathjax`, checked against its published SHA-512): typesets the formulas on the documentation site's pages
+  (the teaching labs), served from the site itself. Apache License 2.0; the package names the MathJax Consortium as
+  its maintainers. It is in the repository for building the site only, not in any pymetrix package.
+
 ## Downloaded at run time, not shipped
 
 - **Fama-French factors and portfolios** (`pymetrix-finance`, `Dataset.example("french")`): monthly factor and

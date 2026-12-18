@@ -4,7 +4,7 @@ pymetrix needs Python 3.11 or later (3.13 is the main test platform) on Windows,
 is on PyPI as a pre-release (0.1.0a29: `pip install --pre pymetrix`, or `"pymetrix[all]"`), and the same builds are
 attached to releases of the GitHub repository. The plugins pymetrix-eviews, pymetrix-seasonal, pymetrix-finance,
 pymetrix-guide, pymetrix-labbook, pymetrix-assistant, pymetrix-fiscal and pymetrix-macro are on PyPI too (0.1.0a5 for
-pymetrix-finance, 0.1.0a4 for pymetrix-eviews, 0.1.0a3 for pymetrix-guide, pymetrix-labbook and pymetrix-macro,
+pymetrix-finance and pymetrix-eviews, 0.1.0a4 for pymetrix-macro, 0.1.0a3 for pymetrix-guide and pymetrix-labbook,
 0.1.0a2 for pymetrix-assistant, pymetrix-fiscal and pymetrix-seasonal: `pip install --pre pymetrix-finance`, say).
 Install into a virtual environment of its own, so nothing else on your machine changes.
 
@@ -116,7 +116,7 @@ package of its own, `pymetrix-finance`, in `[all]`: `python -m pip install --pre
 in a clone, `python -m pip install -e packages/pymetrix-finance`.
 
 **EViews workfiles and programs** come in through the EViews plugin, `pymetrix-eviews`, a package of its own (in `[all]`):
-`python -m pip install --pre pymetrix-eviews` (0.1.0a4, which needs pymetrix 0.1.0a28), or, in a clone,
+`python -m pip install --pre pymetrix-eviews` (0.1.0a5, which needs pymetrix 0.1.0a29), or, in a clone,
 `python -m pip install -e packages/pymetrix-eviews`.
 Its export program, run in EViews, writes a bundle that File → Import EViews workfile… reads. The program is experimental (it
 has not been run in EViews); saving the workfile from EViews as CSV or Excel needs no plugin and is the supported way.
@@ -177,6 +177,11 @@ version `pip show pymetrix` reports, the dependencies, the `pymetrix-gui` and `p
 at install time: run the same `pip install -e` again after a pull that changes the version or the dependencies.
 `pymetrix.__version__` always reads the source (`src/pymetrix/_version.py`, the one place the version is written).
 
+The desktop app checks pypi.org for a newer version once a day when it opens (nothing about you is sent) and, when
+there is one, offers to install it and start again: **Install and restart** runs the `pip install --upgrade` for the
+Python the app runs on, with your plugins; in a clone, **Pull the latest code** runs `git pull --ff-only` instead.
+**Help → Check for updates…** asks at once. See [Checking for a newer version](guide.md#checking-for-a-newer-version).
+
 ## Where to start
 
 - The [README](../README.md#quick-start) quick start and [course labs](../README.md#try-the-demos), for data,
@@ -195,6 +200,12 @@ at install time: run the same `pip install -e` again after a pull that changes t
   of the checked-out branch each time it starts, so the icon always runs the most recent build. A pull that cannot be
   made (offline, or local changes in the way) is reported on the opening screen and the app starts as it is; new
   dependencies still need `pip install -e .` again.
+- **The update check:** to stop the app asking pypi.org for a newer version on opening, untick **Check for a newer
+  version on opening** in **Edit → Preferences…**, or set `PYMETRIX_NO_UPDATE_CHECK=1` (for a classroom or a
+  locked-down computer). Offline or behind a proxy, the check says nothing; **Help → Check for updates…** says why it
+  could not reach PyPI. If **Install and restart** did not complete, the app starts as it was and its bar shows pip's
+  error with **Copy command**; in a conda environment, or where your account cannot write to the environment, the app
+  runs nothing and shows the command to run yourself.
 - **`pymetrix-gui` is not found:** the virtual environment is not active; activate it (step 1), or run
   `python -m pymetrix.ui.qt`.
 - **"plugin finance could not load: could not be imported: its code can't be found…":** the plugin's metadata is

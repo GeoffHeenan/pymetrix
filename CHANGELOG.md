@@ -2,6 +2,58 @@
 
 ## Unreleased
 
+### Added
+
+- **A newer version, in the app:** once a day, when it opens, the desktop app asks pypi.org in the background whether
+  a newer pymetrix or installed plugin is out (only the plain request for each package's page: nothing about you or
+  your work is sent). A bar at the top of the workspace names the new version and the one you have, with **What's
+  new** (that version's section of the changelog), **Install and restart** and **Not now** (that version is not
+  mentioned again). Install and restart closes the app, asking about unsaved work first, runs one `pip install
+  --upgrade` for pymetrix and its outdated plugins with the Python the app runs on, and starts the app again with the
+  project that was open; if pip fails, the app starts as it was and shows the error with **Copy command**. In a clone
+  (`pip install -e`) the button is **Pull the latest code** (`git pull --ff-only`, as `--latest` does); in a conda
+  environment or a folder you cannot write to, nothing is run and the command is shown to copy. **Help → Check for
+  updates…** asks at once and says what it found, or why PyPI could not be reached. Switched off with **Check for a
+  newer version on opening** in **Edit → Preferences…** or `PYMETRIX_NO_UPDATE_CHECK=1`; the first check says so.
+
+- **API by object on the documentation site** (Reference → API by object, `classes/` on the site): the same API as
+  API by area, by class. A page per public class (704 today: pymetrix's, the extension API's and the first-party
+  plugins'), with its signature, docstring, methods and properties, a link to its area page, what it inherits from
+  and what inherits from it, and two lists worked out from the type annotations by griffe, nothing imported:
+  **Returned by** (the public functions, methods and properties whose return annotation is or contains the class, as
+  in `X | None`, `list[X]` or `tuple[X, Y]`) and **Accepted by** (those, constructors included, with a parameter
+  annotated with it). The classes are grouped into families (settings classes and results by area, dialogs,
+  connectors and catalogues, session and records, errors, the extension API, each plugin); each family's page has
+  Mermaid class diagrams of inheritance and of what methods return, and the index has a line per class. Generated when
+  the site is built (`scripts/make_class_pages.py`, called by `scripts/build_docs_site.py`), so a new public class gets
+  its page by itself; each area page links to its classes' pages. `tests/test_class_pages.py` checks the relations on
+  a small package of its own, that every public class has one page, that the diagrams name only public classes and
+  that the links resolve. `mkdocs.yml` adds the `mermaid` fence (pymdownx.superfences; Material renders it, no new
+  dependency), lists the class pages under `not_in_nav` and sets autorefs' `resolve_closest`.
+
+### Changed
+
+- **pymetrix-eviews 0.1.0a5 and pymetrix-macro 0.1.0a4.** Both have needed pymetrix 0.1.0a29 since its release, but
+  kept the version numbers of their releases on PyPI, which need 0.1.0a28; each is raised by one pre-release.
+
+### Fixed
+
+- **Example notebooks** (the course, the forecasting labs, the chart gallery, the finance tutorial) give every cell an
+  id, which nbformat 4.5 requires: nbformat warned that they would be refused. `pymetrix.testing.write_api_reference`
+  gives the reference cell an id and keeps it when it rewrites the cell.
+- **Install commands with extras are quoted** (`pip install "pymetrix[qt]"`) in the messages, the help, the docs and
+  the READMEs: zsh, macOS's shell, read `pip install pymetrix[qt]` as a file pattern and refused it.
+- **pymetrix-finance and pymetrix-seasonal follow `set_download_limit`.** The French data library's files and
+  JDemetra+'s libraries were capped only by `PYMETRIX_MAX_DOWNLOAD_MB`; they now read the limit the core's connectors
+  use (`pymetrix.ext.connectors.download_limit`), so a limit set for the session holds there too, and a download
+  over it raises `DownloadTooLarge`, as the connectors do.
+- **Catalogues' answers remembered for the session expire** after as long as the disk cache keeps a search (24 hours,
+  or `configure_cache(search_ttl=...)`): they were kept until the app closed, so a Get data or Series browser left
+  open for days showed what the provider listed when it first asked.
+- **`philly://` workbooks with cell comments read.** Their comment boxes are VML, which Excel writes as XML that is
+  not well formed, and the workbook check refused them as "not well-formed XML". A VML part is now refused only if it
+  declares a DOCTYPE or entities (openpyxl never parses it); every other part is checked as before.
+
 ### Reports
 
 - **Use of AI.** An exported report ends, before its appendix, with a statement of how AI was used, when the
@@ -26,8 +78,8 @@
   lecture notes and Labs 1 to 4, and the forecasting course's overview and six labs. Each notebook is a page of its
   explanations and code, with a link to download it and how to run it; the instructor solutions stay on GitHub. The
   forecasting session, case studies and exercise packs pages move under Teaching.
-- **Formulas on the documentation site:** `$...$` and `$$...$$` are typeset (MathJax), so the labs' formulas read as
-  mathematics.
+- **Formulas on the documentation site:** `$...$` and `$$...$$` are typeset by MathJax 3.2.2, served from the site
+  itself like Mermaid (THIRD-PARTY-NOTICES.md), so the labs' formulas read as mathematics.
 - **Citing pymetrix:** a `CITATION.cff` (GitHub's "Cite this repository"), a "Citing pymetrix" section in the README
   and on PyPI, and a test that keeps the citation's version with the release's.
 - **Stability and versions:** a new page under Get started: what is kept stable already (saved projects keep

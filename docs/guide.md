@@ -1107,7 +1107,7 @@ in the app; its Tests tab has both linearity tests.
 
 ### Shrinkage and machine learning
 
-With scikit-learn installed (`pip install pymetrix[ml]`), equations take these methods:
+With scikit-learn installed (`pip install "pymetrix[ml]"`), equations take these methods:
 
 ```python
 eq = Equation("dgdp ~ dgdp[-1] + spread[-1] + pmi[-1] + dcredit[-1] + oil[-1]")
@@ -1126,10 +1126,10 @@ equations without standard errors; the learners report their cross-validated err
 which is also their forecast standard error one step ahead. Bagging needs no extra
 package. The methods are in the Method list of **Estimate → Equation…**.
 
-LightGBM and XGBoost (`pip install pymetrix[lightgbm]`, `pymetrix[xgboost]`; on macOS they also need the OpenMP runtime,
+LightGBM and XGBoost (`pip install "pymetrix[lightgbm]"`, `"pymetrix[xgboost]"`; on macOS they also need the OpenMP runtime,
 `brew install libomp`) are learners too:
 `eq.fit(data, method=LightGBM())` or `XGBoost(depth=3)`, with the same summary, importance and forecasts, also as
-double ML's learners. `gb.shap()` (`pip install pymetrix[shap]`) splits each prediction into each regressor's
+double ML's learners. `gb.shap()` (`pip install "pymetrix[shap]"`) splits each prediction into each regressor's
 contribution (SHAP values, exact for trees), and `gb.conformal(data, ("2025Q1", "2025Q4"), alpha=0.1)` gives
 conformal intervals, calibrated on the end of the sample; `method="aci"` adapts them to series whose errors change,
 and `conformal(fit, ...)` works for any equation. **Estimate → Machine learning → SHAP values…** and
@@ -1183,7 +1183,7 @@ and `fhs`, filtered historical simulation), re-estimated every `refit` periods. 
 at 99%, the return falls below `-var` one period in a hundred, and averages `-es` when it does. The backtests ask
 whether the violations come at the right rate and at unpredictable times, and whether losses beyond VaR average
 ES. In the app: **Finance → Risk → Value at risk…**, and the Finance workspace. The finance plugin is a package of its
-own, `pymetrix-finance` (`pip install pymetrix[finance]`, or `pip install -e packages/pymetrix-finance` in a clone);
+own, `pymetrix-finance` (`pip install "pymetrix[finance]"`, or `pip install -e packages/pymetrix-finance` in a clone);
 once installed it is listed in Help → Plugins and can be disabled there. Every finance section below needs it; its
 names import from `pymetrix_finance`, or from `pymetrix` as before.
 
@@ -1794,7 +1794,7 @@ An appendix lists where each number came from: data vintages, sample, method and
 pymetrix version. What a result says about itself (an optimiser that did not converge, weak instruments) is in its
 summary's notes; a result added by its graph or another table alone (`sections=["Graph"]`) puts it at the top of
 the report instead, with or without the appendix, and a caution said again about the same result (a session
-report's preamble) is said once. Word needs python-docx (`pip install pymetrix[report]`). Markdown writes its
+report's preamble) is said once. Word needs python-docx (`pip install "pymetrix[report]"`). Markdown writes its
 figures as PNG files in a folder beside it.
 **File → Export → Report…** in the app.
 
@@ -2208,7 +2208,7 @@ each nowcast keeps its quantiles and skewed t (`densities`); `quantile_scores`, 
 - `rule="hard"` keeps those with a t-statistic above `threshold` in a regression of the target on its `lags` and the
   indicator's quarterly average
 - `rule="lars"` the first `keep` to enter least angle regression
-- `rule="elastic_net"` the first on the elastic net's path (scikit-learn, `pip install pymetrix[ml]`)
+- `rule="elastic_net"` the first on the elastic net's path (scikit-learn, `pip install "pymetrix[ml]"`)
 
 `model="factor"` or `"bridge"` is then estimated on those
 kept. Inside `nowcast_backtest` the choice is made again at each estimation; `bt.selected()` lists it.
@@ -5413,7 +5413,7 @@ Estimation → Metropolis-Hastings…** with sampler NUTS in the app.
 
 Which sampler? A gradient costs two to six log posteriors (the filter is differentiated backwards, once for all
 parameters), and a NUTS draw takes 2^depth of them, against one log posterior a Metropolis-Hastings draw. With numba
-installed (`pip install pymetrix[fast]`) the filter's loops run compiled, which roughly halves both on small models.
+installed (`pip install "pymetrix[fast]"`) the filter's loops run compiled, which roughly halves both on small models.
 Measured (validation notes, one chain): on the New Keynesian template (7 parameters) NUTS with its dense metric gives
 2.5 times Metropolis-Hastings's smallest effective draws a second (10.5 against 4.1; 16 with `metric="mode"`), and on
 Smets and Wouters (36 parameters) about four times (0.023 against 0.005), with posterior means that agree with
@@ -5829,6 +5829,34 @@ well (and `PYMETRIX_USAGE=1` counts in Python from the start). Counts are writte
 pymetrix closes, atomically and merged with what other pymetrix windows wrote; if the file cannot be written,
 counting stops quietly for that run and your work carries on.
 
+## Checking for a newer version
+
+Once a day, when it opens, the app asks pypi.org whether a newer pymetrix, or a newer release of an installed plugin
+(a package named `pymetrix-...`), is out. It asks in the background, so the app never waits for it, and keeps the
+answer for the rest of the day. Nothing about you is sent: only the plain request for each package's page
+(`https://pypi.org/pypi/pymetrix/json`), with no identifier. If PyPI cannot be reached, nothing is said. The first
+time it runs, a line at the top of the window says what it contacts and how to switch it off.
+
+When there is a newer version, a bar at the top of the workspace names it and the version you have, with any plugin
+that has a newer release too:
+
+- **What's new** shows that version's release notes (its section of the changelog, from the release on GitHub).
+- **Install and restart** closes the app (asking about unsaved work first, as on closing), runs
+  `python -m pip install --upgrade pymetrix==<new> pymetrix-<plugin>==<new>` with the Python the app runs on, and
+  starts the app again with the project that was open. On Windows a window shows pip's output. If pip does not
+  complete, the app starts as it was and the bar shows the error, with **Details…** and **Copy command**.
+- In a clone of the repository installed with `pip install -e`, the button is **Pull the latest code**: `git pull
+  --ff-only` on the checked-out branch, as `pymetrix-gui --latest` does, then `pip install -e` again for a package
+  whose `pyproject.toml` the pull changed.
+- In a conda environment, a folder your account cannot write to, or an install the app does not recognise, nothing is
+  run: **How to update…** shows the command, with **Copy command**.
+- **Not now** hides the bar; that version is not mentioned again, a newer one is.
+
+**Help → Check for updates…** asks at once, whatever was kept, and says what it found: up to date, a newer version
+(shown in the bar), or why PyPI could not be asked. To stop the check on opening, untick **Check for a newer version
+on opening** in **Edit → Preferences…**, or set the environment variable `PYMETRIX_NO_UPDATE_CHECK=1` (for a
+classroom or a locked-down computer); Help → Check for updates… still works.
+
 ## Help in the dialogs
 
 **Load data** shows the file's first rows and what they suggest: the column of periods and their frequency (years,
@@ -6025,7 +6053,7 @@ Task page: [Run a script in the app](../src/pymetrix/howto/run-a-script-in-the-a
 
 - **Immediate** (bottom panel) is a Jupyter console sharing the session's
   objects: dialog results are there to use, and objects made there appear in
-  the Objects panel. It needs `pip install pymetrix[qt]` (qtconsole).
+  the Objects panel. It needs `pip install "pymetrix[qt]"` (qtconsole).
 - **Code windows** (File → New script, New script from session, Open script)
   edit `.py` files. They offer syntax colouring, line numbers, auto-indent,
   Tab/Shift+Tab block indent, Ctrl+/ to comment, bracket matching, and find
@@ -6637,7 +6665,7 @@ A course can also limit the AI assistant (the `pymetrix-assistant` plugin) while
 steps; "Allow connections" for an outside assistant is off too. `assistant: off` turns the assistant off
 altogether. The strictest rule any loaded course sets applies, and the Assistant panel says which course set it.
 
-**Guided case studies** (the `pymetrix-guide` plugin, `pip install pymetrix[guide]`; experimental): a note with
+**Guided case studies** (the `pymetrix-guide` plugin, `pip install "pymetrix[guide]"`; experimental): a note with
 `pymetrix-step` blocks becomes a case study the **Guide** panel (View → Guide) takes a trainee through, one step at
 a time, opening each step's dialog filled in and ticking it when its result appears. Lab 3 ships as the first.
 [Writing a case study](case-studies.md) shows how to make one.
@@ -6769,7 +6797,7 @@ session.run_code('fit = Equation("c ~ y").fit(sample_macro)')
 
 ## Using pymetrix from an AI assistant (MCP)
 
-`pip install pymetrix[mcp]` adds `pymetrix-mcp`, a Model Context Protocol server. With it, an AI assistant that
+`pip install "pymetrix[mcp]"` adds `pymetrix-mcp`, a Model Context Protocol server. With it, an AI assistant that
 speaks MCP (Claude Desktop, Claude Code, VS Code and others) can work in a pymetrix session for you:
 - load data;
 - estimate, forecast, backtest and test;
