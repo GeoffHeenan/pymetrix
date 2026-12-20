@@ -15,6 +15,11 @@
   evaluation and density-score tables (`summary()`, `evaluation()`, `density_accuracy()`) add it to their notes. No
   number computed before changes; the backtests of shrinkage fits with a plain left-hand side, which ran before, now
   carry this provenance entry and note.
+- **A forecast combination says when its members leave parameter uncertainty out.** `combine_forecasts` of
+  backtests whose provenance records that their densities leave parameter uncertainty out (a shrinkage fit's: see the
+  entry above) records the same in its own provenance (`provenance.spec["parameter uncertainty"]`, naming those
+  members), and its evaluation and density-score tables add it to their notes: the pooled density leaves it out of
+  those members' parts. The combination's numbers are unchanged.
 - **The Deutsche Bundesbank's data and structures are read.** Its SDMX-CSV came in German, separated by semicolons,
   so no observations were found; pymetrix now asks for English (`Accept-Language: en`), which gives commas and the
   English titles, and still reads an answer separated by semicolons. A dataflow's structure (`structure("BBK/BBEX3")`)

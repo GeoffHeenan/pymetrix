@@ -2592,11 +2592,13 @@ def combine_forecasts(backtests: Mapping[str, Backtest] | Sequence[Backtest], me
     order = [t - h for t, h in zip(errors["target"], errors["horizon"])]
     errors = errors.assign(_o=order).sort_values(["_o", "variable", "horizon"], kind="stable").drop(columns="_o").reset_index(drop=True)
     first = next(iter(members.values())).provenance
+    left_out = _members_left_out(members)
     prov = Provenance(data_vintages=dict(getattr(first, "data_vintages", None) or {}),
                       spec={"what": "forecast combination", "members": names, "method": method, "min history": min_history,
                             "re-estimates": {"over": "origins", "note": f"{len(names)} backtests combined"},
                             **({"outturn": _outturn_text(outturn)} if outturn is not None else
-                               {"outturn": c} if (c := _outturn_convention(next(iter(members.values())))) else {})},
+                               {"outturn": c} if (c := _outturn_convention(next(iter(members.values())))) else {}),
+                            **({"parameter uncertainty": left_out} if left_out else {})},
                       method={"type": "forecast combination", "weights": method, "estimated": "in real time, from the outcomes known at each origin"},
                       sample=(str(errors["origin"].iloc[0]), str(errors["origin"].iloc[-1])), nobs=len(errors), dropped=0,
                       package_version=__version__, data_fingerprint=getattr(first, "data_fingerprint", None),
@@ -2605,6 +2607,20 @@ def combine_forecasts(backtests: Mapping[str, Backtest] | Sequence[Backtest], me
                       messages=tuple(f"{name}: {m}" for name, bt in members.items() for m in (getattr(bt.provenance, "messages", ()) or ())),
                       vintage_request=getattr(first, "vintage_request", None))
     return Backtest(errors, label or f"{method.replace('_', ' ')} combination", prov, weights=pd.DataFrame(weight_rows))
+
+
+def _members_left_out(members: Mapping[str, Backtest]) -> str | None:
+    """What a combination's members say of the parameter uncertainty left out of their densities (a shrinkage fit's:
+    ``provenance.spec["parameter uncertainty"]``), each note with the members it applies to: the pooled density
+    leaves it out of those members' parts. None when no member says."""
+    where: dict[str, list[str]] = {}
+    for name, bt in members.items():
+        spec = getattr(bt.provenance, "spec", None)
+        note = spec.get("parameter uncertainty") if isinstance(spec, Mapping) else None
+        if note:
+            where.setdefault(str(note), []).append(str(name))
+    return "; ".join(f"{note} (member{'s' if len(names) > 1 else ''} {', '.join(names)})"
+                     for note, names in where.items()) or None
 
 
 def _by_member(members: Mapping[str, Backtest], field: str) -> dict[str, Any] | None:
