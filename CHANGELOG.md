@@ -348,6 +348,12 @@ without an intercept. See Changed and Fixed.
   usual series by name (`statcan_rt.SERIES`: GDP, GDP_NOMINAL, the components, GDP_INCOME, GDP_MONTHLY, ...), any
   other by its table and coordinate (`statcan-rt://36100431/1.1.1.10`). `Dataset.read("statcan-rt://GDP?vintage=2020-06-30")`
   reads the release in force on a day; cached for a day; Vintages from ALFRED… takes a `statcan-rt://` address.
+- **Swiss vintages from SECO's real-time database.** `read_vintages("seco-rt://GDP")` reads every vintage since
+  2000 of Switzerland's GDP, its expenditure components, the GDP deflator, consumer prices, interest rates, employment,
+  unemployment and the foreign GDP SECO uses (26 variables, `seco_rt.VARIABLES`), with no key, into the same
+  `VintageTable`, each dated the day SECO gives (the national accounts' publication) or its quarter's last day. The
+  workbook is found from SECO's page and shared by variables read in turn; `Dataset.read("seco-rt://GDP?vintage=2009-07-01")`
+  reads the vintage in force on a day; cached for a day; Vintages from ALFRED… takes a `seco-rt://` address.
 
 - **A newer version, in the app:** once a day, when it opens, the desktop app asks pypi.org in the background whether
   a newer pymetrix or installed plugin is out (only the plain request for each package's page: nothing about you or

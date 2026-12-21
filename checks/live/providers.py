@@ -361,6 +361,16 @@ def statcan_rt_read() -> str:
     return msg
 
 
+def seco_rt_read() -> str:
+    data = _read("seco-rt://GDP?vintage=2009-07-01")  # Swiss real GDP as published on 2 June 2009 (found from SECO's page)
+    msg = expect_series(data, names=["gdp"], freq="Q", low=50_000, high=300_000, min_obs=100, fields=("label", "source", "units"))
+    day = data.variables["gdp"].extra.get("seco_vintage")
+    expect(day == "2009-06-02", f"the vintage in force on 2009-07-01 is of {day}, expected 2009-06-02")
+    last = str(data.frame["gdp"].dropna().index.max())
+    expect(last == "2009Q1", f"the vintage of 2 June 2009 ends in {last}, expected 2009Q1")
+    return msg
+
+
 def philly_catalogue() -> str:
     found = _search("philly", "real output")
     expect_found(found, "ROUTPUT", "the RTDSM catalogue's search for 'real output'")
@@ -394,12 +404,13 @@ CHECKS: list[Check] = [
     Check("philly", "Philadelphia Fed", "catalogue search finds ROUTPUT", philly_catalogue),
     Check("ons", "ONS", "read ons-rt://ABMI?vintage=2009-01-31", ons_rt_read),
     Check("ons", "ONS", "read ons-rt://UNEMPLOYMENT_RATE?vintage=2020-06-30", ons_rt_labour),
+    Check("seco", "SECO", "read seco-rt://GDP?vintage=2009-07-01", seco_rt_read),
 ]
 
 # which group covers each bundled connector (URI scheme), SDMX provider and catalogue (tests/test_live_checks.py)
 COVERS = {
     "schemes": {"fred": "fred", "worldbank": "worldbank", "sdmx": "ecb", "dbnomics": "dbnomics", "statcan": "canada",
                 "boc": "canada", "philly": "philly", "ecb-rtd": "ecb",
-                "bbk-rt": "bbk", "oecd-rev": "oecd", "ons-rt": "ons", "boc-rt": "canada", "statcan-rt": "canada"},
+                "bbk-rt": "bbk", "oecd-rev": "oecd", "ons-rt": "ons", "boc-rt": "canada", "statcan-rt": "canada", "seco-rt": "seco"},
     "catalogues": {"fred": "fred", "worldbank": "worldbank", "sdmx": "ecb", "dbnomics": "dbnomics", "philly": "philly"},
 }

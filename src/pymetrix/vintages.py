@@ -10,6 +10,7 @@
     uk = read_vintages("ons-rt://ABMI")                   # the ONS's revisions triangle: UK quarterly GDP growth (no key)
     ca = read_vintages("boc-rt://GDP")                    # the Bank of Canada's real-time data: Canada's real GDP (no key)
     sc = read_vintages("statcan-rt://GDP")                # Statistics Canada's GDP vintages: every release since 2012 (no key)
+    ch = read_vintages("seco-rt://GDP")                   # SECO's real-time database: Swiss real GDP since 2000 (no key)
     read_vintages("GDPC1", refresh=True)                 # ask ALFRED again rather than use the cached copy (cache=False: no cache)
     vintage_cache_info()                                 # what is kept: series, window, when fetched, size
     clear_vintage_cache(older_than=30)                   # forget copies fetched over 30 days ago (series=: one series')
@@ -89,6 +90,12 @@ Statistics Canada's GDP vintages (``pymetrix.ext.statcan_rt``) are its tables of
 release dated the day it came out (``GDP_MONTHLY``, monthly GDP by industry since March 2015, and the others in
 ``statcan_rt.SERIES``; any series of the three tables by its table and coordinate, ``statcan-rt://36100431/1.1.1.10``).
 No key is needed; the answer is kept in the same cache for a day, with the units and StatCan's licence.
+
+SECO's real-time database for Switzerland (``pymetrix.ext.seco_rt``) is one workbook of every vintage since 2000Q2:
+``read_vintages("seco-rt://GDP")`` gives Swiss real GDP as published each quarter (``CPI_NSA``, ``UR_SA`` and the
+others in ``seco_rt.VARIABLES``), a column per vintage dated the day SECO gives (the national accounts' publication,
+other variables' extraction), or its quarter's last day where it gives none. No key is needed; the workbook (found
+from SECO's page) is kept in memory for ten minutes, the variable's vintages in the same cache for a day.
 
 Revision analysis follows Mankiw and Shapiro (1986) and Aruoba (2008): with ``r = final - first`` the revision,
 "news" says the first release is an efficient forecast of the final value, so ``r`` is unrelated to the first release
@@ -574,7 +581,10 @@ def read_vintages(series: str | Sequence[str], vintages: Sequence[Any] | None = 
     staff's quarterly projections, dated the quarter's last day, named as the variable (gdp). An address ``statcan-rt://NAME``
     (GDP, GDP_MONTHLY, ... as in ``statcan_rt.SERIES``, or a table and coordinate, 36100431/1.1.1.30) reads
     Statistics Canada's GDP vintages, with no key: every release since 2012 (monthly GDP: 2015), dated the day it was
-    released, named as given (gdp). A list may mix FRED IDs and addresses."""
+    released, named as given (gdp). An address ``seco-rt://NAME`` (GDP,
+    CPI_NSA, UR_SA, ... as in ``seco_rt.VARIABLES``) reads SECO's real-time database for Switzerland, with no key:
+    every vintage since 2000, dated the day SECO gives or its quarter's last day, named as the variable (gdp). A list
+    may mix FRED IDs and addresses."""
     if not isinstance(series, str):
         ids = [str(s) for s in series]
         if not ids:
@@ -708,6 +718,61 @@ def _read_statcan_rt(source: str, vintages: Sequence[Any] | None, start: Any, en
     return VintageTable(statcan_rt.ident(name), values, note, fetched, cached, info.get("units", ""), statcan_rt.TERMS), asked
 
 
+def _read_seco_rt(source: str, vintages: Sequence[Any] | None, start: Any, end: Any, cache: bool,
+                  refresh: bool) -> tuple[VintageTable, bool]:
+    """One variable's vintages in SECO's real-time database (``seco-rt://GDP``), and whether SECO was asked (not a
+    cached copy).
+
+    The workbook holds every vintage, so the variable's observations (vintage, period, value) are cached as ALFRED's
+    answers are, for a day, with its units; the vintages chosen (``vintages``) are taken from them, each the vintage
+    in force on that day."""
+    from .ext import seco_rt
+
+    name, _query = seco_rt.address(source)
+    canonical = f"seco-rt://{name}"
+    window = (EARLIEST, LATEST)  # every vintage: the workbook holds all of them
+    cache_key = canonical.upper()
+    use = _cache_on(cache)
+    found = _from_cache(cache_key, window, seco_rt.PAGE) if use and not refresh else None
+    if found is not None:
+        rows, fetched = found
+        cached = f"a cached copy of SECO's workbook (fetched {fetched}; {_cache_path(cache_key, window).name})"
+        asked, info = False, {k: str(v) for k, v in _cache_extra(cache_key, window).items()}
+    else:
+        try:
+            content, url = seco_rt.fetch_workbook(fresh=refresh)
+        except ConnectionError as exc:
+            raise VintageError(f"SECO's real-time database could not be read for {name}: {exc}") from None
+        try:
+            rows, info = seco_rt.parse_sheet(content, name)
+        except NotFoundError as exc:
+            raise VintageError(str(exc)) from None
+        info = {**info, "workbook": url}
+        fetched, cached, asked = datetime.now().isoformat(timespec="seconds"), "", True
+        if use and rows:
+            _to_cache(cache_key, window, seco_rt.PAGE, rows, fetched, "", series=canonical, extra=info)
+    values = seco_rt.vintages_table(rows)
+    days = list(values.columns)
+    chosen = sorted({_day(v) for v in vintages}) if vintages else []
+    if chosen:  # each day: the vintage then in force (all missing before the first)
+        cols = {}
+        for day in chosen:
+            live = [c for c in values.columns if c <= day]
+            cols[day] = values[live[-1]] if live else pd.Series(np.nan, index=values.index)
+        values = pd.DataFrame(cols)
+    if start is not None or end is not None:
+        periods = values.index
+        lo = pd.Period(str(start), freq=periods.freq) if start is not None else periods[0]
+        from ._calendar import span_end
+        hi = span_end(end, periods.freq) if end is not None else periods[-1]
+        values = values.loc[(values.index >= lo) & (values.index <= hi)]
+    which = (f"vintages in force on {', '.join(str(c.date()) for c in chosen)}" if chosen else
+             f"every vintage, {days[0].date()} to {days[-1].date()}")
+    note = (f"{seco_rt.SOURCE}: {name.lower()}, {seco_rt.VARIABLES[name]} ({which}; each dated the day SECO gives, "
+            f"or its quarter's last day)")
+    return VintageTable(name.lower(), values, note, fetched, cached, seco_rt.units(info), seco_rt.TERMS), asked
+
+
 def _read_one(series: str, vintages: Sequence[Any] | None, start: Any, end: Any, api_key: str | None, cache: bool,
               refresh: bool) -> tuple[VintageTable, bool]:
     """One series' vintages, and whether ALFRED was asked (not a cached copy)."""
@@ -725,6 +790,8 @@ def _read_one(series: str, vintages: Sequence[Any] | None, start: Any, end: Any,
         return _read_boc_rt(str(series).strip(), vintages, start, end, cache, refresh)
     if str(series).strip().lower().startswith("statcan-rt://"):
         return _read_statcan_rt(str(series).strip(), vintages, start, end, cache, refresh)
+    if str(series).strip().lower().startswith("seco-rt://"):
+        return _read_seco_rt(str(series).strip(), vintages, start, end, cache, refresh)
     from .connectors import redact
     from .ext.connectors import _from_dates, _ident
 

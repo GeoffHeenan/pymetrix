@@ -2162,6 +2162,8 @@ ca = read_vintages("boc-rt://GDP")                          # the Bank of Canada
 Dataset.read("boc-rt://PCPI?vintage=2009-03-31")            # the CPI as the Bank's staff had it in 2009Q1
 sc = read_vintages("statcan-rt://GDP")                      # Statistics Canada's GDP vintages: every release since 2012
 Dataset.read("statcan-rt://GDP_MONTHLY?vintage=2020-06-30") # monthly GDP as released on 30 June 2020
+ch = read_vintages("seco-rt://GDP")                         # SECO's real-time database: Swiss real GDP since 2000
+Dataset.read("seco-rt://UR_SA?vintage=2009-07-01")          # the unemployment rate as SECO had it then
 vintage_cache_info()                          # the copies kept (pymetrix.vintages): series, window, fetched, size
 clear_vintage_cache(older_than=30)            # forget copies over 30 days old (series="GDPC1": one series')
 configure_vintage_cache(max_mb=200)           # a size limit for the session, the oldest copies going first
@@ -2293,6 +2295,19 @@ capital formation in chained dollars, SAAR; read under the name `statcan_3610043
 dollars are on each release's base year (2007, 2012, then 2017), as published. Two requests (the table's description,
 then every release at once), cached for a day; `Dataset.read("statcan-rt://GDP?vintage=2020-06-30")` reads the
 release in force on a day.
+`read_vintages("seco-rt://GDP")` reads SECO's real-time database for Switzerland, with no key: the updated data set
+of Indergand and Leist (2014), every vintage since 2000Q2 of 26 quarterly variables (`pymetrix.ext.seco_rt.VARIABLES`:
+GDP, GDP adjusted for sport events, the expenditure components, the GDP deflator, the CPI, the 3-month interest rate
+and a real rate, employment, the registered unemployed and the unemployment rate, each seasonally adjusted or not, and
+the foreign GDP SECO uses: the United States, the euro area, Japan and a weighted proxy). SECO publishes it as one
+workbook, found from its page on GDP, a sheet per variable and a column per vintage, named by the quarter it was
+published. A vintage is dated the day SECO gives: the national accounts' publication day, for other variables the
+day SECO extracted them; where it gives none (most vintages before 2015 of the variables outside the national
+accounts), the quarter's last day. The values and units are SECO's (national accounts in millions of francs, real,
+seasonally adjusted; rates in percentage points). The workbook (3.4 MB; openpyxl, `pymetrix[excel]`) is kept in memory
+for ten minutes, so variables read in turn share it, and each variable's vintages are cached for a day;
+`Dataset.read("seco-rt://GDP?vintage=2009-07-01")` reads the vintage in force on a day. The Swiss National Bank
+publishes no real-time database of its own; its 2016 study's data set (Bernhard, annual vintages from 1971) is not read.
 `vintage_cache_info()` lists the copies kept, `clear_vintage_cache(older_than=, series=)` forgets them and
 `configure_vintage_cache(max_mb=)` keeps the cache under a size limit for the session (none by default). A `VintageTable` gives each period's first, k-th and latest
 release; with `vintages=` a backtest uses on each day the vintage in force then, recomputing series derived from
@@ -2303,7 +2318,7 @@ of their vintages; a quarter without that release is not scored.
 
 In the app: **Masked periods** under Advanced in the bridge, MIDAS and factor model dialogs; **Data → Real-time
 data → Vintages from ALFRED…** (`read_vintages`; the FRED API key from `FRED_API_KEY` or Data → Get data…,
-never in the step's code; a `philly://`, `ecb-rtd://`, `oecd-rev://`, `bbk-rt://`, `ons-rt://`, `boc-rt://` or `statcan-rt://` address instead of a FRED ID needs no key), **Revision analysis…** (`revision_analysis`, also Next ▸ from a vintage table) and
+never in the step's code; a `philly://`, `ecb-rtd://`, `oecd-rev://`, `bbk-rt://`, `ons-rt://`, `boc-rt://`, `statcan-rt://` or `seco-rt://` address instead of a FRED ID needs no key), **Revision analysis…** (`revision_analysis`, also Next ▸ from a vintage table) and
 **Release calendar…**, from a table, FRED, rules or vintages as **Source** says (`ReleaseCalendar.from_table`,
 `from_fred`, `from_rules`, `from_vintages`); **Data → Transform → Apply transformation codes…**
 (`apply_tcodes`, from series=code pairs or a FRED-MD file).

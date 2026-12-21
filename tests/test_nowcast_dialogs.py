@@ -308,4 +308,5 @@ def test_vintages_from_the_philadelphia_fed_need_no_fred_key(monkeypatch):
     assert ReadVintages("ons-rt://ABMI").validate(s) == []
     assert ReadVintages("boc-rt://GDP").validate(s) == []
     assert ReadVintages("statcan-rt://GDP").validate(s) == []
+    assert ReadVintages("seco-rt://GDP").validate(s) == []
     assert ReadVintages("GDPC1").validate(s)[0].startswith("ALFRED needs a FRED API key")
