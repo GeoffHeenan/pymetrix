@@ -183,11 +183,13 @@ the gate in the same commit and say why in the CHANGELOG.
    which `docs/install.md` offers as a download. If that release does not exist yet, the job fails: publish it, then
    re-run the failed job (Actions → the run → Re-run failed jobs).
    For pymetrix, the same run builds the setup for Windows (`pymetrix-setup-<version>.exe`, from
-   `installer/windows/pymetrix.iss` by `windows-installer.yml`), installs it on a Windows runner, starts the app,
-   upgrades over the previous setup if one is named, uninstalls it, and attaches it to the release; the download
-   buttons on the home page and `docs/install.md` find it there. It is not signed: SmartScreen warns, as
-   `docs/install.md` says.
-9. **Unfreeze.** Open a new "Unreleased" section in the CHANGELOG.
+   `installer/windows/pymetrix.iss` by `windows-installer.yml`), installs it silently on a Windows runner, adds and
+   removes add-ins, starts the app, uninstalls it, clicks through the wizard to the add-ins page, and attaches it to
+   the release; the download buttons on the home page and `docs/install.md` find it there. It is not signed:
+   SmartScreen warns, as `docs/install.md` says.
+9. **The Windows setup by hand** (about fifteen minutes; see "Checks by hand on Windows: the setup" below), on the
+   setup now attached to the release, before the release is announced.
+10. **Unfreeze.** Open a new "Unreleased" section in the CHANGELOG.
 
 ## Checks by hand on Windows
 
@@ -215,6 +217,50 @@ Before tagging (step 5 above), on a Windows laptop, in a new virtual environment
    left running.
 
 Anything that fails goes into an issue (or Help → Report a problem…) before the tag, and the release waits for its fix.
+
+## Checks by hand on Windows: the setup
+
+After the release run has attached `pymetrix-setup-<version>.exe` (step 9 above), on a Windows laptop that is not a
+developer's own (or a fresh Windows account on one), with the display at 150% scaling, signed in as a standard user
+rather than an administrator if you can. CI installs the setup silently and clicks through its pages, but it cannot
+see what a person sees: the browser's and SmartScreen's warnings, how the pages look, a real network failing. First
+note the Python already on the machine: `py --list` and `where python` in a command prompt, and the user's PATH
+(Settings → System → About → Advanced system settings → Environment Variables).
+
+1. **Download.** On pymetrix.org, the home page's **Download for Windows** button downloads
+   `pymetrix-setup-<version>.exe` of this release (about 2 MB), not an older one. `Get-FileHash` on it, in
+   PowerShell, gives the SHA-256 the release page shows for it.
+2. **The warnings.** If the browser says the file "isn't commonly downloaded", keeping it takes the steps
+   `docs/install.md` gives. Opening it, SmartScreen says "Windows protected your PC"; **More info** → **Run anyway**
+   starts the setup, as the install page says. No administrator prompt (UAC) appears at any point.
+3. **The pages.** Welcome, licence, folder (`%LOCALAPPDATA%\Programs\pymetrix`), tasks, add-ins: nothing cut off at
+   150%. On the add-ins page every published plugin is listed and ticked, with a readable description and a size;
+   unticking and ticking plugins changes the list of libraries they bring in and the estimate below it.
+4. **Install.** Leave one plugin unticked and tick the desktop shortcut. It finishes in a few minutes, the progress
+   page saying what it is doing. Finishing with **Launch PyMetrix** ticked opens the app.
+5. **The app from the setup.** The Start menu has **PyMetrix** with PyMetrix's icon, and the desktop shortcut works
+   too; either opens the app with no console window. The taskbar button shows PyMetrix's icon, not Python's; pin
+   it, close the app and start it from the pin. Help → About names the new version. Help → Check for updates…
+   answers (up to date, or the newer version, saying it updates the setup's own environment).
+6. **A quick round.** Checks 3 and 5 of "Checks by hand on Windows" above (a demo end to end; save, close, reopen),
+   in this install.
+7. **Nothing else changed.** `py --list`, `where python` and the user's PATH are as they were before.
+8. **Run it again.** Run the same setup again with PyMetrix open: it asks for PyMetrix to be closed, and goes on once
+   it is. The add-ins page shows what is installed (the plugin left out in 4 unticked); tick it and untick another.
+   Afterwards the app opens, and the change shows (the menus or demos each plugin adds).
+9. **Upgrade.** On a machine with the previous release's setup installed (or install that first): this setup run
+   over it finishes, keeps the add-ins chosen before, and the app opens on the new version with its recent projects
+   and preferences intact.
+10. **No network.** Uninstall (11), switch the network off and run the setup: it stops on an error page that says the
+    internet is needed and where the log is, and leaves no PyMetrix in Settings → Apps and no folder behind.
+11. **Uninstall.** Settings → Apps → Installed apps lists PyMetrix with its version and a size of about 1.5 GB.
+    Uninstall removes the folder, the Start menu and desktop shortcuts and the Apps entry; projects saved elsewhere
+    are untouched.
+
+A failure in 1, 2 or 7 (the wrong file, a different SHA-256, a warning the install page does not describe, another
+Python or the PATH changed) stops the announcement: delete the setup from the release's files, and the download
+buttons fall back to the newest earlier release that has one, while the fix goes into an issue. Anything else goes
+into an issue, to be fixed in the next release.
 
 ## Releasing a plugin
 
