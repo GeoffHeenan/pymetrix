@@ -448,7 +448,10 @@ an audit of the nowcasting workflow against central-bank practice):
   published, and an index's base year is each edition's own, not restated to one base. Japan has no reader of its
   own: the Bank of Japan publishes no real-time database, and the Cabinet Office's archive of past GDP releases (one
   set of tables per release) is not read; Japan's vintages come from the OECD's revisions database
-  (`oecd-rev://JPN.Q.B1GQ_Q`), dated by monthly edition, not by release day. The Bundesbank's BBKRT is read a series at a time too, every vintage in one answer (only
+  (`oecd-rev://JPN.Q.B1GQ_Q`), dated by monthly edition, not by release day. Australia likewise: the Reserve Bank of
+  Australia publishes no real-time database, and neither the University of Melbourne's Australian Real-Time
+  Macroeconomic Database nor the ABS's archive of past national accounts releases is read; Australia's vintages come
+  from the OECD's revisions database (`oecd-rev://AUS.Q.B1GQ_Q`). The Bundesbank's BBKRT is read a series at a time too, every vintage in one answer (only
   `Dataset.read` asks for one vintage); Data → Get data… lists the dataflow under SDMX, BBK as `BBK/BBKRT`, with no
   English name (the Bundesbank gives it a German one only, so a search for "real-time" does not find it), and reading
   it as `sdmx://` gives each vintage as a series of its own, not a vintage table. The Bundesbank's documentation names
