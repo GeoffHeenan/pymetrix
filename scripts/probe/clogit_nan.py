@@ -13,6 +13,14 @@ from pymetrix import clogit_effects as _f
 
 ce = sys.modules[_f.__module__]
 N = int(sys.argv[1]) if len(sys.argv) > 1 else 2000
+if "--jvm" in sys.argv:  # Java in the process first, as when the seasonal tests ran earlier in the same worker
+    from pymetrix_seasonal import jdemetra
+    jdemetra.classes()
+    print("JVM started", flush=True)
+if "--qt" in sys.argv:
+    from PySide6.QtWidgets import QApplication
+    _app = QApplication.instance() or QApplication([])
+    print("Qt started", flush=True)
 
 frame = Dataset.example("anes96").frame.reset_index()
 xs = ["logpopul", "selfLR", "age", "educ", "income", "vote"]

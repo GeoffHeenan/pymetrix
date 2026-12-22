@@ -7,25 +7,37 @@ permissions:
   contents: read
 jobs:
   probe:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      QT_QPA_PLATFORM: offscreen
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
-      - run: python -m pip install -e ".[dev]"
-      - name: Alone, many times in one process
-        run: python scripts/probe/clogit_nan.py 1500
-      - name: The test file, repeated, in one process
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - run: python -m pip install -e ".[dev,qt]" -e "packages/pymetrix-seasonal[jdemetra]"
+      - run: python -c "import pymetrix_seasonal.jdemetra as j; j.install(r'${{ runner.temp }}/jdemetra')"
+      - name: With Java started first
+        if: success() || failure()
+        env:
+          JDPLUS_PATH: ${{ runner.temp }}/jdemetra
+        run: python scripts/probe/clogit_nan.py 1500 --jvm
+      - name: With Qt started first
+        if: success() || failure()
+        run: python scripts/probe/clogit_nan.py 1500 --qt
+      - name: With both
+        if: success() || failure()
+        env:
+          JDPLUS_PATH: ${{ runner.temp }}/jdemetra
+        run: python scripts/probe/clogit_nan.py 1500 --jvm --qt
+      - name: The seasonal and app tests, then the test file, in one process (twice)
         if: success() || failure()
         shell: bash
-        run: python -m pytest -q -p no:cacheprovider $(for i in $(seq 1 40); do echo tests/test_clogit_discrete.py; done) -x
-      - name: After the whole discrete-choice and margins files, then alone again
-        if: success() || failure()
-        shell: bash
-        run: python -m pytest -q -p no:cacheprovider tests/test_conditional_logit.py tests/test_clogit_discrete.py tests/test_nested_logit*.py tests/test_mixed_logit*.py tests/test_margins*.py tests/test_clogit_discrete.py -x
+        env:
+          JDPLUS_PATH: ${{ runner.temp }}/jdemetra
+        run: python -m pytest -q -p no:cacheprovider packages/pymetrix-seasonal/tests/test_tramo_seats.py tests/test_app_extensions.py tests/test_clogit_discrete.py packages/pymetrix-seasonal/tests/test_tramo_seats_regression.py tests/test_clogit_discrete.py
