@@ -381,7 +381,8 @@ once by the owner:
    Read-only* (Metadata: Read-only comes with it). Nothing else. Pick an expiry and note it: when the token expires,
    the run fails until a new one replaces it.
 2. The repository → Settings → Secrets and variables → Actions → New repository secret `TRAFFIC_TOKEN`, the token.
-3. Actions → traffic → Run workflow, to save the first day and create the branch.
+3. Actions → traffic → Run workflow, to check the token (the run creates the branch if it is missing; it already holds
+   the days from 30 November 2026).
 
 Until the secret exists the run is skipped with a notice and stays green. The workflow's own token pushes the data,
 so the push starts no other workflow. The branch begins at a commit of `main` and adds one commit a day, so
