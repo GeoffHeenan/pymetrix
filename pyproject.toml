@@ -54,6 +54,7 @@ r = ["pymetrix-r"]  # R scripts translated into pymetrix scripts (packages/pymet
 fiscal = ["pymetrix-fiscal"]  # debt sustainability analysis and other fiscal work (packages/pymetrix-fiscal)
 official-stats = ["pymetrix-official-stats"]  # official statistics production, CPI compilation first (packages/pymetrix-official-stats); not in all until it is published
 text = ["pymetrix-text"]  # text as data: corpora, tf-idf and similarity, dictionary tone, readability, and the measures as series (packages/pymetrix-text); in all since 0.1.0a31
+mixedfreq = ["pymetrix-mixedfreq"]  # mixed-frequency econometrics, experimental (packages/pymetrix-mixedfreq); not in all until it is published
 macro = ["pymetrix-macro"]  # DSGE models: rational-expectations solution, OccBin, regimes, estimation, DSGE-VAR, policy, sweeps, Dynare and IRIS files (packages/pymetrix-macro; in the core until 0.1.0a25); first published with 0.1.0a26
 stats = []  # statsmodels is a core dependency since 0.1.0a6; kept so that older install commands still work
 panel = ["linearmodels>=6"]
@@ -73,6 +74,8 @@ ml = ["scikit-learn>=1.5"]  # 1.5.0 fixes PYSEC-2024-110 (TfidfVectorizer)
 # scikit-learn 1.6; shap 0.48.0 is the first with wheels for every Python pymetrix supports
 lightgbm = ["lightgbm>=4.6", "scikit-learn>=1.5"]
 xgboost = ["xgboost>=2.1.4", "scikit-learn>=1.5"]
+# Bayesian additive regression trees (pymetrix.ext.bart; MIT): not in all until it has been through a release
+bart = ["stochtree>=0.4.5"]
 shap = ["shap>=0.48", "scikit-learn>=1.5"]
 mcp = ["mcp>=2.3"]  # the MCP server for AI assistants (pymetrix-mcp)
 jdemetra = ["pymetrix-seasonal[jdemetra]"]  # TRAMO-SEATS through JDemetra+, in the seasonal plugin (Java 21; pymetrix_seasonal.jdemetra.install() fetches its jars)
@@ -87,7 +90,7 @@ all = ["linearmodels>=6", "arch>=7", "scikit-learn>=1.5", "mcp>=2.3", "openpyxl>
        "pymetrix-seasonal>=0.1.0a1", "pymetrix-eviews>=0.1.0a3", "pymetrix-fiscal>=0.1.0a1",
        "pymetrix-macro>=0.1.0a2", "pymetrix-r>=0.1.0a1", "pymetrix-text>=0.1.0a1"]
 dev = ["pytest>=9.0.3", "pytest-xdist>=3.5", "openpyxl>=3.1", "linearmodels>=6", "arch>=7", "scikit-learn>=1.5", "mcp>=2.3", "python-docx>=1.1",
-       "lightgbm>=4.6", "shap>=0.48",
+       "lightgbm>=4.6", "shap>=0.48", "stochtree>=0.4.5",
        # XGBoost's Linux wheel pulls NVIDIA's NCCL (hundreds of MB) for GPUs the tests never use: xgboost-cpu is the same
        # module without it (Linux and Windows wheels only; macOS's xgboost has no NCCL)
        "xgboost-cpu>=2.1.4; platform_system != 'Darwin'", "xgboost>=2.1.4; platform_system == 'Darwin'"]
@@ -110,7 +113,7 @@ packages = ["src/pymetrix", "src/pymetrix_app"]
 only-include = ["src/pymetrix", "src/pymetrix_app", "PYPI.md", "CHANGELOG.md", "LICENSE", "THIRD-PARTY-NOTICES.md", "TRADEMARKS.md"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "packages/pymetrix-finance/tests", "packages/pymetrix-labbook/tests", "packages/pymetrix-guide/tests", "packages/pymetrix-assistant/tests", "packages/pymetrix-psets/tests", "packages/pymetrix-seasonal/tests", "packages/pymetrix-eviews/tests", "packages/pymetrix-ha/tests", "packages/pymetrix-r/tests", "packages/pymetrix-fiscal/tests", "packages/pymetrix-official-stats/tests", "packages/pymetrix-macro/tests", "packages/pymetrix-text/tests"]
+testpaths = ["tests", "packages/pymetrix-finance/tests", "packages/pymetrix-labbook/tests", "packages/pymetrix-guide/tests", "packages/pymetrix-assistant/tests", "packages/pymetrix-psets/tests", "packages/pymetrix-seasonal/tests", "packages/pymetrix-eviews/tests", "packages/pymetrix-ha/tests", "packages/pymetrix-r/tests", "packages/pymetrix-fiscal/tests", "packages/pymetrix-official-stats/tests", "packages/pymetrix-macro/tests", "packages/pymetrix-text/tests", "packages/pymetrix-mixedfreq/tests"]
 pythonpath = ["src"]
 filterwarnings = ["ignore:.*returns a plain tuple:FutureWarning", "ignore:For consistency across implementations:PendingDeprecationWarning"]
 markers = ["timing: a wall-clock check, with generous slack (best of three runs) so a loaded machine does not fail it",
@@ -118,7 +121,7 @@ markers = ["timing: a wall-clock check, with generous slack (best of three runs)
            "slow: over about 20 seconds; skipped unless --run-slow or PYMETRIX_SLOW=1 (CI runs them nightly)",
            "macro: uses the DSGE layer (the pymetrix-macro plugin); skipped where the plugin is not installed",
            "without_macro: simulates the pymetrix-macro plugin's absence, so a failure naming the plugin is a failure, not a skip",
-           "network: the test may reach hosts other than this machine (tests/network_guard.py refuses them otherwise); none does today",
+           "network: the test may reach hosts other than this machine (tests/network_guard.py refuses them otherwise); only tests that also need a key, such as FRED_API_KEY",
            "release_gate: an end-to-end workflow run through the commands, its script and a reopened project, which must agree before any release (docs/releasing.md)"]
 
 # Ruff finds bugs here, not style: the rules below are the bug-finding ones (CI's lint job runs `ruff check`; the version
@@ -183,4 +186,4 @@ ignore_missing_imports = true
 [tool.coverage.run]
 source_pkgs = ["pymetrix", "pymetrix_app", "pymetrix_finance", "pymetrix_labbook", "pymetrix_guide", "pymetrix_assistant",
                "pymetrix_psets", "pymetrix_seasonal", "pymetrix_eviews", "pymetrix_ha", "pymetrix_r", "pymetrix_fiscal",
-               "pymetrix_official_stats", "pymetrix_macro", "pymetrix_text"]
+               "pymetrix_official_stats", "pymetrix_macro", "pymetrix_text", "pymetrix_mixedfreq"]

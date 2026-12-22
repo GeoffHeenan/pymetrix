@@ -38,7 +38,9 @@ and no commit in the last two days, never `main`, a protected branch or a tag.
 
 **Live provider checks.** `live-providers.yml` runs weekly (Wednesdays, 04:17 UTC) and by hand (Actions → live
 providers → Run workflow): one job per provider group (FRED and ALFRED, the World Bank, each SDMX provider, DBnomics,
-Statistics Canada and the Bank of Canada, the Philadelphia Fed) makes one or two small requests through pymetrix's
+Statistics Canada and the Bank of Canada, the Philadelphia Fed, Rates and markets: the U.S. Treasury and Fiscal Data,
+the New York Fed, the Board's GSW curves, the OFR, Japan's Ministry of Finance and the Bank of Japan, Emerging markets:
+the Banco Central do Brasil, the BCRP and the HKMA) makes one or two small requests through pymetrix's
 public API and asserts the shape, frequency, a plausible range of values and the metadata, and for the catalogues a
 search that finds a known dataflow or series and a structure with its dimensions (`checks/live/providers.py`); the
 summary job's table lists every check as ok, failed or skipped. FRED's search, its metadata and ALFRED's vintages
@@ -254,6 +256,7 @@ everyone, so a plugin joins `[all]` only after its first release. Not in `[all]`
 `NOT_IN_ALL`, lists the same):
 - **pymetrix-official-stats**: on PyPI (0.1.0a1, published 21 December 2026), but its QNA round's two-step reconcile
   needs pymetrix 0.1.0a31; add it to `[all]` once a release of it with that floor is published;
+- **pymetrix-mixedfreq** (experimental, 0.1.0a1): not published; it needs the pymetrix release with extension API 1.22;
 - **pymetrix-psets**: not published, since PSETS, which it reads, is private (0.1.0a1 in the repository);
 - **pymetrix-ha**: on PyPI (0.1.0a1, published 21 December 2026), and kept out of `[all]`, as it
   brings numba (which supports new Python versions late), unless that is decided otherwise.
