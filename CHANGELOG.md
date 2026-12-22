@@ -4,6 +4,17 @@
 
 ### Added
 
+- **Fiscal-year labels and conventions.** At a fiscal frequency, a time column written `2022-23`, `2022/23`,
+  `2022-2023`, `2022/2023` or `FY2022/23` (the ABS's, the ONS's and the IMF reports' labels) is read as the year from
+  2022 into 2023; these were refused before. A label whose second year is not the first plus one is refused, naming
+  its row, and labels without `freq=` are refused rather than guessed. `fiscal_label="start"` (`Dataset.read`,
+  `Dataset.from_frame`, `read_csv`, `read_excel`; **File → Load data…**, Plain years name) reads a plain year as the
+  fiscal year that starts in it, the IMF's rule for years ending by June (India's 2023/24 is 2023 in the WEO);
+  the default, `"end"`, is pandas' rule and unchanged. The load's notes now say which rule read a column of plain
+  years at a fiscal frequency; the choice given is kept in `meta.extra["fiscal_label"]` and in the recorded call.
+  **File → Load data…**, **File → New dataset…**, **Data → Transform → Convert frequency…** and exercise packs
+  offer `Y-MAR` (April-March) and `Y-SEP` (October-September) beside `Y-JUN`. Chain-linking references also accept
+  `2020-21` and `FY2020/21`. Guide: *Fiscal years*.
 - **The numbers behind the charts (`plot_data`, `PlotData`).** Every principal chart can be rebuilt from its numbers,
   unrounded, without drawing it or reading a formatted table: `result.plot_data(kind, **options)` calls the result's
   own plot method and reads the series off the figure it returns, so the numbers are the renderer's, with no second

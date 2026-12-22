@@ -709,6 +709,36 @@ numbers, or a plain integer index, which is dropped) one period per row from 199
 `Dataset.from_frame(pd.DataFrame(a, columns=["y", "x"]), start="1990-01", freq="M")`. The start must begin a period of
 the frequency (`1990`, `1990Q1` or `1990-01` for quarters; not `1990-03`), and is refused, not rounded, otherwise.
 
+**Fiscal years.** A fiscal year is an annual frequency whose year ends in a month other than December: `Y-JUN`
+(July to June: Australia, New Zealand, Pakistan, Egypt), `Y-MAR` (April to March: India, Japan, the United Kingdom,
+Canada, Hong Kong) or `Y-SEP` (October to September: the US federal government). pymetrix names each by the calendar
+year it **ends** in, as pandas does: at `Y-JUN`, `2023` is July 2022 to June 2023, and at `Y-MAR` it is April 2022
+to March 2023.
+
+Labels written by both years (the ABS, the ONS, India's and Pakistan's statistics, IMF reports) are read as written,
+at the fiscal frequency given: `2022-23`, `2022/23`, `2022-2023`, `2022/2023` and `FY2022/23` are all the year from
+2022 into 2023 (`2023` at `Y-JUN` or `Y-MAR`). A label whose second year is not the first plus one (`2022-24`) is
+refused, naming its row, and such labels need `freq=`: pymetrix does not guess the month the year ends.
+
+```python
+Dataset.read("abs.csv", time="year", freq="Y-JUN")                         # 2021-22, 2022-23...
+Dataset.read("weo.csv", time="year", freq="Y-MAR", fiscal_label="start")   # India: 2023 is April 2023 to March 2024
+```
+
+A plain year is ambiguous. Read at a fiscal frequency it is, by default (`fiscal_label="end"`), the year that ends in
+it. The IMF's databases (the WEO, the Fiscal Monitor) name a fiscal year that ends by June by the year it **starts**:
+India's 2023/24 appears as 2023, and Australia's 2022-23 as 2022. Read with the default, such data come out one year
+early, with no error. Give `fiscal_label="start"` for them (**File → Load data…**, Plain years name), and check
+the source's own notes: the IMF names years ending after June (the US federal year) by the year they end. The rule
+used is in the load's notes (`data.meta.extra["loads"]`) and the choice given in `data.meta.extra["fiscal_label"]`
+and in the recorded call, so scripts and projects replay it.
+
+A dataset has one frequency, so fiscal-year and calendar-year data do not share one. To compare them, convert the
+quarterly or monthly data to the fiscal year (`quarterly.to_freq("Y-JUN", how="sum")`; **Data → Transform → Convert
+frequency…**), or keep each in its own dataset; `aggregation_matrix` (Temporal disaggregation, below) mixes calendar
+and fiscal years in one set of annual totals. Calendar years cannot be split into fiscal years without quarterly or
+monthly data or an assumption; temporal disaggregation supplies the quarters.
+
 `with_series` stays static (like EViews' `genr`); `derive` is dynamic. In code both add or
 replace; a replaced series keeps its label and units but not its source or vintage, which
 described the old values. The dialogs that add series (**Calculate series**, **Add to dataset**) refuse a name the dataset already

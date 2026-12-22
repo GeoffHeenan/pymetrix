@@ -293,10 +293,11 @@ def read_frame(path: str, *, nrows: int | None = None, **kw: Any) -> tuple[pd.Da
 
 
 def _dataset(path: str, df: pd.DataFrame, notes: list[str], kw: dict[str, Any], *, time: str | None, entity: Any,
-             freq: str | None, start: str | None, dayfirst: bool | None, date_format: str | None) -> Dataset:
+             freq: str | None, start: str | None, dayfirst: bool | None, date_format: str | None,
+             fiscal_label: str | None = None) -> Dataset:
     from dataclasses import replace
 
-    from ..data.dataset import TimeKeyError, date_order
+    from ..data.dataset import TimeKeyError, _fiscal_freq, _plain_years, date_order, fiscal_year_note
 
     name = Path(path).name
     if time is not None and time in df.columns and not date_format:
@@ -308,12 +309,15 @@ def _dataset(path: str, df: pd.DataFrame, notes: list[str], kw: dict[str, Any], 
             dayfirst = rule
             notes.append(how)
     try:
-        ds = Dataset.from_frame(df, time=time, entity=entity, freq=freq, start=start, dayfirst=dayfirst, date_format=date_format)
+        ds = Dataset.from_frame(df, time=time, entity=entity, freq=freq, start=start, dayfirst=dayfirst, date_format=date_format,
+                                fiscal_label=fiscal_label)
     except TimeKeyError as exc:
         excel = Path(path).suffix.lower() in (".xlsx", ".xls", ".xlsm")
         row = _excel_row(kw, exc.position) if excel else _csv_row(path, kw, exc.position)
         where = f"row {row} of {name}" if row is not None else f"data row {exc.position + 1} of {name}"
         raise DataError(exc.describe(where)) from None
+    if time is not None and time in df.columns and _fiscal_freq(freq) and _plain_years(df[time].reset_index(drop=True)) is not None:
+        notes.append(fiscal_year_note(ds.time_axis.freq, fiscal_label or "end", time))  # which year names a fiscal year
     if notes:
         ds = Dataset(ds.frame, ds.axes, ds.variables, ds.flags,
                      replace(ds.meta, extra={**dict(ds.meta.extra or {}), "_notes": [*ds.meta.extra.get("_notes", []), *notes]}))
@@ -329,13 +333,17 @@ def _parsing(kw: dict[str, Any], dayfirst: bool | None, date_format: str | None)
 
 
 def read_csv(path: str, *, time: str | None = None, entity: Any = None, freq: str | None = None, start: str | None = None,
-             dayfirst: bool | None = None, date_format: str | None = None, **kw: Any) -> Dataset:
+             dayfirst: bool | None = None, date_format: str | None = None,
+             fiscal_label: str | None = None, **kw: Any) -> Dataset:
     """A CSV file: ``time`` names its column of dates, or ``start`` dates a file without one (rows in order, from that
     period at frequency ``freq``). Dates written ``03/04/2024`` that read both ways need ``dayfirst=True`` (day/month/
-    year) or ``False``, or a ``date_format`` such as ``"%d/%m/%Y"``. Other keywords go to ``pandas.read_csv``."""
+    year) or ``False``, or a ``date_format`` such as ``"%d/%m/%Y"``. Years written ``2022-23`` or ``2022/23`` need a
+    fiscal ``freq`` (``"Y-JUN"``, ``"Y-MAR"``, ``"Y-SEP"``); ``fiscal_label="start"`` reads a plain year at such a
+    frequency as the year it starts (the default, ``"end"``, as the year it ends). Other keywords go to
+    ``pandas.read_csv``."""
     df, notes = read_frame(path, **_parsing(kw, dayfirst, date_format))
     return _dataset(str(path), df, notes, kw, time=time, entity=entity, freq=freq, start=start, dayfirst=dayfirst,
-                    date_format=date_format)
+                    date_format=date_format, fiscal_label=fiscal_label)
 
 
 def write_csv(ds: Dataset, path: str, **kw: Any) -> None:
@@ -343,13 +351,15 @@ def write_csv(ds: Dataset, path: str, **kw: Any) -> None:
 
 
 def read_excel(path: str, *, time: str | None = None, entity: Any = None, freq: str | None = None, start: str | None = None,
-               dayfirst: bool | None = None, date_format: str | None = None, **kw: Any) -> Dataset:
-    """An Excel sheet, with its time column or a ``start``, and ``dayfirst`` or ``date_format``, as for ``read_csv``.
+               dayfirst: bool | None = None, date_format: str | None = None,
+               fiscal_label: str | None = None, **kw: Any) -> Dataset:
+    """An Excel sheet, with its time column or a ``start``, and ``dayfirst``, ``date_format`` or ``fiscal_label``, as
+    for ``read_csv``.
     A formula cell with no saved result is read as missing, with a warning (``UncachedFormula``) naming its sheet and
     cell, also kept in the load's notes."""
     df, notes = read_frame(path, **_parsing(kw, None, date_format))
     return _dataset(str(path), df, notes, kw, time=time, entity=entity, freq=freq, start=start, dayfirst=dayfirst,
-                    date_format=date_format)
+                    date_format=date_format, fiscal_label=fiscal_label)
 
 
 def write_excel(ds: Dataset, path: str, **kw: Any) -> None:

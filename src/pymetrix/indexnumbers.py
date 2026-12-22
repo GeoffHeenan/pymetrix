@@ -655,16 +655,19 @@ class _Volumes:
 
 def _year_of(vol: _Volumes, reference: Any) -> int:
     """The year ``reference`` names: a year's number (with ``year_start``, the calendar year it ends in), ``"2020/21"``
-    (a year starting in one calendar year and ending in the next), or any period within it (``"2020Q2"``)."""
+    or ``"2020-21"`` (a year starting in one calendar year and ending in the next; ``data.dataset.fiscal_label``), or
+    any period within it (``"2020Q2"``)."""
     if isinstance(reference, (int, np.integer)) and not isinstance(reference, bool):
         return int(reference)
     if isinstance(reference, float) and reference.is_integer():
         return int(reference)
+    from .data.dataset import fiscal_label
+
     text = str(reference).strip()
-    first, slash, second = text.partition("/")
-    if slash and first.isdigit() and second.isdigit() and len(first) == 4 and len(second) in (2, 4):
-        end = int(second) if len(second) == 4 else int(first[:2] + second) + (100 if int(second) < int(first[2:]) else 0)
-        if end != int(first) + 1:
+    label = fiscal_label(text)
+    if label is not None and not label[2]:  # 2020/21, 2020-21, FY2020/21 (not 2020-12, a month)
+        first, end, _ = label
+        if end != first + 1:
             raise SpecificationError(f"{reference!r} is not a year: write 2020/21 for the year from 2020 into 2021")
         if vol.start == 1:
             raise SpecificationError(f"{reference!r} names a year that does not start in January: give year_start too")

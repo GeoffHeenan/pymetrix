@@ -162,6 +162,12 @@ class LoadData(Command):
     dated in. Check the dataset's overview after loading: a frequency read wrongly, or a fiscal year
     taken for a calendar year, shifts every date without raising an error.
 
+    Fiscal years: choose Y-JUN (July-June), Y-MAR (April-March) or Y-SEP (October-September). Years written 2022-23,
+    2022/23 or FY2022/23 are then read as the year from 2022 into 2023. A plain year such as 2022 is, as pandas names
+    it, the fiscal year that ends in 2022; data that name a fiscal year by the year it starts (the IMF's databases do
+    for years ending by June: India's 2023/24 is 2023) need Plain years name set to start, or every year comes out one
+    year early. The load's notes say which rule was used.
+
     Dates written like 03/04/2024 are read day first or month first as a date in the column with a day above 12
     shows; when every date reads both ways, choose Date order, or the load is refused. A row with no date, a CSV row
     with more fields than the header, and a header naming a column twice are refused, naming the row. Codes written
@@ -179,7 +185,14 @@ class LoadData(Command):
                                 help="a Parquet, CSV or Excel file; PyMetrix's Parquet files keep their axes and metadata")]
     time: Annotated[str, Widget("column", depends_on="path", help="column of dates or periods (not needed for our Parquet files)")] = ""
     entity: Annotated[str, Widget("column", depends_on="path", help="column identifying countries, firms, households... (panels, cross-sections)")] = ""
-    freq: Annotated[Literal["", "Y", "Y-JUN", "Q", "M", "W", "D"], Widget("choice", help="period frequency of the time column; Y-JUN = July-June fiscal year")] = ""
+    freq: Annotated[Literal["", "Y", "Y-JUN", "Y-MAR", "Y-SEP", "Q", "M", "W", "D"],
+                    Widget("choice", help="period frequency of the time column; Y-JUN, Y-MAR and Y-SEP are fiscal years from "
+                                          "July, April and October; years written 2022-23 or 2022/23 need one of them")] = ""
+    fiscal_label: Annotated[Literal["", "end", "start"],
+                            Widget("choice", label="Plain years name", show_if=("freq", ("Y-JUN", "Y-MAR", "Y-SEP")),
+                                   help="for a column of plain years (2022) at a fiscal frequency: the year each fiscal year "
+                                        "ends in (as pandas names it) or starts in (the IMF's rule for years ending by June); "
+                                        "empty = the year it ends")] = ""
     date_order: Annotated[Literal["", "day/month/year", "month/day/year"],
                           Widget("choice", label="Date order",
                                  help="for dates written like 03/04/2024 (3 April or March 4): needed when every date in "
@@ -217,6 +230,8 @@ class LoadData(Command):
         kw: dict[str, Any] = {k: v for k, v in (("time", self.time), ("entity", self.entity), ("freq", self.freq)) if v}
         if self.date_order and not self._parquet():  # the rule goes in the recorded call: dayfirst=True or False
             kw["dayfirst"] = self.date_order == "day/month/year"
+        if self.fiscal_label and not self._parquet():  # which year names a fiscal year, in the recorded call too
+            kw["fiscal_label"] = self.fiscal_label
         if self._parquet():  # the selection fields are offered for Parquet only; for other files they stay unused
             if _names(self.columns):
                 kw["columns"] = _names(self.columns)
@@ -231,6 +246,8 @@ class LoadData(Command):
         return kw
 
     def validate(self, session: Session) -> list[str]:
+        if self.fiscal_label and self.freq not in ("Y-JUN", "Y-MAR", "Y-SEP"):
+            return ["Plain years name is for a fiscal frequency (Y-JUN, Y-MAR or Y-SEP): choose one, or leave it empty"]
         if self._parquet() and self.where.strip():
             from ..data.conditions import ConditionError, check_condition
 
@@ -309,8 +326,9 @@ class NewDataset(Command):
 
     topics: ClassVar[tuple[str, ...]] = ("samples",)
 
-    freq: Annotated[Literal["Q", "M", "Y", "Y-JUN", "W", "D"], Widget("choice", help="the frequency: quarters, months, years, "
-                                                                            "years from July to June, weeks or days")] = "Q"
+    freq: Annotated[Literal["Q", "M", "Y", "Y-JUN", "Y-MAR", "Y-SEP", "W", "D"],
+                    Widget("choice", help="the frequency: quarters, months, years, fiscal years from July, April or "
+                                          "October (named by the year they end), weeks or days")] = "Q"
     start: Annotated[str, Widget("period", help="the first period, e.g. 1990Q1, 1990-01 or 1990")] = ""
     end: Annotated[str, Widget("period", help="the last period, included, e.g. 2030Q4")] = ""
     name: str = "data"

@@ -147,6 +147,95 @@ class TimeKeyError(DataError):
 
 _DMY = re.compile(r"^\s*(\d{1,2})([/.\-])(\d{1,2})\2(\d{2}|\d{4})\s*$")
 
+_FISCAL_LABEL = re.compile(r"^\s*(FY\s*)?(\d{4})\s*([-/\u2013])\s*(\d{2}|\d{4})\s*$", re.IGNORECASE)
+_PLAIN_YEAR = re.compile(r"^\s*\d{4}(\.0+)?\s*$")
+
+
+def fiscal_label(text: Any) -> tuple[int, int, bool] | None:
+    """A year written by the two calendar years it spans (``"2022-23"``, ``"2022/23"``, ``"2022-2023"``,
+    ``"FY2022/23"``): its first year, the year written second (``"1999-00"`` gives 2000), and whether the text could
+    also be a month (``"2011-12"``, December 2011). None for text of another shape. The caller checks that the second
+    year is the first plus one."""
+    match = _FISCAL_LABEL.match(str(text))
+    if match is None:
+        return None
+    prefix, first_text, sep, second_text = match.groups()
+    first = int(first_text)
+    if len(second_text) == 4:
+        second = int(second_text)
+    else:
+        second = first - first % 100 + int(second_text) + (100 if int(second_text) < first % 100 else 0)
+    month = prefix is None and sep == "-" and len(second_text) == 2 and 1 <= int(second_text) <= 12
+    return first, second, month
+
+
+def _fiscal_freq(freq: str | None) -> bool:
+    """Whether ``freq`` is an annual frequency whose years do not end in December (``Y-JUN``, ``Y-MAR``)."""
+    if not isinstance(freq, str):
+        return False
+    base, _, month = freq.upper().partition("-")
+    return base in ("Y", "A", "YE") and month not in ("", "DEC")
+
+
+def _fiscal_periods(raw: pd.Series, freq: str | None, column: Any) -> pd.PeriodIndex | None:
+    """A column of years written ``2022-23``, ``2022/23``, ``2022-2023`` or ``FY2022/23`` as periods of the fiscal
+    frequency ``freq``, each the year that ends in the second year written; None for a column of anything else. A
+    column read so must be all such labels: one whose second year is not the first plus one is refused, as is a
+    frequency whose years do not run across two calendar years."""
+    if raw.dtype != object and not pd.api.types.is_string_dtype(raw.dtype):
+        return None
+    if not raw.map(lambda v: isinstance(v, str)).all():
+        return None
+    parsed = [fiscal_label(v) for v in raw]
+    if any(p is None for p in parsed):
+        return None
+    consistent = [p[1] == p[0] + 1 for p in parsed]  # type: ignore[index]
+    if not all(consistent) and all(p[2] for p in parsed):  # type: ignore[index]
+        return None  # months written 2011-01, 2011-02...: pandas reads them
+    name = f" in {column!r}" if column is not None else ""
+    for pos, ok in enumerate(consistent):
+        if not ok:
+            first = parsed[pos][0]  # type: ignore[index]
+            raise TimeKeyError(column, pos, raw.iloc[pos],
+                               f": a fiscal year runs from one calendar year into the next (write {first}-{(first + 1) % 100:02d} "
+                               f"for the year from {first} into {first + 1})")
+    example = raw.iloc[0]
+    if freq is None:
+        raise DataError(f"the years{name} are written as fiscal years ({example!r}): give freq= with the month they end, "
+                        "e.g. Y-JUN (July-June), Y-MAR (April-March) or Y-SEP (October-September)")
+    if not _fiscal_freq(freq):
+        raise DataError(f"the years{name} are written as fiscal years ({example!r}), which run from one calendar year into "
+                        f"the next; {freq} is not such a frequency: give Y-JUN (July-June), Y-MAR (April-March) or "
+                        "Y-SEP (October-September)")
+    return pd.PeriodIndex([pd.Period(str(p[1]), freq=freq) for p in parsed], freq=freq)  # type: ignore[index]
+
+
+FISCAL_LABELS = ("end", "start")
+
+
+def _plain_years(raw: pd.Series) -> np.ndarray | None:
+    """A column of plain years (``2022``, ``"2022"``, ``2022.0``) as integers; None for any other column."""
+    if pd.api.types.is_integer_dtype(raw.dtype) or pd.api.types.is_float_dtype(raw.dtype):
+        values = raw.to_numpy(dtype=float)
+        if np.all(np.isfinite(values)) and np.all(values == np.round(values)) and np.all((values >= 1000) & (values <= 9999)):
+            return values.astype(int)
+        return None
+    if not raw.map(lambda v: isinstance(v, str) and bool(_PLAIN_YEAR.match(v))).all():
+        return None
+    return np.asarray([int(float(v)) for v in raw], dtype=int)
+
+
+def fiscal_year_note(freq: str, label: str, column: Any = None) -> str:
+    """How plain years were read at the fiscal frequency ``freq``: named by the year each ends (``label`` "end",
+    pandas' rule) or starts ("start"), with an example, for a load's notes."""
+    example = pd.Period("2022", freq=freq) if label == "end" else pd.Period("2023", freq=freq)
+    span = f"{example.start_time:%B %Y} to {example.end_time:%B %Y}"
+    name = f" in {column!r}" if column is not None else ""
+    if label == "end":
+        return (f"years{name} read as the year each {freq} year ends ({example.year} = {span}); for years named by the "
+                "year they start (the IMF's rule for years ending by June), give fiscal_label='start'")
+    return f"years{name} read as the year each {freq} year starts (2022 = {span}), as fiscal_label='start' asks"
+
 
 def _missing_keys(values: pd.Series) -> np.ndarray:
     """Which values of a time column are missing: empty, blank text, NaN or NaT."""
@@ -211,12 +300,21 @@ def _dates_to_periods(raw: pd.Series, freq: str) -> pd.PeriodIndex | None:
 
 
 def to_periods(values: pd.Series | pd.Index, freq: str | None, *, dayfirst: bool | None = None,
-               date_format: str | None = None) -> pd.PeriodIndex:
+               date_format: str | None = None, fiscal_label: str | None = None) -> pd.PeriodIndex:
     """Convert a column of dates, years or period strings to a PeriodIndex.
 
     A missing or unreadable value is refused (``TimeKeyError``, naming its row), never kept as a row at no date.
     Dates written ``03/04/2024`` need ``dayfirst`` (True for day/month/year) or ``date_format`` (``"%d/%m/%Y"``)
-    when every date in the column could be read either way; see ``date_order``."""
+    when every date in the column could be read either way; see ``date_order``.
+
+    At a fiscal frequency (``Y-JUN``, ``Y-MAR``, ``Y-SEP``), years written by the two calendar years they span
+    (``2022-23``, ``2022/23``, ``2022-2023``, ``FY2022/23``) are read as the year from the first into the second.
+    A plain year (``2022``) is the year that ends in it (pandas' rule, ``fiscal_label="end"``, the default) or, with
+    ``fiscal_label="start"``, the year that starts in it (the IMF's rule for years ending by June): at ``Y-JUN``,
+    2022 is July 2021 to June 2022, or July 2022 to June 2023."""
+    if fiscal_label is not None and fiscal_label not in FISCAL_LABELS:
+        raise DataError(f"fiscal_label is 'end' (a year named by the calendar year it ends in) or 'start' (the year it "
+                        f"starts in), not {fiscal_label!r}")
     column = getattr(values, "name", None)
     raw = pd.Series(values).reset_index(drop=True)
     # datetime.date objects (a Parquet or Arrow date column read into pandas) or an Arrow date column: no text among
@@ -230,11 +328,25 @@ def to_periods(values: pd.Series | pd.Index, freq: str | None, *, dayfirst: bool
         raise TimeKeyError(column, pos, raw.iloc[pos], "missing")
     if isinstance(freq, str) and freq[:1].upper() == "A":  # "A" (annual), as first_period reads it: pandas 3 knows "Y" only
         freq = "Y" + freq[1:]
+    if fiscal_label is not None:
+        if not _fiscal_freq(freq):
+            raise DataError(f"fiscal_label= says how plain years name fiscal years; give it with a fiscal frequency "
+                            f"(Y-JUN, Y-MAR, Y-SEP), not {freq!r}")
+        if isinstance(values.dtype, pd.PeriodDtype) or _fiscal_periods(raw, freq, column) is None and _plain_years(raw) is None:
+            raise DataError(f"fiscal_label= is for a column of plain years (2022, 2023...); "
+                            f"{'the time column' if column is None else repr(column)} holds {raw.iloc[0]!r}")
     if isinstance(values.dtype, pd.PeriodDtype):
         idx = pd.PeriodIndex(values)
         return idx if freq is None else idx.asfreq(freq)
+    labelled = _fiscal_periods(raw, freq, column)
+    if labelled is not None:
+        return labelled
     if freq is None:
         raise DataError("freq= is required to convert the time column to periods")
+    if fiscal_label == "start":
+        years = _plain_years(raw)
+        assert years is not None  # checked above
+        return pd.PeriodIndex([pd.Period(str(y + 1), freq=freq) for y in years], freq=freq)
     if dates:  # converted at once rather than written out and read back one by one: the same periods (an Arrow date
         # column counts as datetime64 to older pandas, which holds it in nanoseconds: dates before 1677 overflowed)
         fast = _dates_to_periods(raw, freq)
@@ -348,6 +460,7 @@ class Dataset:
         start: str | None = None,
         dayfirst: bool | None = None,
         date_format: str | None = None,
+        fiscal_label: str | None = None,
     ) -> Dataset:
         """Build a Dataset from a DataFrame, naming its time and entity columns.
 
@@ -362,12 +475,17 @@ class Dataset:
         ``03/04/2024`` need ``dayfirst=True`` (day/month/year) or ``False`` (month/day/year), or a ``date_format``
         such as ``"%d/%m/%Y"``, when every date in the column reads both ways; a column with a day above 12 in one
         place settles the order itself.
+
+        At a fiscal frequency (``freq="Y-JUN"``, ``"Y-MAR"``, ``"Y-SEP"``) years written ``2022-23``, ``2022/23`` or
+        ``FY2022/23`` are read as the year from 2022 into 2023. A plain year is the year that ends in it, as pandas
+        names it (``fiscal_label="end"``, the default), or the year that starts in it (``fiscal_label="start"``, the
+        IMF's rule for years ending by June); the choice given is kept in ``meta.extra["fiscal_label"]``.
         """
         if start is not None:
             return cls._from_start(df, start, freq, time=time, entity=entity, variables=variables, meta=meta, source=source)
         if source is not None:
             built = cls.from_frame(df, time=time, entity=entity, freq=freq, variables=variables, meta=meta, dayfirst=dayfirst,
-                                   date_format=date_format)
+                                   date_format=date_format, fiscal_label=fiscal_label)
             stamped = {n: v if v.source else replace(v, source=source) for n, v in built.variables.items()}
             return cls(built.frame, built.axes, stamped, built.flags, built.meta)
         entities = [entity] if isinstance(entity, str) else list(entity or [])
@@ -385,7 +503,9 @@ class Dataset:
         axes: list[Axis] = [EntityAxis(e) for e in entities]
         keys = list(entities)
         if time is not None:
-            periods = to_periods(out[time], freq, dayfirst=dayfirst, date_format=date_format)
+            periods = to_periods(out[time], freq, dayfirst=dayfirst, date_format=date_format, fiscal_label=fiscal_label)
+            if fiscal_label is not None:
+                meta = replace(meta, extra={**dict(meta.extra or {}), "fiscal_label": fiscal_label})
             out[time] = periods
             axes.append(TimeAxis(time, periods.freqstr))
             keys.append(time)
