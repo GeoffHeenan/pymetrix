@@ -451,7 +451,9 @@ an audit of the nowcasting workflow against central-bank practice):
   (`oecd-rev://JPN.Q.B1GQ_Q`), dated by monthly edition, not by release day. Australia likewise: the Reserve Bank of
   Australia publishes no real-time database, and neither the University of Melbourne's Australian Real-Time
   Macroeconomic Database nor the ABS's archive of past national accounts releases is read; Australia's vintages come
-  from the OECD's revisions database (`oecd-rev://AUS.Q.B1GQ_Q`). The Bundesbank's BBKRT is read a series at a time too, every vintage in one answer (only
+  from the OECD's revisions database (`oecd-rev://AUS.Q.B1GQ_Q`). India likewise (`oecd-rev://IND.Q.B1GQ_Q`): the
+  Reserve Bank of India publishes no real-time database, and the OECD's editions for India run only from May 2005 to
+  February 2015, so India has no vintages after that; MoSPI's past GDP press releases (PDFs) are not read. The Bundesbank's BBKRT is read a series at a time too, every vintage in one answer (only
   `Dataset.read` asks for one vintage); Data → Get data… lists the dataflow under SDMX, BBK as `BBK/BBKRT`, with no
   English name (the Bundesbank gives it a German one only, so a search for "real-time" does not find it), and reading
   it as `sdmx://` gives each vintage as a series of its own, not a vintage table. The Bundesbank's documentation names
