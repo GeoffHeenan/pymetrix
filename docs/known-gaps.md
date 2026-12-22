@@ -455,7 +455,10 @@ an audit of the nowcasting workflow against central-bank practice):
   Reserve Bank of India publishes no real-time database, and the OECD's editions for India run only from May 2005 to
   February 2015, so India has no vintages after that; MoSPI's past GDP press releases (PDFs) are not read.
   Mexico likewise (`oecd-rev://MEX.Q.B1GQ_Q`): Banco de México publishes no real-time database, and neither INEGI's
-  archive of past GDP releases nor the academic real-time database of Delajara, Álvarez and Tirado (2016) is read. The Bundesbank's BBKRT is read a series at a time too, every vintage in one answer (only
+  archive of past GDP releases nor the academic real-time database of Delajara, Álvarez and Tirado (2016) is read.
+  Brazil likewise (`oecd-rev://BRA.Q.B1GQ_Q`, editions from September 2004): the Banco Central do Brasil publishes no
+  real-time database (its 2010 study's releases from 1996 were not released as data), and IBGE's past releases are
+  not read. The Bundesbank's BBKRT is read a series at a time too, every vintage in one answer (only
   `Dataset.read` asks for one vintage); Data → Get data… lists the dataflow under SDMX, BBK as `BBK/BBKRT`, with no
   English name (the Bundesbank gives it a German one only, so a search for "real-time" does not find it), and reading
   it as `sdmx://` gives each vintage as a series of its own, not a vintage table. The Bundesbank's documentation names

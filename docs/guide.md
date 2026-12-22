@@ -2237,7 +2237,8 @@ in force on a day. It is also the way to vintages for countries without a real-t
 pymetrix reads: Japan's GDP is `oecd-rev://JPN.Q.B1GQ_Q` (the Bank of Japan publishes none; its statistics are
 current figures only), Australia's `oecd-rev://AUS.Q.B1GQ_Q` (the Reserve Bank of Australia publishes none either), India's
 `oecd-rev://IND.Q.B1GQ_Q` (the Reserve Bank of India publishes none; the OECD's editions run only from May 2005 to
-February 2015), Mexico's `oecd-rev://MEX.Q.B1GQ_Q` (Banco de México publishes none).
+February 2015), Mexico's `oecd-rev://MEX.Q.B1GQ_Q` (Banco de México publishes none), Brazil's
+`oecd-rev://BRA.Q.B1GQ_Q` (the Banco Central do Brasil publishes none; the OECD's editions start in September 2004).
 `read_vintages("bbk-rt://Q.DE.Y.A.AG1.CA010.A.I")` reads the Deutsche Bundesbank's real-time data for Germany (its
 dataflow `BBKRT`), with no key, into the same `VintageTable`: Germany's national accounts, industrial production,
 orders and turnover, labour market and price series as published, many from 1995. A series is named by its key in
