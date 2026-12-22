@@ -163,6 +163,7 @@ def test_dataset_read_gives_the_latest_vintage_or_the_one_in_force_on_a_day(seco
     assert var.label == "Gross domestic product (Switzerland, QNA: Gross Domestic Product)"
     assert var.units == "millions of CHF, real, seasonally adjusted" and var.extra["seco_vintage"] == "2026-06-01"
     assert "the latest" in var.source and "SECO" in latest.meta.license
+    assert var.source.endswith(latest.meta.license)
     then = Dataset.read("seco-rt://GDP?vintage=2009-07-01")
     tvar = then.variables["gdp"]
     assert str(tvar.vintage.released) == "2009-06-02" and then.meta.vintage == {"policy": "as_of", "date": "2009-06-02"}

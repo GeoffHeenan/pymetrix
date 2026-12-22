@@ -229,7 +229,7 @@ def read_seco_rt(source: str, **kw: Any) -> Dataset:
     ident = name.lower()
     note = f"vintage of {column.date()}" + ("" if asked else ", the latest")
     var = Variable(ident, label=f"{VARIABLES[name]} ({info['title']})" if info.get("title") else VARIABLES[name],
-                   units=units(info), source=f"{SOURCE}: {ident} ({note})", source_key=ident,
+                   units=units(info), source=f"{SOURCE}: {ident} ({note}). {TERMS}", source_key=ident,
                    vintage=Vintage(column.date(), retrieved=datetime.now()), retrieved=_now(),
                    extra={"seco_vintage": str(column.date())})
     request = {"policy": "as_of", "date": str(column.date())} if asked else None
