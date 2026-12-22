@@ -94,7 +94,7 @@ MENU_LAYOUT: dict[str, list[Any]] = {
         ("VARs and local projections", ["FitVAR", "FitPanelVAR", "FitPanelMeanGroup", "FitFAVAR", "FitBVARSV", "FitTVPVAR",
                                         "FitMSVAR", "FitQuantileVAR", "FitVARMA", SEPARATOR,
                                         "FitVECM", "FitCointegratingRegression", SEPARATOR,
-                                        "FitLocalProjection", "FitGrowthAtRisk", SEPARATOR,
+                                        "FitLocalProjection", "FitAtRisk", "BacktestAtRisk", SEPARATOR,
                                         "IdentifyStructuralVAR", "ProxySVARCommand", "ImpulseResponse", "GeneralisedImpulseResponses", "VarianceDecomposition",
                                         "HistoricalDecomposition", SEPARATOR,
                                         "VARLagOrder"]),
@@ -103,7 +103,7 @@ MENU_LAYOUT: dict[str, list[Any]] = {
         ("After estimation", ["CoefficientPlot", "QuantileProcessPlot", "Margins", "BootstrapIntervals", "ShapleyDecomposition"]),
     ],
     "Test": [
-        "RunTest", "TestEach", "FindBreaks", "InstrumentTests", "NonNestedTest", "OmittedVariablesTest", SEPARATOR,
+        "RunTest", "TestEach", "UnitRootTable", "FindBreaks", "InstrumentTests", "NonNestedTest", "OmittedVariablesTest", SEPARATOR,
         "Correlogram", "CrossCorrelogram", "SpectralAnalysis", "Johansen", "GregoryHansenTest", "VECMRestrictionTest", "ThresholdLinearityTest",
         "Hausman",
     ],
@@ -132,8 +132,9 @@ MENU_LAYOUT: dict[str, list[Any]] = {
         "Forecast", "ConditionalForecast", SEPARATOR,
         "MakeRound", "AdjustRound", "MakeFanChart", "SaveRound", "CompareRounds", "RoundRevisions", "ScoreRound", SEPARATOR,
         # the evaluation of forecasts (in Forecast itself until 0.1.0a30)
-        ("Evaluate", ["RunBacktest", "PlotBacktests", "CombineForecasts", "CompareBacktests", "CompareManyForecasts",
-                      "SuperiorPredictiveAbility", "EvaluateProbabilityForecasts", "EvaluateEarlyWarning"]), SEPARATOR,
+        ("Evaluate", ["RunBacktest", "PlotBacktests", "CombineForecasts", "RaceLearners", "CompareBacktests", "CompareManyForecasts",
+                      "SuperiorPredictiveAbility", "EvaluateProbabilityForecasts", "DensityCalibration",
+                      "EvaluateEarlyWarning"]), SEPARATOR,
         # where a nowcast starts: dialogs of Data → Real-time data and Estimate → Mixed frequency (which keep their own places)
         ("Nowcasting", [Also("DataAsOf", "Prepare as-of data...", ("as of", "as-of", "snapshot", "vintage", "data as known")),
                         Also("FitDynamicFactor", "Estimate a nowcast...", ("nowcast", "nowcasting", "dynamic factor")),
@@ -169,6 +170,8 @@ SEARCH_TERMS: dict[str, tuple[str, ...]] = {
     "GeneralisedImpulseResponses": ("generalised impulse responses", "girf", "koop pesaran potter", "threshold responses"),
     "VARLagOrder": ("vecm lag selection", "vecm lag order", "lag length", "lag order"),
     "ChoiceMargins": ("conditional logit marginal effects", "clogit effects", "elasticities", "odds ratios"),
+    "DensityCalibration": ("pit histogram", "pit test", "knuppel", "rossi sekhposyan", "calibration test", "weighted crps",
+                           "tail crps", "threshold-weighted crps", "density forecast evaluation"),
     "EvaluateProbabilityForecasts": ("binary forecast scores", "brier score", "roc area", "score probability forecasts"),
     # one dialog since 0.1.0a30, with a Source; each source was a dialog of its own: their labels find it
     "ReleaseCalendarFromTable": ("release calendar from a table", "release calendar from fred", "release calendar from rules",

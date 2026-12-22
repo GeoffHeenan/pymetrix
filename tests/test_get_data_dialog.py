@@ -53,7 +53,7 @@ def test_search_basket_and_read_record_an_ordinary_dataset_read(net, qapp):
     read = []
     g = _dialog(s, on_read=read.extend)
     sources = [g.source.itemData(i) for i in range(g.source.count())]
-    assert sources[:5] == ["sdmx", "fred", "worldbank", "philly", "dbnomics"]
+    assert sources[:7] == ["sdmx", "fred", "worldbank", "philly", "rates", "emerging", "dbnomics"]
     asked = len(net)
     g.set_source("philly")
     g.wait()
@@ -397,6 +397,24 @@ def test_searching_fred_without_a_key_points_to_the_key_box(net, qapp):
     assert "API key above" in g.last_error and "Series browser" not in g.last_error
 
 
+def test_a_refused_fred_download_says_how_to_get_a_key(net, qapp, monkeypatch):
+    """Without a key, FRED's CDN refusing the anonymous download (HTTP 403) shows the same message as fred:// does in
+    code: get a free key, and give it in the key box or as FRED_API_KEY."""
+    from pymetrix.ext import connectors as ext
+
+    def refused(url):
+        net.append(url)
+        raise ConnectionError(f"HTTP 403 Forbidden ({url})")
+
+    monkeypatch.setattr(ext, "_get", refused)
+    s = Session()
+    g = _dialog(s)
+    g.add([K.Description("fred", "GDPC1", title="Real Gross Domestic Product", frequency="Quarterly")])
+    assert g.read() == []
+    assert g.last_error == ext.fred_refused_message("GDPC1") and "Data → Get data…" in g.last_error
+    assert any("fredgraph.csv?id=GDPC1" in u for u in net)
+
+
 def test_a_long_title_leaves_the_codes_in_view(net, qapp):
     g = _dialog()
     g.dialog.show()
@@ -460,6 +478,99 @@ def test_the_dialog_opens_on_the_source_chosen_last(net, qapp):
     again = _dialog()
     assert again.scheme() == "philly"
     again.dialog.reject()
+
+
+def test_the_rates_group_browses_searches_and_reads_each_series_by_its_own_connector(net, qapp, monkeypatch):
+    """Rates and markets: one tree of several sources, each series kept with its own scheme (treasury://, nyfed://,
+    boc://...), and read by its own connector."""
+    import test_connectors_rates as R
+
+    from pymetrix.ext import rates
+
+    def fetch(url):
+        for pattern, answer in R.ROUTES:
+            if pattern in url:
+                return answer(url) if callable(answer) else (R.FIX / answer).read_bytes()
+        raise AssertionError(url)
+
+    monkeypatch.setattr(rates, "_fetch", fetch)
+    s = Session()
+    g = _dialog(s)
+    g.set_source("rates")
+    g.wait()
+    assert [g.tree.topLevelItem(i).data(0, 0x0100) for i in range(g.tree.topLevelItemCount())][:3] == ["treasury", "nyfed", "gsw"]
+    g.open_node("treasury")
+    g.wait()
+    g.open_node("treasury/par")
+    g.wait()
+    g._tree_activated(g.find_item("treasury://par_10y"))  # a double-click: described, then added
+    g.wait()
+    g.open_node("boc")
+    g.wait()
+    g._tree_activated(g.find_item("boc://AVG.INTWO"))
+    g.wait()
+    g.search("secured overnight financing")
+    g.wait()
+    assert g.results[0].address == "nyfed://sofr"
+    g.select_rows([0])
+    g.wait()
+    assert "newyorkfed.org" in g.details.toPlainText()
+    g.add_selected()
+    assert [(d.address, n) for d, n in g.basket] == [("treasury://par_10y", "par_10y"), ("boc://AVG.INTWO", "avg_intwo"),
+                                                    ("nyfed://sofr", "sofr")]
+    g.name.setText("r")
+    assert g.preview.toPlainText().splitlines() == [
+        "r = Dataset.read('treasury://par_10y', vintage='latest')",
+        "r_2 = Dataset.read('boc://AVG.INTWO', vintage='latest', names={'AVG.INTWO': 'avg_intwo'})",  # Valet names it avg.intwo
+        "r_3 = Dataset.read('nyfed://sofr', vintage='latest')"]
+    g.basket_table.selectRow(1)  # Valet is not recorded here: the Bank of Canada's series leaves the basket
+    g._remove_selected()
+    assert g.read() == ["r", "r_2"] and g.last_error == ""
+    assert s["r"].names == ["par_10y"] and s["r_2"].names == ["sofr"]
+    assert "Dataset.read('nyfed://sofr', vintage='latest')" in s.script()
+
+
+def test_the_emerging_markets_group_browses_searches_every_sgs_series_and_reads(net, qapp, monkeypatch):
+    """Emerging markets: the Banco Central do Brasil, the BCRP and the HKMA in one tree, each series kept with its own
+    scheme (bcb://, bcrp://, hkma://); Source set to the SGS searches every SGS series through its OData service."""
+    import test_connectors_emerging as E
+
+    from pymetrix.ext import emerging
+
+    def fetch(url):
+        for pattern, answer in E.ROUTES:
+            if pattern in url:
+                return answer(url)
+        raise AssertionError(url)
+
+    monkeypatch.setattr(emerging, "_fetch", fetch)
+    s = Session()
+    g = _dialog(s)
+    g.set_source("emerging")
+    g.wait()
+    assert [g.tree.topLevelItem(i).data(0, 0x0100) for i in range(g.tree.topLevelItemCount())] == ["bcb", "bcrp", "hkma"]
+    g.open_node("hkma")
+    g.wait()
+    g.open_node("hkma/hibor")
+    g.wait()
+    g._tree_activated(g.find_item("hkma://hibor_3m"))  # a double-click: described, then added
+    g.wait()
+    g.set_facet("source", "bcb")
+    g.wait()
+    g.search("selic meta")
+    g.wait()
+    assert g.results[0].address == "bcb://432"
+    g.select_rows([0])
+    g.wait()
+    assert "ODbL" in g.details.toPlainText()
+    g.add_selected()
+    assert [(d.address, n) for d, n in g.basket] == [("hkma://hibor_3m", "hibor_3m"), ("bcb://432", "s_432")]
+    g.name.setText("em")
+    assert g.preview.toPlainText().splitlines() == ["em = Dataset.read('hkma://hibor_3m', vintage='latest')",
+                                                    "em_2 = Dataset.read('bcb://432', vintage='latest')"]
+    assert g.read() == ["em", "em_2"] and g.last_error == ""
+    assert s["em"].names == ["hibor_3m"] and s["em_2"].names == ["s_432"]
+    assert "non-commercial" in s["em"].meta.license
 
 
 @pytest.mark.parametrize("entry", ["get_data_qt:get_data"])

@@ -548,6 +548,11 @@ BUILDERS: dict[str, Callable[[], Any]] = {
     "FittedDynamicFactor": lambda: (lambda mq: __import__("pymetrix").DynamicFactor(monthly=["gr", "pmi"], quarterly=["gy"]).fit(mq[1], mq[0]))(_monthly_quarterly()),
     "FittedDisaggregation": lambda: __import__("pymetrix").TemporalDisaggregation("c ~ y").fit(_macro().to_freq("Y", how="sum").keep("c"), _macro()),
     "Reconciliation": lambda: __import__("pymetrix").reconcile(_macro().with_series(cg="c + g"), ["c", "g"], "cg", _macro().to_freq("Y", how="sum").keep("c")),
+    "Paths": lambda: __import__("pymetrix").TemporalDisaggregation("c ~ y").fit(_macro().to_freq("Y", how="sum").keep("c"), _macro()).draws(50, seed=1),
+    "FittedJointDisaggregation": lambda: __import__("pymetrix").JointDisaggregation(["c ~ g", "i ~ g"]).fit(_macro().to_freq("Y", how="sum").keep("c", "i"), _macro()),
+    "DisaggregationAverage": lambda: __import__("pymetrix").average_disaggregations([__import__("pymetrix").TemporalDisaggregation("c ~ y"), __import__("pymetrix").TemporalDisaggregation("c ~ y", method="fernandez")], _macro().to_freq("Y", how="sum").keep("c"), _macro()),
+    "DisaggregationStudy": lambda: __import__("pymetrix").pseudo_disaggregation(_macro(), [__import__("pymetrix").TemporalDisaggregation("c ~ y")]),
+    "PathSensitivity": lambda: __import__("pymetrix").TemporalDisaggregation("c ~ y").fit(_macro().to_freq("Y", how="sum").keep("c"), _macro()).draws(20, parameters=True, seed=1).propagate("c ~ y", _macro()),
     "LinearSolution": _solution,
     "FittedDSGEVAR": _dsge_var,
     "SteadyState": lambda: _nk().model.steady_state(),
@@ -634,7 +639,7 @@ BUILDERS: dict[str, Callable[[], Any]] = {
     "MertonModel": lambda: _merton(),
     "FittedVolSurface": lambda: __import__("pymetrix").vol_surface(_quotes(), "price", "strike", "expiry", spot=100, rate=0.02, model="sabr"),
     "RiskForecast": lambda: __import__("pymetrix").value_at_risk(__import__("pymetrix").Dataset.example("sample_macro").with_series(gy="dlog(y)"), "gy", method="normal", window=40),
-    "GrowthAtRisk": lambda: __import__("pymetrix").growth_at_risk(_gar_data(), "g", ["nfci"], horizons=(1,)),
+    "AtRisk": lambda: __import__("pymetrix").at_risk(_gar_data(), "g", ["nfci"], horizons=(1,)),
     "FittedSmoothTransitionAR": lambda: __import__("pymetrix").SmoothTransitionAR("g", lags=1).fit(_gar_data()),
     "ProxySVAR": lambda: _proxy(),
     "SimulationEstimate": lambda: _simulation(),
@@ -706,6 +711,10 @@ BUILDERS: dict[str, Callable[[], Any]] = {
         __import__("pymetrix").Equation("dlog(c) ~ dlog(y) + dlog(i) + dlog(g) + dlog(c)[-1]").fit(_macro(), method=__import__("pymetrix").Lasso()),
         draws=5, folds=5)} if __import__("importlib.util").util.find_spec("sklearn") else {}),
     "RoundingDiagnostics": lambda: __import__("pymetrix").rounding_diagnostics(_macro().derive(gr="round(g, 0)"), "gr", bases=(5, 10)),
+    "LearnerRace": lambda: __import__("pymetrix").learner_race(
+        "g ~ g[-1] + y[-1]", _macro(), ("2019Q1", "2021Q4"),
+        learners={"ols": None, "AR(1)": __import__("pymetrix").SARIMA(series="g")}, horizon=2, mcs=False),
+    "StationarityTable": lambda: __import__("pymetrix").stationarity_table(_macro(), ["c", "y", "g"], log=["c", "y"]),
     "ConformalIntervals": lambda: __import__("pymetrix").conformal(
         __import__("pymetrix").Equation("dlog(c) ~ dlog(y) + dlog(c)[-1]").fit(_macro(), span=("2000Q1", "2021Q4")), _macro(),
         ("2022Q1", "2024Q4")),
@@ -896,6 +905,36 @@ if __import__("importlib.util").util.find_spec("pymetrix_text") is not None:
         "TopicShares": lambda: _text_topics().shares(),
         "TopicComparison": lambda: __import__("pymetrix_text").TopicModel(seed=1, iterations=20).compare(
             _text_corpus().where(kind="statement").clean().terms(min_df=2, max_df=0.9), topics=(2, 3)),
+    })
+
+
+# the mixed-frequency plugin's results, where it is installed: its simulated example data, kept small
+@functools.cache
+def _mixedfreq_fit() -> Any:
+    from pymetrix_mixedfreq import MixedFrequencyRegression, example_data
+
+    return MixedFrequencyRegression("cons ~ income + remit", lags=1).fit(*example_data(years=12))
+
+
+@functools.cache
+def _mixedfreq_dfm() -> Any:
+    from pymetrix_mixedfreq import AnnualTargetDFM, example_economy
+
+    annual, quarterly, _ = example_economy(years=10, indicators=3)
+    return AnnualTargetDFM(["cons", "inv", "gov"], ["x1", "x2", "x3"], total="gdp", errors="white").fit(annual, quarterly)
+
+
+if __import__("importlib.util").util.find_spec("pymetrix_mixedfreq") is not None:
+    BUILDERS.update({
+        "FittedMixedFrequency": _mixedfreq_fit,
+        "BootstrapResult": lambda: _mixedfreq_fit().bootstrap(5, seed=1),
+        "AggregatedARMA": lambda: __import__("pymetrix_mixedfreq").aggregate_arma(ar=[0.8], ma=[0.3], k=4),
+        "AggregatedVAR": lambda: __import__("pymetrix_mixedfreq").aggregate_var([[0.5, 0.1], [0.0, 0.3]], np.eye(2), k=3),
+        "RecoveryExperiment": lambda: __import__("pymetrix_mixedfreq").recovery_experiment(
+            replications=2, years=12, methods=("annual", "direct"), seed=1),
+        "FittedAnnualTargetDFM": _mixedfreq_dfm,
+        "FittedMultiCountryBVAR": lambda: __import__("pymetrix_mixedfreq").MultiCountryBVAR(
+            ["gdp", "inflation"], draws=60, burn=20).fit(__import__("pymetrix_mixedfreq").example_countries(countries=3, years=10)),
     })
 
 

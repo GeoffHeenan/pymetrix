@@ -255,6 +255,10 @@ class FitMixedFrequencyBVAR(_Runs, Command):
     quarterly averages imposed exactly. The nowcast and its band come from those draws. Use growth rates (own-lag
     prior mean 0); Choose the tightness by the marginal likelihood picks the overall tightness once, after the
     burn-in. A long sample with many series is slow: about 20 ms a draw for three series over 25 years.
+
+    The same model runs on quarterly indicators with annual figures (or monthly with annual): the frequencies come
+    from the two datasets. In Python, ``prior=SteadyStatePrior(mean=..., sd=...)`` puts a prior on each variable's
+    long-run mean instead (Villani 2009).
     """
 
     maturity: ClassVar[str] = "beta"
@@ -270,8 +274,9 @@ class FitMixedFrequencyBVAR(_Runs, Command):
     tightness: Annotated[float, Widget("number", min=1e-4, max=10, step=0.05, help="the Minnesota prior's overall tightness (lambda); "
                                                                                     "smaller shrinks more")] = 0.2
     optimize: Annotated[bool, Widget("checkbox", help="choose the tightness by the marginal likelihood, once, after the burn-in")] = False
-    aggregation: Annotated[Literal["mean", "growth"], Widget("choice", help="mean: the quarter's three months averaged; growth: Mariano "
-                                                                            "and Murasawa's weights, for growth rates of levels")] = "mean"
+    aggregation: Annotated[Literal["mean", "sum", "growth"], Widget("choice", help="mean: the quarter's months averaged; sum: "
+                                                                                   "added (flows); growth: Mariano and Murasawa's "
+                                                                                   "weights, for growth rates of levels")] = "mean"
     draws: Annotated[int, Widget("number", min=1, max=100000, help="draws kept after the burn-in")] = 1000
     burn: Annotated[int, Widget("number", min=0, max=100000, help="draws discarded at the start")] = 500
     name: str = "mfbvar"
@@ -1001,6 +1006,63 @@ def _codes(text: str) -> dict[str, int]:
         series, _, code = part.partition("=")
         out[series.strip()] = int(code.strip())
     return out
+
+
+@command(menu="Test/Stationarity table...", id="pymetrix:stationarity_table")
+@dataclass(frozen=True)
+class UnitRootTable(_Runs, Command):
+    """ADF and KPSS for each series of a panel, at its level and differences: the order of integration and the transformation code.
+
+    Each series is tested as it is, then differenced once and twice (up to Most differences), until the rule says it
+    is stationary: KPSS does not reject (the rule of R's ndiffs), ADF rejects a unit root, or both. Trend sets the
+    terms for the levels (ct for trending series); differences are tested with a constant. Series ticked under Log are
+    logged first (or every series with positive values). The code is FRED-MD's: 1, 2, 3 for 0, 1, 2 differences, or
+    4, 5, 6 when logged; apply them with Data → Transform → Apply transformation codes…, or in code with ``table.apply(data)``.
+
+    Read it as a screen: the tests have low power near a unit root, a break makes ADF fail to reject, and with many
+    series some decisions are wrong by chance. Keep the codes, so a later run with more data transforms the same way.
+    """
+
+    maturity: ClassVar[str] = "beta"
+    topics: ClassVar[tuple[str, ...]] = ("unit-roots", *_REAL_TIME_TOPICS)
+
+    data: Annotated[str, Widget("object", source="Dataset", help="the panel")] = "data"
+    series: Annotated[str, Widget("series", depends_on="data", multiple=True, help="the series to test; empty = every numeric series")] = ""
+    trend: Annotated[Literal["c", "ct"], Widget("choice", help="the levels' terms: c a constant, ct with a linear trend (trending series)")] = "c"
+    rule: Annotated[Literal["kpss", "adf", "both"], Widget("choice", help="stationary when: kpss, KPSS does not reject; adf, ADF rejects a unit root; "
+                                                                           "both, ADF rejects and KPSS does not (stricter)")] = "kpss"
+    alpha: Annotated[float, Widget("number", min=0.01, max=0.1, step=0.01, help="the tests' level; KPSS's p-value is tabulated from 0.01 to 0.10")] = 0.05
+    max_diff: Annotated[int, Widget("number", min=0, max=2, advanced=True, help="the most differences tried")] = 2
+    log: Annotated[str, Widget("series", depends_on="data", multiple=True, help="series to log before testing")] = ""
+    log_positive: Annotated[bool, Widget("checkbox", help="log every series whose values are all positive (instead of ticking them)")] = False
+    name: str = "stationarity"
+
+    def validate(self, session: Session) -> list[str]:
+        data = session.objects.get(self.data)
+        if data is None or not hasattr(data, "names"):
+            return [f"no dataset named {self.data!r}"]
+        named = _names(self.series) + _names(self.log)
+        errors = [f"no series {s!r} in {self.data}" for s in named if s not in data.names]
+        if self.log.strip() and self.log_positive:
+            errors.append("tick the series to log, or log every positive series, not both")
+        return errors
+
+    def to_call(self) -> Any:
+        from ..codec import Ref
+
+        more: dict[str, Any] = {}
+        if self.series.strip():
+            more["names"] = _names(self.series)
+        for key, default in (("trend", "c"), ("alpha", 0.05), ("rule", "kpss"), ("max_diff", 2)):
+            if getattr(self, key) != default:
+                more[key] = getattr(self, key)
+        if self.log_positive:
+            more["log"] = True
+        elif self.log.strip():
+            more["log"] = _names(self.log)
+        from ..calls import make_call
+
+        return make_call("pymetrix:stationarity_table", output=self.name, recorded_by=self.command_id, data=Ref(self.data), **more)
 
 
 @command(menu="Data/Apply transformation codes...")

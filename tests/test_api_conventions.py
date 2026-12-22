@@ -49,6 +49,11 @@ ALLOWED: dict[tuple[str, str], str] = {
     ("pymetrix.ml_conformal.conformal", "alpha"): "conformal prediction states its guarantee as 1 - alpha",
     ("pymetrix.ext.sklearn.FittedLearner.conformal", "alpha"): "conformal prediction: 1 - alpha",
     ("pymetrix.simulation.MonteCarlo", "reps"): "replications of a simulation study, each a full estimation",
+    ("pymetrix.disaggregation_study.pseudo_disaggregation", "replications"): "repeats of a scenario, each a full set of fits; "
+                                                                             "draws are a Paths' simulated histories",
+    ("pymetrix.disaggregation_study.DisaggregationStudy", "replications"): "the study's repeats of each scenario (see pseudo_disaggregation)",
+    ("pymetrix_mixedfreq.experiment.recovery_experiment", "replications"): "replications of a simulation study, each a "
+                                                                           "full set of fits; draws are Chow-Lin paths within one",
     ("pymetrix.ext.sklearn.Bagging", "reps"): "models in the ensemble, not draws of a statistic",
     ("pymetrix.ext.sklearn.FittedLearner.importance", "reps"): "permutation repeats (scikit-learn's n_repeats)",
     ("pymetrix.ext.classifiers.FittedClassifier.importance", "reps"): "permutation repeats (scikit-learn's n_repeats), as a learner's",
@@ -162,8 +167,6 @@ PROPOSED = [
     ("R3", "pymetrix.treatment.treatment_effect", "covariates", "controls"),
     ("R3", "pymetrix.treatment.TreatmentEffect", "covariates", "controls"),
     ("R3", "pymetrix.staggered.staggered_did", "covariates", "controls"),
-    ("R4", "pymetrix.growth_at_risk.growth_at_risk", "predictors", "regressors"),
-    ("R4", "pymetrix.growth_at_risk.GrowthAtRisk", "predictors", "regressors"),
     ("V1", "pymetrix.count_series.acd", "variable", "series"),
     ("V1", "pymetrix.count_series.ach", "variable", "series"),
     ("V1", "pymetrix.count_series.inar", "variable", "series"),
@@ -207,7 +210,6 @@ PROPOSED = [
     ("R2", "dialog GregoryHansenTest", "x", "regressors"),
     ("R3", "dialog FitStaggeredDiD", "covariates", "controls"),
     ("R3", "dialog PropensityWeighting", "covariates", "controls"),
-    ("R4", "dialog FitGrowthAtRisk", "predictors", "regressors"),
     ("V1", "dialog FitBilinear", "variable", "series"),
     ("V1", "dialog FitKernelDensity", "variable", "series"),
     ("V1", "dialog LongMemory", "variable", "series"),
