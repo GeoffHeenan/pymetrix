@@ -1,3 +1,0 @@
-' the consumption model
-:EQ_CONS
-@IDENTITY Y = CONS + INV
