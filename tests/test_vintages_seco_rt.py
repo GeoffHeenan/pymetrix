@@ -8,7 +8,6 @@ import io
 from pathlib import Path
 
 import numpy as np
-import openpyxl
 import pandas as pd
 import pytest
 
@@ -16,6 +15,8 @@ from pymetrix import Dataset, connectors
 from pymetrix.errors import NotFoundError, SpecificationError
 from pymetrix.ext import seco_rt
 from pymetrix.vintages import VintageError, clear_vintage_cache, read_vintages, vintage_cache_info
+
+openpyxl = pytest.importorskip("openpyxl")  # the workbook is read with it (pymetrix[excel])
 
 FIX = Path(__file__).parent / "fixtures" / "connectors"
 BOOK = (FIX / "seco_rt.xlsx").read_bytes()
