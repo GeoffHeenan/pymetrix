@@ -20,6 +20,11 @@
 
 ### Changed
 
+- **`PlannedError` is deprecated, to be removed in 0.2.** pymetrix has not raised it since 0.1.0a30 (a request it
+  cannot meet is a `SpecificationError` naming what it takes). Raising it or subclassing it now warns
+  `DeprecationWarning`; importing it and catching it stay silent, so code that catches it keeps working until 0.2
+  (docs/design/beta-plan.md, decision 17). The package docstring no longer says unbuilt features are exported as
+  placeholders raising `NotImplementedError`.
 - **`FactorModel` is the core's.** `pymetrix.FactorModel` (factor analysis, `pymetrix.factors`) stays as it was;
   pymetrix-finance's CAPM and Fama-French factor model, which pymetrix listed among the names it hands on from the
   plugin but could never reach under the core's name, is `pymetrix_finance.FactorModel` only, as it already was in

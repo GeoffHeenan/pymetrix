@@ -4,9 +4,9 @@ Four verbs cover the package: ``fit`` (specification + data -> fitted object),
 ``solve`` (model + data -> Solution), ``predict``/``forecast``, and
 ``linearize``/``steady_state``.
 
-Only working features are exported here. Planned ones (GMM, quantile regression,
-principal components and factor models, Monte Carlo, sign restrictions) exist in
-their modules as placeholders that raise ``NotImplementedError`` naming the build stage.
+Only working features are exported here, each with a maturity tier (stable, beta or
+experimental; its help shows it): docs/features.md lists them, and docs/stability.md
+says what each tier promises.
 """
 
 from ._version import __version__

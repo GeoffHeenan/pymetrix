@@ -145,7 +145,7 @@ is written at each save in a project's `save_log` and in a saved result's manife
 - `SpecificationError` (a formula or option that cannot be used)
 - `ModelError`
 - `ExpressionError`
-- `PlannedError` (a feature not built yet)
+- `PlannedError` (deprecated: pymetrix no longer raises it, and 0.2 removes it)
 
 Each is still the
 built-in kind (`ValueError`, `KeyError`, `NotImplementedError`), so existing
