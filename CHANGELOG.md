@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Added
+
+- **Functions and recorded calls carry a maturity tier, as classes do** (extension API 1.23, additive).
+  `@maturity("beta")` (`pymetrix.extension.maturity`) sets a function's tier (stable, beta or experimental) and adds
+  it to its docstring, so `help()` shows it as a class's help page does; docs/features.md's test now holds rows to
+  the functions they name as well as the classes. Plugins can tier their functions the same way
+  (docs/design/beta-plan.md, decision 5).
+
 ### Changed
 
 - **The public modules are declared.** `pymetrix._public.PUBLIC_MODULES` lists them: the public modules for plugins

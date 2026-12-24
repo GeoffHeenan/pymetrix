@@ -7346,6 +7346,8 @@ names that stay put as pymetrix changes:
   smoother, with GLS's estimates; draws from the simulation smoother. `pymetrix.extension.TimeVaryingSystem` (the
   time-varying state-space engine: exact diffuse filter, smoother, likelihoods, simulation smoother) and
   `conversion_for` (how a series' low-frequency values aggregate its periods), as the mixed-frequency plugin uses
+- (API 1.23) `@maturity("beta")`: a function's or recorded call's maturity tier (stable, beta or experimental), as a
+  class declares its own with `maturity: ClassVar[str]`; `help()` shows it
 
 Its other imports come from the stable modules,
 `pymetrix.extension.STABLE`: `pymetrix` itself, `errors`, `data`, `output`, `figures`, `estimation`, `statespace`,

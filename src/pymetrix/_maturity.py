@@ -1,0 +1,61 @@
+"""Maturity tiers (docs/features.md; docs/design/beta-plan.md, decisions 4 and 5; GOVERNANCE.md, Decided 8).
+
+A tier is one of ``TIERS``. A class declares its own (``maturity: ClassVar[str] = "beta"``); a function or recorded call
+is given one by ``@maturity("beta")``, which sets the same attribute and adds the tier to its docstring, so ``help()``
+shows it as a class's help page does. ``tier_of`` reads either.
+
+What each tier promises during the beta (the stability page says the same):
+
+- stable: no removal or rename within 0.1; additions only;
+- beta: a rename or removal only through a deprecation;
+- experimental: may change or go, with a CHANGELOG entry.
+
+In every tier a result may change as a bug fix, marked "results change" in the CHANGELOG.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any, TypeVar
+
+TIERS = ("experimental", "beta", "stable")  # least mature first
+
+MATURITY = {
+    "stable": "checked against an independent implementation and on the main, well-used path",
+    "beta": "validated in tests, little use so far",
+    "experimental": "working but thinly checked, likely to change",
+}
+"""What each tier means; docs/features.md defines them."""
+
+F = TypeVar("F", bound=Callable[..., Any])
+
+__all__ = ["MATURITY", "TIERS", "maturity", "tier_of"]
+
+
+def maturity(tier: str) -> Callable[[F], F]:
+    """``@maturity("beta")``: a function's (or recorded call's) maturity tier, as a class declares its own with
+    ``maturity: ClassVar[str]``. Sets ``fn.maturity`` and adds a line with the tier to the docstring; returns the
+    function itself. Put it above or below ``@api``: either way the attribute reaches the function users call."""
+    if tier not in TIERS:
+        from .errors import SpecificationError
+
+        raise SpecificationError(f"a maturity tier is one of {', '.join(TIERS)}, not {tier!r}")
+
+    def mark(fn: F) -> F:
+        fn.maturity = tier  # type: ignore[attr-defined]
+        line = f"Maturity: {tier} ({MATURITY[tier]})."
+        doc = fn.__doc__ or ""
+        if line not in doc:
+            # indented as the docstring's own lines after the first, so inspect.cleandoc keeps its layout
+            rest = [ln for ln in doc.splitlines()[1:] if ln.strip()]
+            indent = min((len(ln) - len(ln.lstrip()) for ln in rest), default=0)
+            fn.__doc__ = f"{doc.rstrip()}\n\n{' ' * indent}{line}" if doc.strip() else line
+        return fn
+
+    return mark
+
+
+def tier_of(obj: Any) -> str:
+    """The tier ``obj`` declares itself (a class's ``maturity``, or a function's from ``@maturity``), or "" for none."""
+    found = getattr(obj, "maturity", "") if isinstance(obj, type) or callable(obj) else ""
+    return found if isinstance(found, str) and found in TIERS else ""
