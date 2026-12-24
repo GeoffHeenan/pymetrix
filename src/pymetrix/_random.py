@@ -40,6 +40,7 @@ from typing import Any
 import numpy as np
 
 from .errors import SpecificationError
+from ._maturity import maturity
 
 __all__ = ["GENERATORS", "generator", "get_random_generator", "random_generator", "seed_sequence", "set_random_generator"]
 
@@ -71,11 +72,13 @@ def _initial() -> str:
 _CURRENT = _initial()
 
 
+@maturity("beta")
 def get_random_generator() -> str:
     """The bit generator pymetrix draws with: ``"pcg64"`` (the default), ``"mt19937"``, ``"philox"`` or ``"sfc64"``."""
     return _CURRENT
 
 
+@maturity("beta")
 def set_random_generator(name: str) -> str:
     """Choose the bit generator for every random draw pymetrix makes from now on; returns the previous one.
 
@@ -87,6 +90,7 @@ def set_random_generator(name: str) -> str:
     return previous
 
 
+@maturity("beta")
 @contextlib.contextmanager
 def random_generator(name: str) -> Iterator[str]:
     """Use another bit generator inside the block, then go back to the one before."""

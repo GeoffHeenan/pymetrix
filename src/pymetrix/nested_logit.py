@@ -40,6 +40,7 @@ from . import _choice, _micro
 from ._api import api
 from .errors import PyMetrixError, SpecificationError
 from .output import Table
+from ._maturity import maturity
 
 if TYPE_CHECKING:
     from .data import Dataset
@@ -371,6 +372,7 @@ def _maximise(theta0: np.ndarray, X: np.ndarray, available: np.ndarray, chosen: 
     return theta, H, int(res.nit), ok
 
 
+@maturity("beta")
 @api("pymetrix:nested_logit")
 def nested_logit(data: Dataset, choice: str, regressors: Sequence[str] = (), nests: str | Mapping[Any, Sequence[Any]] = "",
                  case: str | None = None, alternative: str | None = None, alternative_constants: bool = False,

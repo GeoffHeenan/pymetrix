@@ -37,6 +37,7 @@ from ..output import Table
 from ..plugins import register
 from ..results import BackendResult
 from .sklearn import _FOLDS, PLUGIN, FittedLearner, _changed, _scaled, time_series_folds, tree_table
+from .._maturity import maturity
 
 if TYPE_CHECKING:
     from ..data import Dataset
@@ -56,6 +57,7 @@ _TOPICS = ("machine-learning-classifiers", "learner-tuning")
 # scores
 
 
+@maturity("beta")
 def classification_scores(proba: Any, outcome: Any, threshold: float = 0.5) -> dict[str, float]:
     """Log loss, Brier score, ROC area (AUC) and accuracy of class probabilities ``proba`` (n by K, columns in class
     order) for ``outcome`` (class codes 0 .. K-1). Log loss: -mean log p(observed class), probabilities clipped to

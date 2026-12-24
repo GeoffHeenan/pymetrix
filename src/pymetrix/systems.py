@@ -91,6 +91,7 @@ class _SystemMethod:
 class SystemOLS(_SystemMethod):
     """Each equation by least squares, but jointly, so that parameters can be shared or restricted across
     equations. Standard errors allow for errors correlated across equations."""
+    maturity: ClassVar[str] = "beta"
 
     label: ClassVar[str] = "Least squares (each equation)"
     topics: ClassVar[tuple[str, ...]] = ("systems", "least-squares")
@@ -100,6 +101,7 @@ class SystemOLS(_SystemMethod):
 class TwoSLS(_SystemMethod):
     """Each equation by two-stage least squares with the system's instruments, jointly (shared parameters
     and restrictions allowed)."""
+    maturity: ClassVar[str] = "beta"
 
     label: ClassVar[str] = "Two-stage least squares (each equation)"
     topics: ClassVar[tuple[str, ...]] = ("systems", "instrumental-variables")
@@ -111,6 +113,7 @@ class SUR(_SystemMethod):
     """Seemingly unrelated regressions (Zellner): generalised least squares allowing for errors correlated
     across equations. More precise than equation-by-equation least squares when the equations have
     different regressors and their errors are correlated. Iterated, it is maximum likelihood."""
+    maturity: ClassVar[str] = "beta"
 
     label: ClassVar[str] = "Seemingly unrelated regressions (SUR)"
     topics: ClassVar[tuple[str, ...]] = ("systems",)
@@ -122,6 +125,7 @@ class ThreeSLS(_SystemMethod):
     """Three-stage least squares (Zellner and Theil): SUR on equations whose regressors are endogenous,
     using the system's instruments. Consistent with endogenous regressors, and efficient among
     instrumental-variable estimators of the system when the errors are homoskedastic."""
+    maturity: ClassVar[str] = "beta"
 
     label: ClassVar[str] = "Three-stage least squares (3SLS)"
     topics: ClassVar[tuple[str, ...]] = ("systems", "instrumental-variables")
@@ -134,6 +138,7 @@ class FIML(_SystemMethod):
     """Full-information maximum likelihood: the whole simultaneous system, identities included, by maximum
     likelihood under normal errors. Efficient when the model is right, but a misspecified equation can bias the
     others; needs as many equations (with identities) as endogenous variables, and no instruments."""
+    maturity: ClassVar[str] = "beta"
 
     label: ClassVar[str] = "Full-information maximum likelihood (FIML)"
     topics: ClassVar[tuple[str, ...]] = ("systems", "instrumental-variables", "maximum-likelihood")
@@ -155,6 +160,7 @@ _REF = re.compile(r"\b([A-Za-z_]\w*)\.([A-Za-z_]\w*)\b")
 @dataclass(frozen=True, eq=False)
 class System:
     """Equations estimated together. ``equations`` is a list (named by their targets) or a mapping of names."""
+    maturity: ClassVar[str] = "beta"
 
     code_positional: ClassVar[int] = 1  # generated code gives the first field by position: System(...)
 

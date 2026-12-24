@@ -126,6 +126,7 @@ import pandas as pd
 from ._api import api
 from ._calendar import calendar_grid
 from .errors import DataError, SpecificationError
+from ._maturity import maturity
 
 if TYPE_CHECKING:
     from .data import Dataset
@@ -266,6 +267,7 @@ def _float(x: Any, what: str) -> pd.Series:
     return x.astype(float)
 
 
+@maturity("beta")
 def rebase(x: pd.Series | pd.DataFrame, base: Any, value: float = 100.0) -> pd.Series | pd.DataFrame:
     """``x`` (a series, or each column of a frame) scaled to average ``value`` over ``base``: a period (``2020``,
     ``"2020Q1"``) whose periods of the data are averaged, or a span (``"2019:2021"``, or a pair)."""
@@ -312,6 +314,7 @@ def _factor(old: pd.Series, new: pd.Series, mask: np.ndarray, method: str) -> fl
     return b / a
 
 
+@maturity("beta")
 def link_factor(old: pd.Series, new: pd.Series, at: Any = None, method: SpliceMethod = "ratio") -> float:
     """The factor that links ``old`` to ``new`` at the overlap ``at`` (a period, or a span averaged; the first period
     both have by default): ``mean(new) / mean(old)`` there, or ``mean(new) - mean(old)`` with ``method="difference"``."""
@@ -319,6 +322,7 @@ def link_factor(old: pd.Series, new: pd.Series, at: Any = None, method: SpliceMe
     return _factor(old, new, _overlap(old, new, at), method)
 
 
+@maturity("beta")
 def splice(old: pd.Series, new: pd.Series, at: Any = None, method: SpliceMethod = "ratio", backcast: bool = True) -> pd.Series:
     """One series from a discontinued ``old`` and its replacement ``new``, linked at the overlap ``at`` (a period, or a
     span averaged; the first period both have by default). ``backcast``: the new series as it is, and before the
@@ -347,6 +351,7 @@ def splice(old: pd.Series, new: pd.Series, at: Any = None, method: SpliceMethod 
     return out
 
 
+@maturity("beta")
 def deflate(nominal: pd.Series | pd.DataFrame, price: pd.Series, base: Any = None, value: float = 100.0) -> pd.Series | pd.DataFrame:
     """``nominal`` at constant prices: ``nominal * value / price``, the price index (or deflator) equal to ``value`` in
     its reference period; with ``base``, the index is rebased to ``value`` there first, so the result is in the
@@ -358,6 +363,7 @@ def deflate(nominal: pd.Series | pd.DataFrame, price: pd.Series, base: Any = Non
     return n * float(value) / p.reindex(n.index)
 
 
+@maturity("beta")
 def implicit_deflator(nominal: pd.Series, real: pd.Series, value: float = 100.0) -> pd.Series:
     """The implicit price deflator ``value * nominal / real``: the price index a current-price series and its volume
     imply (``value`` where they are equal, in the volume's reference year)."""
@@ -473,6 +479,7 @@ def _index(prices: Any, quantities: Any, values: Any, formula: str, chained: boo
     return rebase(out, reference, value)
 
 
+@maturity("beta")
 def price_index(prices: pd.DataFrame, quantities: pd.DataFrame | None = None, *, values: pd.DataFrame | None = None,
                 formula: Formula = "fisher", chained: bool = False, base: Any = None, value: float = 100.0,
                 weight_period: Any = None) -> pd.Series:
@@ -489,6 +496,7 @@ def price_index(prices: pd.DataFrame, quantities: pd.DataFrame | None = None, *,
     return _index(prices, quantities, values, formula, chained, base, value, "price", weight_period)
 
 
+@maturity("beta")
 def quantity_index(prices: pd.DataFrame, quantities: pd.DataFrame | None = None, *, values: pd.DataFrame | None = None,
                    formula: Formula = "fisher", chained: bool = False, base: Any = None, value: float = 100.0) -> pd.Series:
     """A quantity (volume) index of the items, as ``price_index`` with the roles of prices and quantities swapped:
@@ -496,6 +504,7 @@ def quantity_index(prices: pd.DataFrame, quantities: pd.DataFrame | None = None,
     return _index(prices, quantities, values, formula, chained, base, value, "quantity")
 
 
+@maturity("beta")
 def price_update_weights(weights: Any, prices: pd.DataFrame, weight_period: Any, base: Any,
                          total: float = 100.0) -> pd.DataFrame:
     """Expenditure weights of the weight period b price-updated to the price reference period 0, as the Consumer
@@ -710,6 +719,7 @@ def _chain_method(method: str) -> str:
     return method
 
 
+@maturity("beta")
 def chain_link(values: pd.DataFrame | None = None, prices: pd.DataFrame | None = None, *, quantities: pd.DataFrame | None = None,
                previous_year_prices: pd.DataFrame | None = None, method: ChainMethod = "annual-overlap",
                reference: Any = None, year_start: int | str | None = None) -> pd.DataFrame:
@@ -762,6 +772,7 @@ def fisher_contributions(levels: Any, quantity_relatives: Any, price_relatives: 
     return Q, weight * v * (r - 1.0) / float((weight * v).sum())
 
 
+@maturity("beta")
 def contributions_to_growth(values: pd.DataFrame | None = None, prices: pd.DataFrame | None = None, *,
                             quantities: pd.DataFrame | None = None, previous_year_prices: pd.DataFrame | None = None,
                             method: ContributionMethod = "fisher", year_start: int | str | None = None,
@@ -1028,6 +1039,7 @@ def _common_units(data: Dataset, names: Sequence[str]) -> dict[str, Any]:
     return {}
 
 
+@maturity("beta")
 @api("pymetrix:with_index")
 def with_index(data: Dataset, name: str, prices: str | Sequence[str], quantities: str | Sequence[str] = (), *,
                values: str | Sequence[str] = (), kind: Literal["price", "quantity"] = "price", formula: Formula = "fisher",
@@ -1061,6 +1073,7 @@ def with_index(data: Dataset, name: str, prices: str | Sequence[str], quantities
     return _added(data, out, {name: {"measure": Measure.INDEX, "base_period": _one(bases), "extra": {"index": about}}})
 
 
+@maturity("beta")
 @api("pymetrix:with_chain_linked")
 def with_chain_linked(data: Dataset, name: str, values: str | Sequence[str], prices: str | Sequence[str] = (), *,
                       quantities: str | Sequence[str] = (), previous_year_prices: str | Sequence[str] = (),
@@ -1097,6 +1110,7 @@ def with_chain_linked(data: Dataset, name: str, values: str | Sequence[str], pri
     return _added(data, out, {n: fields for n in out})
 
 
+@maturity("beta")
 @api("pymetrix:with_contributions")
 def with_contributions(data: Dataset, name: str, values: str | Sequence[str], prices: str | Sequence[str] = (), *,
                        quantities: str | Sequence[str] = (), previous_year_prices: str | Sequence[str] = (),

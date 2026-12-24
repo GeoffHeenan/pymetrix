@@ -30,6 +30,7 @@ from pymetrix._lazy import stats as sps
 from ._api import api, renamed_arguments
 from .errors import NotFoundError, SpecificationError
 from .output import Table
+from typing import ClassVar
 
 if TYPE_CHECKING:
     from .data import Dataset
@@ -60,6 +61,7 @@ def lag_weights(kind: str, theta: Sequence[float], K: int) -> np.ndarray:
 @dataclass(frozen=True)
 class MIDAS:
     """``formula``: the low-frequency series on one or more high-frequency indicators (``gdp ~ ip + sales``)."""
+    maturity: ClassVar[str] = "beta"
 
     formula: str
     lags: int = 12

@@ -29,6 +29,7 @@ import pandas as pd
 from ._api import api
 from .errors import NotFoundError, NotSupportedError, PyMetrixError, SpecificationError
 from .output import Table
+from ._maturity import maturity
 
 if TYPE_CHECKING:
     from .data import Dataset
@@ -89,6 +90,7 @@ class DisaggregationAverage:
     """An average of disaggregations (``average_disaggregations``): ``series`` (the weighted average), ``weights`` (by
     specification), ``fits`` (each one, by name), ``validation`` (with validation weights: each specification's
     one-step errors by origin)."""
+    maturity: ClassVar[str] = "beta"
 
     series: pd.Series
     weights: pd.Series
@@ -207,6 +209,7 @@ class DisaggregationAverage:
         return self.summary()._repr_html_()
 
 
+@maturity("beta")
 @api("pymetrix:average_disaggregations")
 def average_disaggregations(specs: Any, low: Dataset, high: Dataset, weights: Any = "equal", *, origins: int | Sequence[Any] | None = None,
                             span: Any = None) -> DisaggregationAverage:

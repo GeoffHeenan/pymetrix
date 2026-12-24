@@ -48,6 +48,7 @@ from .errors import SpecificationError
 from .forms import Widget
 from .output import Table
 from .results import BackendResult
+from ._maturity import maturity
 
 if TYPE_CHECKING:
     from .data import Dataset
@@ -87,6 +88,7 @@ def _values(node: Any, periods: pd.PeriodIndex) -> np.ndarray:
     return intervention_values(node.fn, args, periods)
 
 
+@maturity("experimental")
 @api("pymetrix:intervention")
 def intervention(kind: Literal["pulse", "step", "ramp", "temporary", "seasonal_pulse"], date: Any, index: Any,
                  decay: float | None = None, end: Any = None) -> pd.Series:
@@ -118,6 +120,7 @@ class Transfer:
     """One input of a transfer function: omega(L) / delta(L) L^delay applied to ``input``, an intervention
     (``step("2024Q1")``) or a series of the data; ``num`` is the order of omega(L) (0: one coefficient), ``den`` the
     order of delta(L) (0: no decay; 1: a geometric decay at rate delta)."""
+    maturity: ClassVar[str] = "experimental"
 
     input: str
     num: int = 0
@@ -199,6 +202,7 @@ class TransferFunction:
     ``effects()`` gives each intervention's effect path (permanent and temporary parts, cumulative), ``forecast()``
     carries the dynamics into the forecast periods, ``plot()`` shows the series, its counterfactual and the effect.
     """
+    maturity: ClassVar[str] = "experimental"
 
     label: ClassVar[str] = "Transfer function (intervention) model"
     topics: ClassVar[tuple[str, ...]] = ("interventions",)

@@ -14,6 +14,7 @@ import json
 from typing import Any
 
 from .errors import NotFoundError, SpecificationError
+from ._maturity import maturity
 
 __all__ = ["demo", "demos", "headline", "missing", "needs", "title"]
 
@@ -291,6 +292,7 @@ _CA_BANK_PATH = "rs[2026Q4]=2.48, rs[2027Q1]=2.75"
 _CA_SKEW = "2026Q4=0.2, 2027Q1=0.2, 2027Q2=0.2, 2027Q3=0.2, 2027Q4=0.2"
 
 
+@maturity("beta")
 def demos() -> dict[str, str]:
     """The demo projects: name -> what it shows."""
     return dict(_DEMOS)
@@ -362,6 +364,7 @@ def weo_read(countries: Any) -> str:
     return f"IMF/IMF.RES,WEO/{codes}.{'+'.join(_WEO_SERIES)}.A"
 
 
+@maturity("beta")
 def demo(name: str = "forecast_round", *, live: bool = False, countries: Any = None) -> Any:
     """A new session with the demo's steps already run. The capital inflows and debt sustainability demos can instead
     read the IMF (``live=True``: the same steps on the data as they are today, which File → Refresh data… brings up to

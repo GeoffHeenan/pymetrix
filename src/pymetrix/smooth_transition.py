@@ -59,6 +59,7 @@ def _concentrated(y: np.ndarray, X: np.ndarray, s: np.ndarray, gamma: float, c: 
 @dataclass(frozen=True)
 class SmoothTransitionAR:
     """A two-regime smooth-transition autoregression (LSTAR or ESTAR), by nonlinear least squares."""
+    maturity: ClassVar[str] = "beta"
 
     code_positional: ClassVar[int] = 1  # generated code gives the series by position: SmoothTransitionAR('y')
     label: ClassVar[str] = "Smooth-transition autoregression (STAR)"

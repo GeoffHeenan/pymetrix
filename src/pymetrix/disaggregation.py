@@ -415,6 +415,7 @@ class TemporalDisaggregation:
     Durbin and Koopman's (2002) simulation smoother. Exact constraints, no penalty, and an aggregation matrix whose
     rows cover separate spans.
     """
+    maturity: ClassVar[str] = "beta"
 
     formula: str
     method: Method = "chow-lin"

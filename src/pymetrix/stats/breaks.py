@@ -30,6 +30,7 @@ from ..output import Table
 from .base import Test, TestResult, register
 from .equation_tests import _ols_parts
 from .._random import generator as make_rng
+from .._maturity import maturity
 
 if TYPE_CHECKING:
     from ..figures import Figure
@@ -292,6 +293,7 @@ class StructuralBreaks:
         return f"<StructuralBreaks {self.chosen} chosen ({', '.join(self.dates) or 'none'}) for {self.fit.equation.text}>"
 
 
+@maturity("beta")
 @api("pymetrix:bai_perron")
 def bai_perron(fit: Any, max_breaks: int = 5, trim: float = 0.15) -> StructuralBreaks:
     """Bai-Perron multiple structural breaks in a linear equation (see the module notes)."""

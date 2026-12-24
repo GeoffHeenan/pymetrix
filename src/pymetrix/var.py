@@ -53,6 +53,7 @@ Criterion = Literal["aic", "bic", "hq", "fpe"]
 class Cholesky:
     """Recursive identification; ``order`` lists the variables from most to least exogenous
     (default: the VAR's own order)."""
+    maturity: ClassVar[str] = "stable"
 
     code_positional: ClassVar[int] = 1  # generated code gives the order by position: Cholesky(['y', 'c'])
     order: Sequence[str] = ()
@@ -61,6 +62,7 @@ class Cholesky:
 @dataclass(frozen=True)
 class LongRun:
     """Blanchard-Quah: the long-run effects of the shocks are lower triangular."""
+    maturity: ClassVar[str] = "stable"
 
 
 @dataclass(frozen=True)
@@ -85,6 +87,7 @@ class SignRestrictions:
     kept if every sign holds (shocks keep their columns: no search over columns), with ARW's importance weights; the
     kept draws are resampled by weight (see ``pymetrix.zerosign``). Ordered by their number of zeros, the first shock
     may have n - 1, the next n - 2, and so on."""
+    maturity: ClassVar[str] = "beta"
 
     code_positional: ClassVar[int] = 1  # generated code gives the signs by position: SignRestrictions({...}, horizon=1)
     signs: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)  # shock -> {variable: "+" or "-" (or +1 / -1)}
@@ -191,6 +194,7 @@ class VAR:
     stay in levels, but some tests then lose their usual distributions; difference them, or use a VECM if they
     cointegrate.
     """
+    maturity: ClassVar[str] = "stable"
 
     code_positional: ClassVar[int] = 1  # generated code gives the first field by position: VAR(...)
 
@@ -345,6 +349,7 @@ class Restricted:
     ``zeros`` maps an equation to the regressors left out of it: a variable (all its lags), one lag (``"r[-2]"``), or
     a deterministic or exogenous term (``"const"``). ``block_exogenous`` variables' equations leave out the other
     variables' lags (a small open economy's world block, say)."""
+    maturity: ClassVar[str] = "stable"
 
     zeros: Mapping[str, Sequence[str]] = field(default_factory=dict)
     block_exogenous: Sequence[str] = ()

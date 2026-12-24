@@ -40,6 +40,8 @@ import pandas as pd
 
 from .errors import NotFoundError, SpecificationError
 from .output import Table, _fmt
+from typing import ClassVar
+from ._maturity import maturity
 
 __all__ = ["Report", "ReportTemplate", "report_templates"]
 
@@ -79,6 +81,7 @@ def _all_templates() -> dict[str, ReportTemplate]:
     return out
 
 
+@maturity("stable")
 def report_templates() -> list[str]:
     """The names of the report templates, the built-in ones and plugins'."""
     return list(_all_templates())
@@ -127,6 +130,7 @@ class _Block:
 @dataclass
 class Report:
     """A document of headings, text, tables and figures, saved as .xlsx, .docx, .html or .md."""
+    maturity: ClassVar[str] = "stable"
 
     title: str
     author: str = ""

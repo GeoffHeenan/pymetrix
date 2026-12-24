@@ -36,6 +36,8 @@ import pandas as pd
 from ._api import api, renamed_arguments, renamed_call
 from .errors import SpecificationError
 from .output import Table
+from typing import ClassVar
+from ._maturity import maturity
 
 if TYPE_CHECKING:
     from .data import Dataset
@@ -143,6 +145,7 @@ def _quarterly(low: Dataset, high: Dataset, variable: str, candidates: Sequence[
     return frame
 
 
+@maturity("beta")
 def select_predictors(low: Dataset, high: Dataset, variable: str, candidates: Sequence[str] | None = None, rule: str = "hard",
                       threshold: float = 1.65, keep: int = 5, lags: int = 1, l1_ratio: float = 0.5) -> pd.DataFrame:
     """The selection step of ``TargetedPredictors`` alone: a row per candidate with its statistic (hard: the t-statistic;
@@ -181,6 +184,7 @@ def select_predictors(low: Dataset, high: Dataset, variable: str, candidates: Se
 class TargetedPredictors:
     """Choose the indicators for ``variable`` (Bai and Ng's targeted predictors), then nowcast it with a factor model
     or a bridge equation on those kept. See the module notes."""
+    maturity: ClassVar[str] = "beta"
 
     variable: str
     candidates: tuple[str, ...] | None = None  # the monthly indicators to choose from (default: every series)

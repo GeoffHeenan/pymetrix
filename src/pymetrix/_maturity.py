@@ -11,6 +11,11 @@ What each tier promises during the beta (the stability page says the same):
 - experimental: may change or go, with a CHANGELOG entry.
 
 In every tier a result may change as a bug fix, marked "results change" in the CHANGELOG.
+
+Not every public name needs a tier of its own (``category``): a result takes the tier of the estimator or function that
+made it, and the types of data, output, metadata, errors, sessions and plugins are stable as interfaces (their
+promise is about names and behaviour, not about validated numbers). Every other public name carries a tier;
+tests/test_untiered_names.py fails on one that does not.
 """
 
 from __future__ import annotations
@@ -29,7 +34,12 @@ MATURITY = {
 
 F = TypeVar("F", bound=Callable[..., Any])
 
-__all__ = ["MATURITY", "TIERS", "maturity", "tier_of"]
+# where a type is stable as an interface: data, output, figures, metadata, errors, sessions and commands, saved
+# results, plugins and themes
+INTERFACE_MODULES = ("pymetrix.data", "pymetrix.output", "pymetrix.figures", "pymetrix.metadata", "pymetrix.errors",
+                     "pymetrix.commands", "pymetrix.saved", "pymetrix.plugins", "pymetrix.themes")
+
+__all__ = ["INTERFACE_MODULES", "MATURITY", "TIERS", "category", "maturity", "tier_of"]
 
 
 def maturity(tier: str) -> Callable[[F], F]:
@@ -59,3 +69,33 @@ def tier_of(obj: Any) -> str:
     """The tier ``obj`` declares itself (a class's ``maturity``, or a function's from ``@maturity``), or "" for none."""
     found = getattr(obj, "maturity", "") if isinstance(obj, type) or callable(obj) else ""
     return found if isinstance(found, str) and found in TIERS else ""
+
+
+def category(obj: Any) -> str:
+    """How ``obj`` gets its tier: "tiered" (its own), "result" (a result type: its estimator's or function's tier),
+    "interface" (a type or function of data, output, metadata, errors, sessions or plugins, an exception or an
+    enumeration: stable as an interface), "module" (a module, whose names have their own), or "" (none: a public name
+    that needs a tier)."""
+    import enum
+    import inspect
+
+    if inspect.ismodule(obj):
+        return "module"
+    if tier_of(obj):
+        return "tiered"
+    if isinstance(obj, type):
+        if issubclass(obj, (BaseException, enum.Enum)):
+            return "interface"
+        if obj.__name__.startswith("Fitted") or obj in _result_types():
+            return "result"
+    module = getattr(obj, "__module__", "") or ""
+    if any(module == m or module.startswith(m + ".") for m in INTERFACE_MODULES):
+        return "interface"
+    return ""
+
+
+def _result_types() -> set[type]:
+    """The types with registered views: results, as the app shows them."""
+    from .plugins import registry
+
+    return {e.obj for e in registry("views").entries() if isinstance(e.obj, type)}

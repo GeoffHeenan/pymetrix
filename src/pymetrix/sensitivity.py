@@ -58,6 +58,8 @@ from .results import deprecated_alias
 from ._api import api, renamed_arguments, renamed_call
 from .errors import NotFoundError, SpecificationError
 from .output import Table
+from typing import ClassVar
+from ._maturity import maturity
 
 __all__ = ["EstimateOf", "ForecastAt", "LongRunEffect", "ResponseAt", "SpecificationResults", "Windows", "coefficient",
            "forecast_at", "irf", "long_run", "specification_grid"]
@@ -79,6 +81,7 @@ _APPLIES = {"deterministic": ("equation", "var", "vecm"), "rank": ("vecm",), "id
 @dataclass(frozen=True)
 class EstimateOf:
     """A coefficient of the fit, by the name its summary gives it (``"x"``; a VAR's ``"y: r[-1]"``)."""
+    maturity: ClassVar[str] = "experimental"
 
     name: str
 
@@ -93,6 +96,7 @@ class ResponseAt:
     (20 by default) without one. Shocks named differently under different identifications are given as alternatives,
     ``"r|monetary"``: the first the fit has is used. ``draws``: bootstrap draws for a VAR's or VECM's interval (0: none). A local
     projection's response and shock are its own (left empty, or as the projection names them)."""
+    maturity: ClassVar[str] = "experimental"
 
     shock: str = ""
     response: str = ""
@@ -117,6 +121,7 @@ class LongRunEffect:
     """A long-run multiplier: an equation's sum of the coefficients on ``variable`` and its lags over one less the sum
     on the dependent variable's lags (with a delta-method standard error); a VAR's or VECM's long-run (cumulated, for a
     VAR) response of ``variable`` to a shock to ``shock``."""
+    maturity: ClassVar[str] = "experimental"
 
     variable: str
     shock: str = ""
@@ -129,6 +134,7 @@ class LongRunEffect:
 @dataclass(frozen=True)
 class ForecastAt:
     """The forecast of ``variable`` at the period ``at``, from ``start`` (the period after the fit's sample by default)."""
+    maturity: ClassVar[str] = "experimental"
 
     variable: str
     at: str
@@ -185,6 +191,7 @@ def _quantity_label(q: Any) -> str:
 class Windows:
     """Sample windows over the base's own sample: ``"rolling"`` windows of ``size`` periods, or ``"recursive"`` ones
     from its start, the first ``size`` periods long, each ``step`` periods after the last."""
+    maturity: ClassVar[str] = "experimental"
 
     kind: Literal["rolling", "recursive"] = "rolling"
     size: int = 40
@@ -1096,6 +1103,7 @@ def _expand(dim: str, values: Any, base: _Base, base_fit: Any) -> list[Any]:
     return out
 
 
+@maturity("experimental")
 @renamed_arguments(level="diagnostics_alpha")
 @api("pymetrix:specification_grid", version=2)
 def specification_grid(base: Any, data: Any, vary: Mapping[str, Any] | None = None, quantity: Any = None,

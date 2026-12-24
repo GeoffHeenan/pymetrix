@@ -40,6 +40,7 @@ __all__ = ["FittedMarkovSwitching", "MarkovSwitching"]
 @dataclass(frozen=True)
 class MarkovSwitching:
     """``formula``: the dependent variable on regressors (``growth ~ 1`` for a switching mean)."""
+    maturity: ClassVar[str] = "beta"
 
     formula: str
     regimes: int = 2

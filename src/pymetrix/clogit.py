@@ -38,6 +38,7 @@ from . import _micro
 from ._api import api
 from .errors import PyMetrixError, SpecificationError
 from .output import Table
+from ._maturity import maturity
 
 if TYPE_CHECKING:
     from .data import Dataset
@@ -301,6 +302,7 @@ def _fit(frame: pd.DataFrame, outcome: str, X: np.ndarray, gid: np.ndarray, name
             "iterations": it, "converged": ok, "group_list": groups}
 
 
+@maturity("beta")
 @api("pymetrix:conditional_logit")
 def conditional_logit(data: Dataset, outcome: str, regressors: Sequence[str], group: str | None = None,
                       cov: Literal["hessian", "cluster"] = "hessian") -> FittedConditionalLogit:
@@ -332,6 +334,7 @@ def conditional_logit(data: Dataset, outcome: str, regressors: Sequence[str], gr
                                   out["nobs"], cov, group, None, None, out["iterations"], out["converged"], prov, design)
 
 
+@maturity("beta")
 @api("pymetrix:choice_logit")
 def choice_logit(data: Dataset, choice: str, regressors: Sequence[str] = (), case: str | None = None, alternative: str | None = None,
                  alternative_constants: bool = False, case_variables: Sequence[str] = (), base: Any = None,

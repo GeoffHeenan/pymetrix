@@ -78,6 +78,7 @@ import pandas as pd
 from ._api import api
 from .errors import SpecificationError
 from .output import Table
+from typing import ClassVar
 
 if TYPE_CHECKING:
     from .data import Dataset
@@ -442,6 +443,7 @@ class ComponentBridge:
     pair, a matrix, a frame of historical errors by component, or a ``NowcastBacktest`` of a component bridge.
     ``name``: the aggregate's name. See the module's docstring for the formulas and their approximation errors.
     """
+    maturity: ClassVar[str] = "beta"
 
     components: Mapping[str, Any]
     levels: Mapping[str, str]

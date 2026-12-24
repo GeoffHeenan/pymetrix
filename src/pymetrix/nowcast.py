@@ -891,6 +891,7 @@ class Bridge:
     release depends on which others are out, so the order-free (Shapley) split of the news differs from the split in
     the order published.
     """
+    maturity: ClassVar[str] = "beta"
 
     formula: str
     how: str = "mean"
@@ -1216,6 +1217,7 @@ class DynamicFactor:
     the series' median, after the mask, are set to missing too. What was removed is in ``masked``, the summary and
     the provenance. The same masks and rule apply to the data given to ``update``.
     """
+    maturity: ClassVar[str] = "beta"
 
     monthly: tuple[str, ...]
     quarterly: tuple[str, ...] = ()

@@ -20,6 +20,7 @@ from typing import Any
 import pandas as pd
 
 from .errors import SpecificationError
+from ._maturity import maturity
 
 __all__ = ["SOURCES", "recession_series", "recessions", "turning_points"]
 
@@ -62,6 +63,7 @@ def turning_points(source: str = "nber", freq: Any = "Q") -> pd.DataFrame:
     return pd.DataFrame(table, columns=["peak", "trough"])
 
 
+@maturity("beta")
 def recessions(source: str = "nber", freq: Any = "Q") -> tuple[tuple[str, str, str], ...]:
     """The recessions as (first period, last period, label) at ``freq``: from the period after each peak through the
     trough. Monthly and quarterly use the committee's own dates at that frequency where it publishes them; other
@@ -79,6 +81,7 @@ def recessions(source: str = "nber", freq: Any = "Q") -> tuple[tuple[str, str, s
     return tuple(spans)
 
 
+@maturity("beta")
 def recession_series(data: Any, source: str = "nber") -> pd.Series:
     """1 in recession periods and 0 otherwise, for the periods of ``data`` (a dated dataset, Series or PeriodIndex),
     named ``<source>_recession``; periods before the committee's first date are 0."""

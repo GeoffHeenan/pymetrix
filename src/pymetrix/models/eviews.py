@@ -100,6 +100,7 @@ from typing import Any
 from .._api import api
 from ..errors import SpecificationError
 from .solvers import ModelError
+from .._maturity import maturity
 
 __all__ = ["EViewsXmlModel", "convert_expression", "eviews_series", "eviews_expression", "read_eviews", "read_eviews_sspace", "read_eviews_xml"]
 
@@ -1609,6 +1610,7 @@ def _halves(text: str, at: int) -> list[tuple[str, int]]:
     return [(text[:split[0]], at), (text[split[0] + 1:], at + split[0] + 1)] if len(split) == 1 else []
 
 
+@maturity("experimental")
 @api("pymetrix:read_eviews")
 def read_eviews(source: str | Path, params: Mapping[str, float] | None = None, data: Any = None, span: Any = None,
                 name: str | None = None, frequency: str | None = None) -> Any:
@@ -1636,6 +1638,7 @@ def read_eviews(source: str | Path, params: Mapping[str, float] | None = None, d
     return _template(r, name or (path.stem if path else None), params, data, span)
 
 
+@maturity("experimental")
 @api("pymetrix:eviews_series")
 def eviews_series(model: Any, data: Any) -> Any:
     """``data`` with the series the EViews reader made of ``@trend``, ``@elem`` and ``@seas`` (the exogenous variables
@@ -1869,6 +1872,7 @@ def xml_equation(text: str, coeffs: Mapping[str, float], vectors: set[str], kind
     return built.lhs, built.rhs, built.params
 
 
+@maturity("experimental")
 @api("pymetrix:read_eviews_xml")
 def read_eviews_xml(path: str | Path, mce: bool | list[str] = False, name: str | None = None) -> EViewsXmlModel:
     """Read an XML model file in the format of the Federal Reserve's FRB/US package (``mods/model.xml``) into a
@@ -2130,6 +2134,7 @@ def _sspace(text: str) -> tuple[dict[str, Any], list[_Diag]]:
             "params": sorted(params), "values": out["values"], "ignored": out["ignored"]}, diags
 
 
+@maturity("experimental")
 @api("pymetrix:read_eviews_sspace")
 def read_eviews_sspace(source: str | Path, params: Mapping[str, float] | None = None) -> Any:
     """An EViews state-space object (``sspace``: ``@signal``, ``@state``, ``@ename``, ``@evar var(e) = ...``, errors

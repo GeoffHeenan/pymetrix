@@ -70,6 +70,7 @@ import pandas as pd
 from ._api import api
 from .errors import NotSupportedError, SpecificationError
 from .output import Table
+from ._maturity import maturity
 
 if TYPE_CHECKING:
     from .data import Dataset
@@ -77,6 +78,7 @@ if TYPE_CHECKING:
 __all__ = ["LearnerRace", "default_learners", "learner_race"]
 
 
+@maturity("beta")
 def default_learners(seed: int = 0) -> dict[str, Any]:
     """The default field: least squares, the elastic net (penalty by cross-validation), a random forest, boosted trees
     and nearest neighbours, with their own defaults and ``seed``. Needs scikit-learn (the ``[ml]`` extra)."""
@@ -237,6 +239,7 @@ class LearnerRace:
         return self.summary()._repr_html_()
 
 
+@maturity("beta")
 @api("pymetrix:learner_race")
 def learner_race(formula: str, data: Dataset, origins: tuple[Any, Any], learners: Mapping[str, Any] | None = None, horizon: int = 1,
                  window: int | None = None, benchmark: str | None = None, combine: str = "inverse_mse", min_history: int = 4,

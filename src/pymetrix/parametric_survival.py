@@ -36,6 +36,7 @@ from ._api import api
 from .errors import SpecificationError
 from .output import Table
 from .survival import profiles
+from ._maturity import maturity
 
 if TYPE_CHECKING:
     from .data import Dataset
@@ -371,6 +372,7 @@ class DurationCurves:
         return f"<DurationCurves {self.dist} {self.duration}: {len(self.profiles)} profile(s)>"
 
 
+@maturity("beta")
 @api("pymetrix:duration_model")
 def duration_model(data: Dataset, duration: str, event: str, regressors: Sequence[str] = (),
                    dist: Literal["exponential", "weibull", "lognormal", "loglogistic"] = "weibull",

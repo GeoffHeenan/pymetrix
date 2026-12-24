@@ -62,6 +62,7 @@ def _lags(spec: int | Sequence[int], what: str) -> tuple[int, ...]:
 @dataclass(frozen=True)
 class ARMA:
     """ARMA errors: ``ar`` and ``ma`` are orders, or lists of lags such as ``[1, 4]``."""
+    maturity: ClassVar[str] = "stable"
 
     ar: Annotated[int | Sequence[int], Widget("text", help="AR order, or a list of lags such as [1, 4]")] = 0
     ma: Annotated[int | Sequence[int], Widget("text", help="MA order, or a list of lags")] = 0

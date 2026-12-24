@@ -49,6 +49,7 @@ import pandas as pd
 from scipy import special
 
 from .errors import SpecificationError
+from typing import ClassVar
 
 __all__ = ["Bounds", "SWEEPS"]
 
@@ -60,6 +61,7 @@ UPDATE_SWEEPS = 5  # sweeps per iteration of the Waggoner-Zha sampler that also 
 class Bounds:
     """A range condition: the variable (or shock) is at least ``lower`` and at most ``upper`` in a period; leave one
     out (None) for a one-sided condition. ``Bounds(3, 4)`` is "between 3 and 4"."""
+    maturity: ClassVar[str] = "beta"
 
     lower: float | None = None
     upper: float | None = None

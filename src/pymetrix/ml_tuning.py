@@ -45,6 +45,7 @@ import pandas as pd
 from ._api import api
 from .errors import SpecificationError
 from .output import Table
+from ._maturity import maturity
 
 if TYPE_CHECKING:
     from .data import Dataset
@@ -187,6 +188,7 @@ def _circular_block_length(y: np.ndarray) -> float:
     return float(min(b, bmax))
 
 
+@maturity("beta")
 def block_bootstrap_splits(n: int, draws: int = 50, block: int | None = None, seed: int = 0) -> list[tuple[np.ndarray, np.ndarray]]:
     """Circular block bootstrap samples of ``n`` ordered periods, as (train, out-of-bag) index arrays: each draw picks
     ceil(n / block) starting periods uniformly (from the random generator of ``seed``, of the kind chosen by
@@ -215,6 +217,7 @@ def block_bootstrap_splits(n: int, draws: int = 50, block: int | None = None, se
     return out
 
 
+@maturity("beta")
 def block_holdout_splits(n: int, draws: int = 50, block: int | None = None, held_out: int = 4,
                          seed: int = 0) -> list[tuple[np.ndarray, np.ndarray]]:
     """Held-out block samples of ``n`` ordered periods, as (train, held-out) index arrays, the resampling of IMFNow
@@ -316,6 +319,7 @@ def _best_settings(formula: Any, data: Dataset, method: Any, grid: dict[str, Any
     return dict(combos[best])
 
 
+@maturity("beta")
 @api("pymetrix:tune_learner")
 def tune_learner(formula: Any, data: Dataset, method: Any, grid: dict[str, Any], span: tuple[Any, Any] | None = None,
                  where: str | None = None, score: Literal["auto", "rmse", "log_loss", "brier", "auc"] = "auto",

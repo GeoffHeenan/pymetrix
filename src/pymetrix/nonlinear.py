@@ -31,6 +31,7 @@ from .errors import SpecificationError
 from .forms import Widget
 from .output import Table
 from .plugins import register
+from ._maturity import maturity
 
 if TYPE_CHECKING:
     from .data import Dataset
@@ -83,6 +84,7 @@ class ThresholdAR:
     but estimate it from few observations. Multi-step forecasts are simulated, since a nonlinear model's forecast
     is not its one-step rule iterated.
     """
+    maturity: ClassVar[str] = "beta"
 
     label: ClassVar[str] = "Threshold autoregression (SETAR)"
     topics: ClassVar[tuple[str, ...]] = ("forecast-workflow",)
@@ -308,6 +310,7 @@ def _series_data(s: pd.Series) -> Any:
     return Dataset.from_frame(s.to_frame())
 
 
+@maturity("beta")
 def terasvirta(data: Dataset, series: str, lags: int = 1, delay: int = 1, span: Any = None) -> Any:
     """Teräsvirta's (1994) LM test of linearity against a smooth-transition AR: regress the AR(lags) residuals on the
     lags, and the lags times y_(t-d), y_(t-d)^2 and y_(t-d)^3 (a third-order expansion of the transition); F test of

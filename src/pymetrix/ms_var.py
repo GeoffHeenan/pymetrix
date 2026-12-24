@@ -37,6 +37,7 @@ from .metadata import labels_of
 from .output import Table
 from ._random import generator as make_rng
 from .ms_var_bands import band_source, check_coverage, quantile_bands
+from typing import ClassVar
 
 if TYPE_CHECKING:
     from .data import Dataset
@@ -99,6 +100,7 @@ def _design(Y: np.ndarray, p: int) -> tuple[np.ndarray, np.ndarray]:
 @dataclass(frozen=True, eq=False)
 class MSVAR:
     """A Markov-switching VAR."""
+    maturity: ClassVar[str] = "experimental"
 
     variables: Sequence[str]
     lags: int = 1

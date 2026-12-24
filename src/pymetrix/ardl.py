@@ -53,6 +53,7 @@ def _bounds(bt: Any) -> tuple[float, pd.DataFrame, pd.Series]:
 @dataclass(frozen=True)
 class ARDL:
     """``formula``: the dependent variable on the distributed-lag regressors (``lc ~ ly + lw``; expressions allowed)."""
+    maturity: ClassVar[str] = "beta"
 
     formula: str
     lags: int = 1  # lags of the dependent variable

@@ -35,6 +35,7 @@ from ..adapters import statsmodels as statsmodels_adapter
 from ..adapters.base import AdapterSpec, BackendOptions, check_backend_options, with_backend
 from ..forms import Widget
 from ..errors import ModelError
+from .._maturity import maturity
 
 if TYPE_CHECKING:
     from ..data import Dataset
@@ -375,6 +376,7 @@ class QuantileProcess:
         return f"<QuantileProcess {len(self.fits)} quantiles: {self.ols.equation.text}>"
 
 
+@maturity("beta")
 @api("pymetrix:quantile_process")
 def quantile_process(eq: Equation, data: Dataset, quantiles: Sequence[float] = (0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9),
                      span: Any = None, vcov: str = "robust", alpha: float = 0.1) -> QuantileProcess:

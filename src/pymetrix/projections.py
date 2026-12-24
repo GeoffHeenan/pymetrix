@@ -100,6 +100,7 @@ class LocalProjection:
     the table gives each horizon's first-stage, effective (Montiel Olea-Pflueger) and Kleibergen-Paap F; horizons
     whose effective F is below 23.1 are named in a weak-instruments caution.
     """
+    maturity: ClassVar[str] = "beta"
 
     label: ClassVar[str] = "Local projections"
     topics: ClassVar[tuple[str, ...]] = ("local-projections",)

@@ -58,6 +58,7 @@ class BMA:
 
     Each model has an intercept, the ``always`` regressors and a subset of the ``candidates``; all models are equally
     likely a priori. ``g`` 0 means the benchmark prior, max(n, K^2)."""
+    maturity: ClassVar[str] = "beta"
 
     label: ClassVar[str] = "Bayesian model averaging"
     topics: ClassVar[tuple[str, ...]] = ("forecast-workflow",)

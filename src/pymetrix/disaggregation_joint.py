@@ -36,6 +36,7 @@ from scipy import linalg, optimize
 from .aggregation import conversion_matrix
 from .errors import DataError, NotFoundError, SpecificationError
 from .output import Table
+from typing import ClassVar
 
 if TYPE_CHECKING:
     from .data import Dataset
@@ -119,6 +120,7 @@ class JointDisaggregation:
     hold Sigma (k by k, in the formulas' order) instead of estimating it. ``conversion``: as ``TemporalDisaggregation``
     (None: from each low-frequency series' measure). Chain-linked volumes are refused in an identity: they do not add
     up. With ``covariance="diagonal"`` and no identity the result is each component's own fit."""
+    maturity: ClassVar[str] = "experimental"
 
     formulas: Sequence[str]
     identity: str | None = None

@@ -1599,6 +1599,7 @@ class UnobservedComponents:
     zero makes that component deterministic. Smoothed estimates near the end of the sample are revised as new
     data arrive, which matters when the latest gap is used for policy; the filtered ones are what was known then.
     """
+    maturity: ClassVar[str] = "beta"
 
     label: ClassVar[str] = "Unobserved components"
     topics: ClassVar[tuple[str, ...]] = ("state-space", "trend-cycle-filters")

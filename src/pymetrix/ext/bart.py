@@ -36,6 +36,7 @@ from ..errors import SpecificationError
 from ..forms import Widget
 from ..plugins import PluginInfo, register
 from .sklearn import _FOLDS, FittedLearner, _learn
+from .._maturity import maturity
 
 if TYPE_CHECKING:
     from ..data import Dataset
@@ -233,6 +234,7 @@ class BART:
         return _learn(self, eq, data, span, where, weights, missing)
 
 
+@maturity("experimental")
 def posterior_draws(fit: FittedLearner, data: Dataset | None = None, span: Any = None, predictive: bool = False, seed: int = 0) -> pd.DataFrame:
     """The posterior draws of a BART fit's regression function (periods x draws) over its sample, or over ``span`` of
     ``data`` (periods whose regressors are all observed; static predictions of the left-hand side). With

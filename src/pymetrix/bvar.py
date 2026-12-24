@@ -53,6 +53,7 @@ __all__ = ["FittedBVAR", "Minnesota", "NormalWishart"]
 @dataclass(frozen=True)
 class Minnesota:
     """The Minnesota prior for a VAR, with optional dummy-observation priors."""
+    maturity: ClassVar[str] = "beta"
 
     label: ClassVar[str] = "Minnesota prior"
     topics: ClassVar[tuple[str, ...]] = ("bayesian-var",)
@@ -84,6 +85,7 @@ class NormalWishart:
     diag(psi), as in the conjugate prior. There is no closed-form marginal likelihood: Chib's (1995) estimate from the
     Gibbs draws stands in for it (``pymetrix.bvar_hierarchical``), and with ``optimize=True`` the hyperparameters
     maximise it."""
+    maturity: ClassVar[str] = "beta"
 
     label: ClassVar[str] = "Independent normal-Wishart (Minnesota) prior"
     topics: ClassVar[tuple[str, ...]] = ("bayesian-var",)

@@ -51,6 +51,7 @@ class Block:
 
 @dataclass(frozen=True, eq=False)
 class Model:
+    maturity: ClassVar[str] = "beta"
     code_positional: ClassVar[int] = 1  # generated code gives the equations by position: Model([...])
     equations: Sequence[Equation | FittedEquation]
     roles: Mapping[str, Role] | None = None

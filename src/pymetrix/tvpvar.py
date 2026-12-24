@@ -84,6 +84,7 @@ def _iw(scale: np.ndarray, dof: float, rng: np.random.Generator) -> np.ndarray:
 @dataclass(frozen=True)
 class TVPVAR:
     """A time-varying-parameter VAR with stochastic volatility, estimated by Gibbs sampling (Primiceri 2005)."""
+    maturity: ClassVar[str] = "experimental"
 
     code_positional: ClassVar[int] = 1  # generated code gives the variables by position: TVPVAR(['a', 'b'])
 

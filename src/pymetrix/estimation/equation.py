@@ -105,6 +105,7 @@ class Equation:
     ``Equation("x ~ rho*x[-1]", params=["rho"])``. Lags are ``x[-1]``, and functions such as ``log``, ``dlog``
     and ``d`` may appear on either side. ``errors`` (``ARMA(...)``) and ``variance`` (``GARCH(...)``) add an error
     process. Estimate it with ``fit``."""
+    maturity: ClassVar[str] = "stable"
 
     code_positional: ClassVar[int] = 1  # generated code gives the first field by position: Equation(...)
 

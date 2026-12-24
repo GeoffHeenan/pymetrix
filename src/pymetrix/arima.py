@@ -181,6 +181,7 @@ class SARIMA:
     a regression with SARIMA errors, and forecasts need the regressors' future values. Forecast intervals widen
     with the horizon, without bound once the series is differenced; they assume the model and its parameters.
     """
+    maturity: ClassVar[str] = "stable"
 
     label: ClassVar[str] = "Seasonal ARIMA"
     topics: ClassVar[tuple[str, ...]] = ("forecast-workflow",)
@@ -393,6 +394,7 @@ class Theta:
     Alpha near 1 means the level follows the latest observations (close to a random walk); near 0 a long average.
     The intervals come from the exponential smoothing's variance, ignoring the uncertainty in the trend.
     """
+    maturity: ClassVar[str] = "stable"
 
     label: ClassVar[str] = "Theta method"
     topics: ClassVar[tuple[str, ...]] = ("forecast-workflow",)
@@ -525,6 +527,7 @@ class STLForecast:
     series alone, treating the seasonal component as known. The decomposition is additive: take logs first when
     the seasonal swings grow with the level of the series.
     """
+    maturity: ClassVar[str] = "stable"
 
     label: ClassVar[str] = "STL forecasting"
     topics: ClassVar[tuple[str, ...]] = ("forecast-workflow", "seasonal-adjustment")

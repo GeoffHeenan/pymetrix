@@ -36,6 +36,7 @@ from .errors import SpecificationError
 from .stats.predictive import MATCHED, fit_skewt, skewt_cdf, skewt_pdf, skewt_quantiles, skewt_shortfall
 from .nowcast import Bridge, FittedBridge
 from .output import Table
+from typing import ClassVar
 
 if TYPE_CHECKING:
     from .data import Dataset
@@ -127,6 +128,7 @@ class QuantileBridge:
     plain names); ``fill_lags``: the order of the AR models that complete the quarter; ``mask``: quarters left out of
     the estimation sample, as ``Bridge``'s.
     """
+    maturity: ClassVar[str] = "beta"
 
     formula: str
     quantiles: tuple[float, ...] = LEVELS

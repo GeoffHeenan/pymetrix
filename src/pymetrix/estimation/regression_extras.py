@@ -27,6 +27,7 @@ from .._api import api
 from ..errors import SpecificationError
 from ..forms import Widget
 from ..plugins import register
+from .._maturity import maturity
 
 if TYPE_CHECKING:
     from ..data import Dataset
@@ -395,6 +396,7 @@ def _common(eq1: Equation, eq2: Equation, data: Dataset, span: Any) -> tuple[np.
     return d1.y[i1], d1.X[i1], d2.X[i2]
 
 
+@maturity("beta")
 @api("pymetrix:j_test")
 def j_test(eq1: Equation, eq2: Equation, data: Dataset, span: Any = None) -> Any:
     """Davidson and MacKinnon's (1981) J test that the first model is right: the t statistic on the second model's
@@ -412,6 +414,7 @@ def j_test(eq1: Equation, eq2: Equation, data: Dataset, span: Any = None) -> Any
                       float(2 * sps.t.sf(abs(t), df)), "t", details={"observations": len(y)})
 
 
+@maturity("beta")
 @api("pymetrix:cox_test")
 def cox_test(eq1: Equation, eq2: Equation, data: Dataset, span: Any = None) -> Any:
     """The Cox (1961) test, in Pesaran's (1974) form for linear regressions, that the first model is right against

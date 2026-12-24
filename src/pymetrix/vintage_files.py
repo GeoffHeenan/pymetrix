@@ -57,6 +57,7 @@ from ._api import api
 from .errors import NotFoundError, SpecificationError
 from .output import Table
 from .vintages import VintageError, VintageTable
+from ._maturity import maturity
 
 if TYPE_CHECKING:
     from .data import Dataset
@@ -726,6 +727,7 @@ def check(blob: bytes, path: str, **kw: Any) -> tuple[VintageArchive | None, lis
     return archive, [], parsed.warnings, parsed.columns
 
 
+@maturity("beta")
 @api("pymetrix:read_vintage_file")
 def read_vintage_file(path: str, series: str | None = None, period: str | None = None, released: str | None = None,
                       value: str | None = None, *, sheet: Any = None, freq: str | None = None, layout: str = "auto",

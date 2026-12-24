@@ -62,6 +62,7 @@ class ExponentialSmoothing:
     type matters mainly for the intervals, which widen with the level under multiplicative errors. Compare candidate models by information criteria (on the same sample) or by
     out-of-sample forecast errors; ETS has no regressors.
     """
+    maturity: ClassVar[str] = "beta"
 
     label: ClassVar[str] = "Exponential smoothing (ETS)"
     topics: ClassVar[tuple[str, ...]] = ("forecast-workflow",)

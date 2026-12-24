@@ -9,6 +9,14 @@
   it to its docstring, so `help()` shows it as a class's help page does; docs/features.md's test now holds rows to
   the functions they name as well as the classes. Plugins can tier their functions the same way
   (docs/design/beta-plan.md, decision 5).
+- **Every public name at the top level has a tier, its own or its category's.** 275 names that had none now
+  declare one, copied from their row in docs/features.md (the most mature row that names them, as the features test
+  requires), or, with no row, from the feature they belong to: 96 classes and 179 functions (`VAR`, `VECM`, `SARIMA`,
+  `Equation`, `Logit`, `johansen` and `diebold_mariano` stable; `TVPVAR`, `BVARSV`, `MSVAR`, `favar`, `gets`, `isat`,
+  `causal_forest`, the weak-instrument sets and the simulation estimators experimental; the rest beta). A result takes
+  its estimator's tier, and the types of data, output, metadata, errors, sessions and plugins are stable as interfaces
+  (`pymetrix._maturity.category`). Help pages and `help()` show the tier. tests/test_untiered_names.py fails on a
+  top-level name or a registered settings class of pymetrix's with neither. No result changes.
 
 ### Changed
 

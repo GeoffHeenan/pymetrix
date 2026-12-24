@@ -49,6 +49,7 @@ __all__ = ["HeteroskedasticitySVAR", "MaxShare", "heteroskedasticity_svar", "max
 class MaxShare:
     """One shock: the one that explains the largest share of ``variable``'s forecast-error variance between ``start``
     and ``horizon`` periods ahead (``zero_impact``: none of it on impact, as for news shocks)."""
+    maturity: ClassVar[str] = "beta"
 
     code_positional: ClassVar[int] = 1
     variable: str = ""  # was target

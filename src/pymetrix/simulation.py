@@ -34,6 +34,7 @@ import pandas as pd
 from .errors import SpecificationError
 from .output import Table
 from ._random import generator as make_rng, get_random_generator, seed_sequence
+from typing import ClassVar
 
 __all__ = ["MonteCarlo", "MonteCarloResult"]
 
@@ -89,6 +90,7 @@ def _replicate(dgp: Callable[[np.random.Generator], Any], estimator: Callable[[A
 class MonteCarlo:
     """A Monte Carlo experiment: ``reps`` datasets from ``dgp`` (a function of a numpy Generator), each given to
     ``estimator``; ``truth`` (a mapping of quantity to true value) adds bias and RMSE."""
+    maturity: ClassVar[str] = "beta"
 
     dgp: Any  # a function of a numpy Generator returning a dataset (or anything the estimator takes)
     estimator: Callable[[Any], Any]
@@ -138,6 +140,7 @@ class MonteCarlo:
 @dataclass(frozen=True, eq=False)
 class MonteCarloResult:
     """The outcome of a Monte Carlo experiment: each replication's quantities (``draws``; failed ones are missing)."""
+    maturity: ClassVar[str] = "beta"
 
     spec: MonteCarlo
     draws: pd.DataFrame

@@ -41,6 +41,7 @@ import pandas as pd
 from ._api import api
 from .errors import NotFoundError, SpecificationError
 from .output import Table
+from ._maturity import maturity
 
 if TYPE_CHECKING:
     from .figures import Figure
@@ -360,6 +361,7 @@ def _fit(X: np.ndarray, k: int, starts: int, seed: int, max_iter: int) -> tuple[
     return labels, C, inertia, tuple(inertias), rounds, converged
 
 
+@maturity("beta")
 @api("pymetrix:kmeans")
 def kmeans(data: Any, series: Sequence[str], k: int = 3, standardize: bool = True, starts: int = 10, seed: int = 0,
            max_iter: int = 300, by: Literal["observations", "series"] = "observations", span: tuple[Any, Any] | None = None,
@@ -393,6 +395,7 @@ def kmeans(data: Any, series: Sequence[str], k: int = 3, standardize: bool = Tru
                           int(seed), inertias, rounds, converged, dropped, prov)
 
 
+@maturity("beta")
 @api("pymetrix:kmeans_k")
 def kmeans_k(data: Any, series: Sequence[str], k: Sequence[int] = (2, 3, 4, 5, 6, 7, 8), standardize: bool = True, starts: int = 10,
              seed: int = 0, max_iter: int = 300, by: Literal["observations", "series"] = "observations",

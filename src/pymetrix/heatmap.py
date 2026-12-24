@@ -60,6 +60,7 @@ from ._api import api
 from ._calendar import calendar_in
 from .errors import NotFoundError, SpecificationError
 from .output import Table
+from ._maturity import maturity
 
 if TYPE_CHECKING:
     from .figures import Figure
@@ -306,6 +307,7 @@ class SurveillanceSpec:
     """The settings of a surveillance heatmap, kept so the same heatmap is drawn again on newer data
     (``spec.draw(data)``; a recorded step does so when its data are refreshed). The fields are
     ``surveillance_heatmap``'s arguments; see ``pymetrix.heatmap``."""
+    maturity: ClassVar[str] = "beta"
 
     series: Sequence[str]
     normalise: Literal["zscore", "robust_zscore", "pctrank", "level", "gap"] = "zscore"
@@ -912,6 +914,7 @@ def _latest(history: pd.DataFrame, raw: pd.DataFrame, kinds: dict[str, str], cha
     return frame
 
 
+@maturity("beta")
 @api("pymetrix:surveillance_heatmap")
 def surveillance_heatmap(data: Any, series: Sequence[str], normalise: Literal["zscore", "robust_zscore", "pctrank", "level", "gap"] = "zscore",
                          window: int | None = None, reference: tuple[Any, Any] | None = None,

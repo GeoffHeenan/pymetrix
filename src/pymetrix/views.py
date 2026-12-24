@@ -23,6 +23,7 @@ from .models import Solution
 from .output import Table
 from .saved import SavedResult
 from .stats import TestResult
+from ._maturity import maturity
 
 __all__ = ["Section", "figure_of", "provenance_table", "register_view", "sections", "titles", "view", "view_sections"]
 
@@ -763,6 +764,7 @@ def register_view(cls: type, fn: Any = None, *, plugin: Any = None) -> Any:
     return fn
 
 
+@maturity("beta")
 @api("pymetrix:figure_of")
 def figure_of(obj: Any, tab: str = "Graph") -> Any:
     """The figure on a result's ``tab`` (its Graph tab by default), to change with ``with_options``, e.g.

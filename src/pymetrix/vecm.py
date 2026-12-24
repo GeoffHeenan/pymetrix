@@ -39,6 +39,7 @@ from .metadata import Provenance, labels_of
 from .output import Table
 from .var import FEVD, IRF, Cholesky, LagSelection, _impact, _ma, _scheme_label
 from ._random import generator as make_rng
+from ._maturity import maturity
 
 if TYPE_CHECKING:
     from .data import Dataset
@@ -78,6 +79,7 @@ def _frame(variables: Sequence[str], data: Dataset, span: tuple | None, exog: Se
 @dataclass(frozen=True, eq=False)
 class JohansenResult:
     """Trace and maximum-eigenvalue statistics for each null rank r = 0 .. K-1."""
+    maturity: ClassVar[str] = "stable"
 
     table: Table
     rank_trace: int
@@ -93,6 +95,7 @@ class JohansenResult:
         return self.table._repr_html_()
 
 
+@maturity("stable")
 def johansen(data: Dataset, variables: Sequence[str], lags: int = 1, det_order: Literal[-1, 0, 1] = 0,
              signif: float = 0.05, span: tuple | None = None) -> JohansenResult:
     """Johansen cointegration tests (statsmodels ``coint_johansen``). ``lags``: lags in differences;
@@ -162,6 +165,7 @@ class VECM:
     VAR in differences is the model; if they find full rank the series look stationary and a VAR in levels is.
     Impulse responses of a VECM need not die out: shocks can move the levels permanently.
     """
+    maturity: ClassVar[str] = "stable"
 
     code_positional: ClassVar[int] = 1  # generated code gives the first field by position: VECM(...)
 

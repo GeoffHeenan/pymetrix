@@ -43,6 +43,7 @@ from ..io.registry import Connector, register_reader
 from ..metadata import Adjustment, DatasetMeta, Variable, Vintage
 from ..plugins import PluginInfo, add_plugin
 from . import safe_xml
+from .._maturity import maturity
 
 if TYPE_CHECKING:
     from ..data import Dataset
@@ -557,6 +558,7 @@ SDMX_TERMS = {
 }
 
 
+@maturity("beta")
 def register_sdmx_provider(name: str, url: str, structure_url: str = "", agency: str = "all") -> None:
     """Add an SDMX web service, e.g. an institution's own: ``url`` has ``{flow}`` and ``{key}`` placeholders
     and returns SDMX-CSV or SDMX-ML structure-specific data. ``structure_url``, the service's REST root (where

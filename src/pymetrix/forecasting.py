@@ -45,6 +45,8 @@ from ._api import api, call_migration, renamed_arguments, renamed_call
 from ._lineage import Forecast
 from .errors import DataError, NotFoundError, SpecificationError
 from .output import Table
+from typing import ClassVar
+from ._maturity import maturity
 
 if TYPE_CHECKING:
     from .data import Dataset
@@ -742,6 +744,7 @@ def _round_provenance(forecast: Any, data: Any, name: str, keep: list[str], path
 
 class ForecastStore:
     """A folder of forecast rounds: one Parquet file of paths and one JSON record per round."""
+    maturity: ClassVar[str] = "stable"
 
     def __init__(self, folder: str | Path):
         self.folder = Path(folder)
@@ -2599,6 +2602,7 @@ class Backtest:
         return f"<Backtest {self.label}: {origins} origins, horizons 1-{self.errors['horizon'].max() if len(self.errors) else 0}>"
 
 
+@maturity("stable")
 @api("pymetrix:backtest", version=2)
 def backtest(fitted: Any, data: Dataset, origins: tuple[Any, Any], horizon: int = 8, vintages: Mapping[Any, Dataset] | None = None,
              variable: str | None = None, label: str = "", window: int | None = None) -> Backtest:
@@ -2767,6 +2771,7 @@ def _vintage_requests(data: Dataset, vintages: Mapping[Any, Dataset]) -> dict[st
     return out
 
 
+@maturity("stable")
 def diebold_mariano(e1: np.ndarray, e2: np.ndarray, horizon: int = 1, loss: str = "squared", small_sample: bool = True) -> TestResult:
     """Diebold-Mariano (1995) test that two forecasts are equally accurate, from their errors at one horizon.
 
@@ -2827,6 +2832,7 @@ def _ahead(horizon: int, freq: str) -> str:
     return f"{horizon} {unit}{'' if horizon == 1 else 's'} ahead"
 
 
+@maturity("beta")
 @api("pymetrix:backtest_figure")
 def backtest_figure(backtests: Backtest | Mapping[str, Backtest] | Sequence[Backtest], variable: str | None = None,
                     horizon: int = 1, title: str = "") -> Figure:
@@ -2904,6 +2910,7 @@ def backtest_figure(backtests: Backtest | Mapping[str, Backtest] | Sequence[Back
     return figure.with_options(ylim=(0.0, 1.0)) if probability else figure
 
 
+@maturity("beta")
 @api("pymetrix:forecast_confidence_set")
 def forecast_confidence_set(backtests: Mapping[str, Backtest] | Sequence[Backtest], variable: str, horizon: int = 1, loss: str = "squared",
                             tau: float = 0.5, a: float = 1.0, alpha: float = 0.1, draws: int = 1000, block: int | None = None,
@@ -2952,6 +2959,7 @@ def _origin_days(origins: pd.Series) -> pd.Series | None:
     return pd.to_datetime(text, format="%Y-%m-%d")
 
 
+@maturity("beta")
 @api("pymetrix:combine_forecasts")
 def combine_forecasts(backtests: Mapping[str, Backtest] | Sequence[Backtest], method: str = "equal", min_history: int = 4,
                       label: str = "", outturn: Any = None, anchor: str | None = None, anchor_history: int = 8,

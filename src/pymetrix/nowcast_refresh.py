@@ -64,6 +64,7 @@ import pandas as pd
 from ._api import api
 from .errors import PyMetrixError, SpecificationError
 from .output import Table
+from ._maturity import maturity
 
 if TYPE_CHECKING:
     from .data import Dataset
@@ -325,6 +326,7 @@ def _report(path: Path, result: NowcastRefresh) -> None:
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+@maturity("beta")
 @api("pymetrix:nowcast_refresh")
 def nowcast_refresh(spec: Any, store: Any, day: Any = None, report: Any = None, shapley: bool | str | None = None) -> NowcastRefresh:
     """Read the data the specification ``spec`` names (a TOML or JSON file, or a dict), keep what was known on ``day``

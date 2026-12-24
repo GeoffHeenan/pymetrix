@@ -91,6 +91,7 @@ _STL_DEFAULTS = {"low_pass": None, "seasonal_deg": 1, "trend_deg": 1, "low_pass_
 @dataclass(frozen=True)
 class STL:
     """Seasonal-trend decomposition by LOESS (Cleveland et al. 1990), computed by statsmodels."""
+    maturity: ClassVar[str] = "beta"
 
     label: ClassVar[str] = "STL"
     topics: ClassVar[tuple[str, ...]] = ("seasonal-adjustment",)
@@ -138,6 +139,7 @@ class STL:
 class Classical:
     """Classical decomposition: a centred moving-average trend, and the average deviation from it in
     each season. Simple and transparent, but the seasonal pattern cannot change over time."""
+    maturity: ClassVar[str] = "beta"
 
     label: ClassVar[str] = "Classical (moving average)"
     topics: ClassVar[tuple[str, ...]] = ("seasonal-adjustment",)

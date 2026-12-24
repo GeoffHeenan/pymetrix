@@ -45,6 +45,7 @@ from ._api import api
 from .errors import SpecificationError
 from .nowcast_components import COMPONENT_COLUMN
 from .output import Table
+from ._maturity import maturity
 
 if TYPE_CHECKING:
     from .data import Dataset
@@ -819,6 +820,7 @@ def _target_vintages(low: Dataset, variable: str, tables: Mapping[str, Any]) -> 
     return VintageTable(variable, frame, f"recomputed from the vintages of {', '.join(own)}")
 
 
+@maturity("beta")
 @api("pymetrix:nowcast_backtest")
 def nowcast_backtest(model: Any, low: Dataset, high: Dataset, variable: str, quarters: tuple[Any, Any], days: tuple[int, int] = (-180, 30),
                      step: int = 7, reestimate: Any = "each", benchmark: Any = "ar", lags: Mapping[str, int] | None = None,

@@ -29,6 +29,7 @@ import pandas as pd
 from ._api import api
 from .errors import NotFoundError, SpecificationError
 from .output import Table
+from ._maturity import maturity
 
 __all__ = ["ScenarioSet", "compare_solutions", "scenarios"]
 
@@ -303,6 +304,7 @@ class ScenarioSet:
         return self.summary()._repr_html_()
 
 
+@maturity("beta")
 @api("pymetrix:scenarios")
 def scenarios(source: Any, scenarios: Mapping[str, Any] | Sequence[Any], span: tuple[Any, Any], data: Any = None,
               workers: int | None = None, baseline: str | None = None) -> ScenarioSet:
@@ -332,6 +334,7 @@ def _scenarios_provenance(out: ScenarioSet, base: Any = None) -> Any:
                               "baseline": out.baseline, "failed": [n for n, e in out.errors.items() if e] or None})
 
 
+@maturity("beta")
 @api("pymetrix:compare_solutions")
 def compare_solutions(**solutions: Any) -> ScenarioSet:
     """Solutions already computed (e.g. by Model > Solve model, one per scenario), side by side; the baseline is the

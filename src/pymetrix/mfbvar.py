@@ -46,6 +46,7 @@ from ._random import generator as make_rng
 from .bvar import Minnesota, _niw, _prior, _Setup
 from .errors import DataError, SpecificationError
 from .output import Table
+from typing import ClassVar
 
 if TYPE_CHECKING:
     from .data import Dataset
@@ -226,6 +227,7 @@ class SteadyStatePrior:
     this is what the data cannot pin down in a short sample; Ankargren, Unosson and Yang (2020) use it for
     mixed-frequency VARs. Sampled by Gibbs: Sigma, then the A's, then mu, each given the others and the completed
     data."""
+    maturity: ClassVar[str] = "beta"
 
     mean: float | Mapping[str, float]
     sd: float | Mapping[str, float] = 1.0
@@ -406,6 +408,7 @@ class MixedFrequencyBVAR:
     ``aggregation``: "mean" (the low-frequency period's months averaged), "sum" (added: flows such as annual GDP from
     quarterly) or "growth" (Mariano and Murasawa's triangle weights for growth rates); ``draws`` kept after ``burn``;
     ``seed`` for the sampler (the same seed, the same draws)."""
+    maturity: ClassVar[str] = "beta"
 
     monthly: tuple[str, ...]
     quarterly: tuple[str, ...] = ()

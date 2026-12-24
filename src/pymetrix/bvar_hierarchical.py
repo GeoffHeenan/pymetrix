@@ -61,6 +61,7 @@ class GLP:
     """The hierarchical Minnesota prior of Giannone, Lenza and Primiceri (2015): hyperpriors on the tightness, the
     sum-of-coefficients and single-unit-root hyperparameters and the prior scales psi, which are estimated at their
     posterior mode or integrated over by MCMC."""
+    maturity: ClassVar[str] = "beta"
 
     label: ClassVar[str] = "Hierarchical Minnesota prior (Giannone, Lenza and Primiceri)"
     topics: ClassVar[tuple[str, ...]] = ("bayesian-var",)
