@@ -10,6 +10,8 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+__all__ = ["Figure", "Table", "bounds_text", "quiet_show", "set_show_handler", "show"]
+
 
 def _fmt(v: Any, digits: int = 4) -> str:
     if isinstance(v, (float, np.floating)):

@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **The public modules are declared.** `pymetrix._public.PUBLIC_MODULES` lists them: the public modules for plugins
+  (`pymetrix.extension.STABLE`) and the modules users are taught (`pymetrix.stats`, `pymetrix.models`,
+  `pymetrix.calls`, `pymetrix.codec`, `pymetrix.saved`, `pymetrix.build`, `pymetrix.estimation.priors`,
+  `pymetrix.nowcast`, `pymetrix.sensitivity`, `pymetrix.report`, `pymetrix.testing` and `pymetrix.exercises`). A
+  module's public names are its `__all__`; anything else is internal and may change in any release (GOVERNANCE.md,
+  Decided 8; docs/design/beta-plan.md). `pymetrix.metadata`, `pymetrix.output` and `pymetrix.estimation.priors` gain
+  an `__all__` with every public name they define, so `from pymetrix.metadata import *` no longer also brings the
+  module's own imports (`dataclass`, `Enum`, ...). A test keeps each public module's `__all__` honest, and the docs
+  and examples to public modules, except the few still listed for the next alpha.
+
 ## 0.1.0a31: at risk, a race of learners, temporal disaggregation with constraints, vintages and more data (22 December 2026)
 
 A release of analysis and data. The main changes, each detailed in its section below:
