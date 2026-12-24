@@ -20,6 +20,10 @@
 
 ### Changed
 
+- **`FactorModel` is the core's.** `pymetrix.FactorModel` (factor analysis, `pymetrix.factors`) stays as it was;
+  pymetrix-finance's CAPM and Fama-French factor model, which pymetrix listed among the names it hands on from the
+  plugin but could never reach under the core's name, is `pymetrix_finance.FactorModel` only, as it already was in
+  practice (docs/design/beta-plan.md, decision 16). Nothing that worked changes.
 - **The public modules are declared.** `pymetrix._public.PUBLIC_MODULES` lists them: the public modules for plugins
   (`pymetrix.extension.STABLE`) and the modules users are taught (`pymetrix.stats`, `pymetrix.models`,
   `pymetrix.calls`, `pymetrix.codec`, `pymetrix.saved`, `pymetrix.build`, `pymetrix.estimation.priors`,

@@ -229,8 +229,10 @@ __all__ = [
 ]
 
 
-# the finance plugin's names, when it is installed (pip install "pymetrix[finance]"): from pymetrix import value_at_risk
-_FINANCE = ('AbnormalReturns', 'BlackLittermanPosterior', 'CDSCurve', 'FactorModel', 'FittedCopula', 'FittedDCCCopula', 'FittedDNS', 'FittedHAR', 'FittedMGARCH', 'FittedTVCopula', 'FittedVine', 'FittedVolSurface', 'MertonModel', 'OptionValuation', 'Performance', 'Portfolio', 'RiskContributions', 'RiskForecast', 'StrategyBacktest', 'VolatilitySmile', 'YieldCurve', 'abnormal_returns', 'backtest_strategy', 'black_litterman', 'bond_measures', 'cds_curve', 'compare_copulas', 'copula', 'dcc_copula', 'dynamic_nelson_siegel', 'factor_model', 'har', 'heston_price', 'implied_volatility', 'merton', 'merton_point', 'mgarch', 'optimize_portfolio', 'option_price', 'performance', 'realized_measures', 'returns', 'risk_contributions', 'risk_parity_weights', 'tv_copula', 'value_at_risk', 'vine_copula', 'vol_surface', 'yield_curve')
+# the finance plugin's names, when it is installed (pip install "pymetrix[finance]"): from pymetrix import value_at_risk.
+# Not FactorModel: pymetrix.FactorModel is the core's factor analysis (pymetrix.factors), and the plugin's CAPM and
+# Fama-French factor model is pymetrix_finance.FactorModel (docs/design/beta-plan.md, decision 16)
+_FINANCE = ('AbnormalReturns', 'BlackLittermanPosterior', 'CDSCurve', 'FittedCopula', 'FittedDCCCopula', 'FittedDNS', 'FittedHAR', 'FittedMGARCH', 'FittedTVCopula', 'FittedVine', 'FittedVolSurface', 'MertonModel', 'OptionValuation', 'Performance', 'Portfolio', 'RiskContributions', 'RiskForecast', 'StrategyBacktest', 'VolatilitySmile', 'YieldCurve', 'abnormal_returns', 'backtest_strategy', 'black_litterman', 'bond_measures', 'cds_curve', 'compare_copulas', 'copula', 'dcc_copula', 'dynamic_nelson_siegel', 'factor_model', 'har', 'heston_price', 'implied_volatility', 'merton', 'merton_point', 'mgarch', 'optimize_portfolio', 'option_price', 'performance', 'realized_measures', 'returns', 'risk_contributions', 'risk_parity_weights', 'tv_copula', 'value_at_risk', 'vine_copula', 'vol_surface', 'yield_curve')
 
 
 _SEASONAL = ("TramoSeats", "X13")  # the pymetrix-seasonal plugin's methods: X-13ARIMA-SEATS and TRAMO-SEATS
