@@ -173,7 +173,10 @@ programme).
 
 1.23 adds ``maturity``: ``@maturity("experimental")`` gives a function or a recorded call its tier, as a class declares
 its own with ``maturity: ClassVar[str]`` (docs/design/beta-plan.md, decision 5). The tier is shown by ``help()`` and the
-API pages, and a plugin's public functions carry one as its classes do.
+API pages, and a plugin's public functions carry one as its classes do. ``Provenance`` gains ``maturity``, the tier of
+the code that made a result (``{"tier": "experimental", "of": "pymetrix_finance.tail_dependence"}``): a recorded call
+writes it into its result's provenance, the least mature in the making, so a plugin's results carry it with nothing
+more to do.
 
     @maturity("experimental")
     @api("finance:tail_dependence")

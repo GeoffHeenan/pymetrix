@@ -394,7 +394,8 @@ def provenance_table(prov: Any) -> Table:
             "data fingerprint": prov.data_fingerprint or None, "seed": prov.seed,
             "random generator": getattr(prov, "random_generator", None) if prov.seed is not None else None, "converged": prov.converged,
             "warnings": "; ".join(prov.warnings) or "none", "messages": "; ".join(getattr(prov, "messages", ()) or ()) or None,
-            "package": prov.package_version, "commit": _commit_text(getattr(prov, "build", None)), "created": prov.created,
+            "package": prov.package_version, "commit": _commit_text(getattr(prov, "build", None)),
+            "maturity": maturity_text(getattr(prov, "maturity", None)), "created": prov.created,
             **{f"vintage {k}": v for k, v in prov.data_vintages.items()}}
     forecast = _forecast_record(prov)
     if forecast is not None:  # the fit's sample, the forecast periods and the forecast's input data, each labelled
@@ -443,6 +444,14 @@ def _weights_text(record: Any) -> str | None:
     if record.get("total") is not None and record.get("rows") is not None:
         text += f"; total {record['total']:g} over {record['rows']} rows"
     return text
+
+
+def maturity_text(record: Any) -> str | None:
+    """The tier of the code that made a result, in words ("experimental (pymetrix.TVPVAR.fit)"); None when not
+    recorded (Provenance.maturity)."""
+    if not isinstance(record, Mapping) or not record.get("tier"):
+        return None
+    return f"{record['tier']} ({record['of']})" if record.get("of") else str(record["tier"])
 
 
 def _commit_text(build: Any) -> str | None:

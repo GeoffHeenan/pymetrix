@@ -337,9 +337,9 @@ class Report:
             return None
         from .forecasting import tune_sources_text
         from .nowcast import cutoff_text
-        from .views import sample_text
+        from .views import maturity_text, sample_text
 
-        rows, cut, scored, tuned = [], False, False, False
+        rows, cut, scored, tuned, early = [], False, False, False, False
         for name, p in self._sources:
             by_origin, varying = _vintages_by_origin(p)  # a real-time backtest's series: a vintage per forecast origin
             fixed = ", ".join(f"{k}: {v.released}" for k, v in (p.data_vintages or {}).items() if v is not None and k not in varying)
@@ -352,12 +352,15 @@ class Report:
             cut = cut or bool(as_of)
             sources = tune_sources_text(p)  # tunes taken from other results (a filter's potential growth), with their data
             tuned = tuned or bool(sources)
-            rows.append([name, method, sample, p.nobs, vintages, p.package_version, status_text(p), uncertainty_text(p), as_of,
-                         sources, basis])
-        columns = ["result", "method", "sample", "observations", "data vintages (release dates)", "pymetrix", "converged",
-                   "uncertainty", "data as of", "tune sources", "scored against"]
+            made_with = getattr(p, "maturity", None)  # the tier of the code that made it (Provenance.maturity)
+            early = early or (isinstance(made_with, dict) and made_with.get("tier") == "experimental")
+            rows.append([name, method, sample, p.nobs, vintages, p.package_version, maturity_text(made_with) or "not recorded",
+                         status_text(p), uncertainty_text(p), as_of, sources, basis])
+        columns = ["result", "method", "sample", "observations", "data vintages (release dates)", "pymetrix", "maturity",
+                   "converged", "uncertainty", "data as of", "tune sources", "scored against"]
+        # the maturity column when a result was made with experimental code, so the reader of the work learns it
         keep = [i for i, c in enumerate(columns) if (c != "data as of" or cut) and (c != "scored against" or scored)
-                and (c != "tune sources" or tuned)]
+                and (c != "tune sources" or tuned) and (c != "maturity" or early)]
         return Table([columns[i] for i in keep], [[r[i] for i in keep] for r in rows], title="Where the numbers come from")
 
     @staticmethod

@@ -74,7 +74,8 @@ API = "1.23"  # 1.1 (additive): the app's workspaces, menus and panels; results'
 # pymetrix.extension.TimeVaryingSystem, the time-varying state-space engine with an exact diffuse start and simulation smoother,
 # and conversion_for, the conversion a target's measure implies.
 # 1.23 (additive): maturity, the decorator that gives a function or recorded call its tier (stable, beta or experimental),
-# as a class declares its own with ``maturity: ClassVar[str]`` (docs/design/beta-plan.md, decision 5).
+# as a class declares its own with ``maturity: ClassVar[str]`` (docs/design/beta-plan.md, decision 5); Provenance.maturity,
+# the tier of the code that made a result, written by recorded calls.
 # A plugin that needs a newer minor version than this pymetrix's says so in PluginInfo.api, and is
 # shown as unavailable (with the upgrade to make) and not loaded, when its module imports
 SUPPORTED_APIS = ("1",)  # the current major version and, once there is one, the previous

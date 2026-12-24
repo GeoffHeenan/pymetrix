@@ -348,6 +348,10 @@ class Provenance:
     # ``rows`` and ``presample`` are not recorded, and the rows' labels are withheld from ``warnings`` and ``messages``;
     # the data fingerprint is kept (it identifies the data without revealing a value)
     confidential: bool = False
+    # the maturity of the code that made it, as it was then (docs/stability.md): {"tier": "experimental", "of":
+    # "pymetrix.TVPVAR"}, the least mature recorded call in the making (pymetrix._maturity.stamp); None: not recorded
+    # (made by code with no tier, or before tiers were recorded)
+    maturity: Mapping[str, str] | None = None
 
     def __post_init__(self) -> None:
         if self.seed is not None and self.random_generator is None:  # the draws were made with the generator in use now

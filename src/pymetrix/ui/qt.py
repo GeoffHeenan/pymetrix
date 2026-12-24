@@ -1078,10 +1078,10 @@ def command_dialog(command_cls: type[Command], session: Session, parent: Any = N
 
     dialog = StepDialog(parent)
     menu = next((i.menu for i in COMMANDS.values() if i.cls is command_cls), None)
-    from ..wording import dialog_title
+    from ..wording import dialog_window_title
 
-    title = dialog_title(command_cls, menu)  # the menu item's words (less the "…"), unless the table says more
-    dialog.setWindowTitle(title)
+    # the menu item's words (less the "…"), unless the table says more; "— experimental" when it is
+    dialog.setWindowTitle(dialog_window_title(command_cls, menu))
     root = Qt.QVBoxLayout(dialog)
     metrics.set_margins(root, "dialog_margin")
     body = Qt.QHBoxLayout()

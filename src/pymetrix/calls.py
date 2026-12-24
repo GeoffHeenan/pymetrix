@@ -258,7 +258,11 @@ class Call(Command):
             else:
                 kwargs[name] = value
         with _quiet():
-            return spec.function(*args, **kwargs)
+            result = spec.function(*args, **kwargs)
+        from ._maturity import stamp
+
+        stamp(spec, result)  # as the call made directly does: the tier of the code that made it
+        return result
 
     def run(self, session: Session) -> Any:
         result = self.invoke(session.objects)

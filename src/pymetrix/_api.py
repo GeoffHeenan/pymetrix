@@ -90,6 +90,7 @@ def api(id: str | None = None, version: int = 1, show: Callable[[Any], Any] | No
     code gives by position while every argument before them is given (``reconcile(data, ['a', 'b'], 'total')``)."""
 
     def decorate(fn: Callable[..., Any]) -> Callable[..., Any]:
+        from ._maturity import stamp
         from .plugins import _defining_plugin
 
         plugin = _defining_plugin(fn.__module__, id)  # pymetrix's own calls are pymetrix's, whoever imported them
@@ -113,11 +114,14 @@ def api(id: str | None = None, version: int = 1, show: Callable[[Any], Any] | No
                 args, kwargs = _coerce_data(args, kwargs, data_at)
             recorder = _STATE.recorder
             if recorder is None or _STATE.depth:
-                return fn(*args, **kwargs)
+                result = fn(*args, **kwargs)
+                stamp(spec, result)  # the tier of the code that made it, in its provenance
+                return result
             _STATE.depth += 1
             try:
                 call = recorder.make(spec, args, kwargs)
                 result = fn(*args, **kwargs)
+                stamp(spec, result)
             finally:
                 _STATE.depth -= 1
             recorder.done(call, result)

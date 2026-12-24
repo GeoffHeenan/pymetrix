@@ -25,6 +25,14 @@
   TVP-VAR and the two EViews/FRB/US imports). tests/test_untiered_names.py now fails on an untiered core dialog. The
   plugins' dialogs are theirs to tier. No result changes.
 
+- **A result records the maturity of the code that made it.** `Provenance.maturity` (`{"tier": "experimental", "of":
+  "pymetrix.TVPVAR.fit"}`) is written by each recorded call, made directly or replayed, and keeps the least mature in
+  the making, so a forecast from an experimental fit says so; a result's methods keep their estimate's. The
+  Provenance tab shows it, a report's appendix has a maturity column when a result was made with experimental code,
+  and saved results keep it (older ones load without it). An experimental dialog's title says so ("Factor-augmented
+  VAR — experimental"); every dialog's help already showed its tier (docs/design/beta-plan.md, section 4). No result
+  changes.
+
 ### Changed
 
 - **`PlannedError` is deprecated, to be removed in 0.2.** pymetrix has not raised it since 0.1.0a30 (a request it

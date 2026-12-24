@@ -99,3 +99,59 @@ def _result_types() -> set[type]:
     from .plugins import registry
 
     return {e.obj for e in registry("views").entries() if isinstance(e.obj, type)}
+
+
+_CALL_TIERS: dict[str, tuple[str, str]] = {}
+
+
+def call_tier(spec: Any) -> tuple[str, str]:
+    """A recorded call's tier and what has it (``("experimental", "pymetrix.TVPVAR.fit")``): a function's own; a method's
+    own, else its class's (a result's methods have none: their result keeps its estimator's). ``("", "")`` untiered."""
+    known = _CALL_TIERS.get(spec.id)
+    if known is not None:
+        return known
+    import importlib
+
+    fn = spec.function
+    package = fn.__module__.split(".")[0]
+    found = ("", "")
+    try:
+        owner = spec.owner
+        if owner is None:
+            public = getattr(importlib.import_module(fn.__module__), fn.__name__, fn)
+            if tier_of(public):
+                found = (tier_of(public), f"{package}.{fn.__qualname__}")
+        else:
+            method = getattr(owner, fn.__name__, None)
+            tier = tier_of(method) or tier_of(owner)
+            if tier:
+                found = (tier, f"{package}.{fn.__qualname__}")
+    except (AttributeError, ImportError):  # defined where it cannot be looked up again (a test's local function)
+        pass
+    _CALL_TIERS[spec.id] = found
+    return found
+
+
+def stamp(spec: Any, result: Any) -> None:
+    """Write the tier of the recorded call ``spec`` into ``result``'s provenance (``Provenance.maturity``), unless it
+    already records one as mature or less (a result made with experimental code says so, whatever stable code handed
+    it on). Results without a ``Provenance`` of their own, or that cannot take a new one, are left as they are."""
+    from .metadata import Provenance
+
+    prov = getattr(result, "provenance", None)
+    if not isinstance(prov, Provenance):
+        return
+    tier, of = call_tier(spec)
+    if not tier:
+        return
+    have = prov.maturity.get("tier") if isinstance(prov.maturity, dict) else None
+    if have in TIERS and TIERS.index(have) <= TIERS.index(tier):
+        return
+    import copy
+
+    new = copy.copy(prov)  # not dataclasses.replace: that would run __post_init__ again
+    object.__setattr__(new, "maturity", {"tier": tier, "of": of})
+    try:
+        object.__setattr__(result, "provenance", new)
+    except (AttributeError, TypeError):  # a property, or slots without the field
+        pass
