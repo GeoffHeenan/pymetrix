@@ -47,6 +47,7 @@ class FitPCA(Command):
     Only periods where every series is observed are used: for missing values and mixed frequencies, use the
     dynamic factor model (Estimate → Mixed frequency).
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = _TOPICS
 
@@ -98,6 +99,7 @@ class FitFactorModel(Command):
     dataset. A uniqueness at its lower bound (0.005) is a Heywood case: a series the factors explain entirely,
     often a sign of too many factors. The results match R's factanal.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = _TOPICS
 

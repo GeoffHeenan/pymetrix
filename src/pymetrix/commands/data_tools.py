@@ -90,6 +90,7 @@ class ConvertFrequency(Command):
     To a higher frequency there is nothing to add up: Data → Transform → Temporal disaggregation spreads annual or
     quarterly totals over the quarters or months, guided by indicators.
     """
+    maturity: ClassVar[str] = "stable"
 
     topics: ClassVar[tuple[str, ...]] = ("frequency-conversion",)
 
@@ -144,6 +145,7 @@ class AggregateEntities(Command):
     summed, rates, indices and ratios averaged (an unweighted average: for a weighted one, derive the weighted
     series first). A series without a measure needs a rule (Advanced) or one choice for all.
     """
+    maturity: ClassVar[str] = "stable"
 
     topics: ClassVar[tuple[str, ...]] = ("frequency-conversion", "panel-data-tools")
 
@@ -221,6 +223,7 @@ class LoadFromConnector(Command):
     A project keeps the data as read, so it opens with the same numbers whatever the provider holds by then; File →
     Refresh data… reads it again.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = ("data-connectors",)
 

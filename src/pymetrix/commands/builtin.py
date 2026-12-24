@@ -172,6 +172,7 @@ class LoadData(Command):
     and span rule out; the dataset holds only the rows and columns selected, and projects keep that selection, not the
     whole file. Untick Keep a copy in the project to keep only the file's path and fingerprint instead.
     """
+    maturity: ClassVar[str] = "stable"
 
     topics: ClassVar[tuple[str, ...]] = ("large-data",)
 
@@ -277,6 +278,7 @@ class LoadExample(Command):
     ``synth_panel`` have known true effects (2.0, 1.5 and -3.0), so you can check that an estimator recovers them.
     Plugins can add examples of their own; the dataset's notes say where real data come from.
     """
+    maturity: ClassVar[str] = "stable"
 
     topics: ClassVar[tuple[str, ...]] = ()
 
@@ -306,6 +308,7 @@ class NewDataset(Command):
     over every period, or only over a sample (its Within fields), as EViews' smpl does before y = ...; the other
     periods are missing in a new series.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = ("samples",)
 
@@ -349,6 +352,7 @@ class OpenResult(Command):
     package version. When a re-run gives different numbers, compare the provenance first: a revised data vintage or a
     different sample is the usual reason.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = ()
 
@@ -387,6 +391,7 @@ class AddToDataset(Command):
     by each window's last period; a dated OccBin path's series (path:, with and without the constraints) by the
     periods from its start.
     """
+    maturity: ClassVar[str] = "beta"
 
     source: Annotated[str, Widget("object", source="FittedEquation,FittedVAR,FittedVECM,FittedStateSpace,FittedPCA,FittedFactorModel,RollingFit,OccBinPath,Dataset",
                                   help="a fit, a forecast, principal components, a factor analysis, a rolling fit, a dated OccBin path, or another dataset")]
@@ -434,6 +439,7 @@ class DefineEquation(Command):
     Write `~` for a stochastic equation and `=` for an identity. Lags are written `x[-1]`. For an explicit
     (nonlinear) form, name every parameter under Params.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = ('model-solution',)
 
@@ -1200,6 +1206,7 @@ class DeriveSeries(Command):
     lags, `log`, `dlog`, `d` and other functions). Its values are fixed only if you freeze it in code
     (`data.freeze("name")`) or take a subset of the dataset.
     """
+    maturity: ClassVar[str] = "stable"
 
     topics: ClassVar[tuple[str, ...]] = ("derived-series",)
 
@@ -1245,6 +1252,7 @@ class SelectOrder(Command):
     near-cancelling AR and MA roots. Make a trending series stationary first (difference it, or add a trend series
     under Exogenous series).
     """
+    maturity: ClassVar[str] = "stable"
 
     topics: ClassVar[tuple[str, ...]] = ('maximum-likelihood',)
 
@@ -1287,6 +1295,7 @@ class FitRolling(Command):
     window also widens the bands, so apparent movement may be sampling noise. The pseudo out-of-sample forecasts use
     only data up to each window's end, a fairer test of forecasting ability than the in-sample fit.
     """
+    maturity: ClassVar[str] = "stable"
 
     topics: ClassVar[tuple[str, ...]] = ('least-squares', 'diagnostic-tests')
     schema_version: ClassVar[int] = 2  # 2: hac_lags empty = automatic, 0 = no lags (0 was automatic)
@@ -1519,6 +1528,7 @@ class FitPanelVAR(Command):
     tests the over-identifying instruments; a small p-value questions their validity, and a very large one with many
     instruments may mean too many instruments rather than a good model.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = ('var', 'panel-var')
 
@@ -1573,6 +1583,7 @@ class ProxySVARCommand(Command):
     normalises on and with no other. The window shows the shock's impact, its responses with moving-block bootstrap
     bands, and the first-stage F (below 10: a weak instrument).
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = ('var', 'proxy-svar')
 
@@ -1653,6 +1664,7 @@ class IdentifyStructuralVAR(Command):
     model is just identified and fits the covariance exactly; each further restriction is tested, and a small p-value rejects them.
     Several starts guard against a local maximum: if the estimates change with the seed, add starts.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = ("var", "structural-var")
 
@@ -1707,6 +1719,7 @@ class FitTVPVAR(Command):
     change in post-war US data was in the volatilities rather than the coefficients; check that a story of changing
     transmission survives other prior scales and a longer chain.
     """
+    maturity: ClassVar[str] = "experimental"
 
     topics: ClassVar[tuple[str, ...]] = ('var', 'tvp-var')
 
@@ -1756,6 +1769,7 @@ class FitFAVAR(Command):
     last, so a recursive ordering puts policy last). Factors can be a number or Bai and Ng's icp1, icp2 or icp3; lags
     a number or aic, bic, hq or fpe. Slow-moving series (output, prices) purge the factors of the observed variables.
     """
+    maturity: ClassVar[str] = "experimental"
 
     topics: ClassVar[tuple[str, ...]] = ('large-and-switching-vars',)
 
@@ -1811,6 +1825,7 @@ class EquationLagSearch(Command):
     in the errors and bias the other coefficients when a lagged dependent variable is present. A criterion at its
     minimum at the largest lag tried suggests trying a larger maximum.
     """
+    maturity: ClassVar[str] = "stable"
 
     topics: ClassVar[tuple[str, ...]] = ('least-squares',)
 
@@ -1865,6 +1880,7 @@ class VARLagOrder(Command):
     VECM lag selection… did until 0.1.0a30: p lags in a VAR in levels correspond to p - 1 here. Choose the lags
     before the cointegrating rank: Johansen's tests depend on them.
     """
+    maturity: ClassVar[str] = "stable"
 
     topics: ClassVar[tuple[str, ...]] = ('var', 'cointegration')
     form_order: ClassVar[tuple[str, ...]] = ("model",)
@@ -2536,6 +2552,7 @@ class HistoricalDecomposition(Command):
     coefficient draws by the pairs bootstrap of its entities (whole entities resampled, the panel VAR estimated again
     on each draw), with percentile or Hall's bands.
     """
+    maturity: ClassVar[str] = "stable"
 
     schema_version: ClassVar[int] = 2  # 2: Coverage empty = the model's own default (was 0.95)
     topics: ClassVar[tuple[str, ...]] = ('var', 'structural-var', 'large-and-switching-vars', 'bootstrap-bands')
@@ -2748,6 +2765,7 @@ class VECMLagOrder(Command):
     too few lags leave serial correlation that distorts the tests. BIC tends to pick fewer lags than AIC; check the
     chosen model's residuals.
     """
+    maturity: ClassVar[str] = "stable"
 
     topics: ClassVar[tuple[str, ...]] = ('cointegration',)
 
@@ -2791,6 +2809,7 @@ class Hausman(Command):
     efficient, which fails with heteroskedastic or clustered errors; then use a robust alternative, such as the
     Mundlak (correlated random effects) approach.
     """
+    maturity: ClassVar[str] = "stable"
 
     topics: ClassVar[tuple[str, ...]] = ('panel-data',)
 
@@ -2825,6 +2844,7 @@ class FitCointegratingRegression(Command):
     leave rows out, and the rows kept are then taken as consecutive periods. The automatic bandwidth is Newey and
     West's (1994), as in arch 9 and R's sandwich.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = ("cointegration",)
     schema_version: ClassVar[int] = 3  # 2: bandwidth_rule removed (its "legacy" rule left after 0.1.0a20); 3: y became outcome, x became regressors
@@ -3211,6 +3231,7 @@ class ConditionalForecast(Command):
     settings of the bootstrap kind chosen apply, and those of the model chosen (a Bayesian VAR has no Bootstrap group,
     a least-squares VAR no Update posterior): the others are hidden and not used.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = ("forecast-workflow",)
 
@@ -3736,6 +3757,7 @@ class ForecastModel(Command):
     first; Tunes put judgement on that filtered state (a multivariate filter's potential growth, say), soft with their
     standard deviations, as Kalman filter's do.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = ("forward-looking-models", "forecast-workflow")
 
@@ -3893,6 +3915,7 @@ class CheckModel(Command):
     solution (often a sign error or a policy rule that responds too strongly), too many means the solution is not
     unique (indeterminacy, e.g. a Taylor rule responding less than one for one to inflation).
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = ('model-solution',)
 
@@ -4100,6 +4123,7 @@ class RunTest(Command):
 
     The list shows only tests that apply to the chosen object; the test's settings appear below it.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = ('diagnostic-tests', 'unit-roots')
     schema_version: ClassVar[int] = 2  # 2: target became source

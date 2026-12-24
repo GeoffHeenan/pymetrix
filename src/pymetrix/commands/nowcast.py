@@ -133,6 +133,7 @@ class FitBridge(Command):
     The estimation sample is the quarterly data's active sample, the same as trimming the data to it, as for other
     estimators; Estimation start and Estimation end replace it. The result's provenance records the periods used.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = ("midas",)
 
@@ -210,6 +211,7 @@ class FitDynamicFactor(Command):
     and Modugno, or is white noise. EM stops at Maximum EM iterations if it has not converged by then (the model's
     window says whether it converged).
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = ("midas", "state-space")
 
@@ -385,6 +387,7 @@ class RaggedEdge(Command):
     series' publication lag (Variable.release_lag, or as given under Advanced), and the table says so in its
     "release date from" column.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = _EDGE_TOPICS
 
@@ -438,6 +441,7 @@ class DataAsOf(Command):
     revise the earlier adjusted values. A frozen adjusted series cannot be recomputed: adjust the data as known on
     the day, or load the adjusted series as it was published (a historical vintage).
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = _EDGE_TOPICS
 
@@ -488,6 +492,7 @@ class FillEdge(Command):
     levels can be spurious for trending series, so fill growth rates or other stationary transformations.
     Values already there are kept by both methods.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = _EDGE_TOPICS
 
@@ -549,6 +554,7 @@ class RealignEdge(Command):
     together, with no forecasts (Altissimo et al. 2010). The series' timing changes, so a model estimated on the
     realigned data should be used with data realigned the same way, the same days after each month.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = _EDGE_TOPICS
 
@@ -590,6 +596,7 @@ class CombineNowcasts(Command):
     period (equal weights unless given; they are scaled to add up to one); a period is left out unless every
     model nowcasts it. Inverse mean squared errors from a backtest are a common choice of weights.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = _EDGE_TOPICS
 

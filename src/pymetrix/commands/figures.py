@@ -66,6 +66,7 @@ class PlotSeries(Command):
     copied as an image, saved as PNG, SVG or PDF, or its data copied. Results have figures of their own in their
     windows' Graph tabs.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = ()
 
@@ -233,6 +234,7 @@ class FigureOptions(Command):
     chart, impulse responses). The figure is kept as a new object, so the result itself is untouched; a figure in the
     workspace is changed in place.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = ()
 
@@ -403,6 +405,7 @@ class StyleFigure(Command):
     ``fig = figure_of(fit).line('actual', color='C3', linestyle='dashed').set(ax=0, yscale='log')``, so it replays.
     Values are checked by matplotlib as the step runs: a colour or line style it does not know is reported here.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = ()
     dialog_title: ClassVar[str] = "Figure style"
@@ -561,6 +564,7 @@ class SetProperties(Command):
     they are. The step is recorded as the call that makes it, e.g. ``figure_of(fit).line('actual', drawstyle='steps-post',
     markevery=4)``, and matplotlib checks each value as it runs.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = ()
     dialog_title: ClassVar[str] = "Figure properties"
@@ -643,6 +647,7 @@ class AnnotateFigure(Command):
     e.g. ``figure_of(fit).annotate('Lehman', xy=('2008Q3', 3.2), xytext=(15, 20), textcoords='offset points',
     arrowprops={'arrowstyle': '->'})``, so it replays at any size.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = ()
     dialog_title: ClassVar[str] = "Add a note"
@@ -798,6 +803,7 @@ class MarkChange(Command):
     The change is in percentage points (pp) where the panel's axis is a rate or a percentage, unless units say
     otherwise. The step is recorded as ``figure_of(x).change('u', '2019Q4', '2020Q2', show='both')``: the values are
     read from the data each time the figure is drawn, so the label stays right when the data change."""
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = ()
     dialog_title: ClassVar[str] = "Mark a change"
@@ -874,6 +880,7 @@ class CallAxesMethod(Command):
     (``'equal'``) and keyword (``axis='y', style='sci', scilimits=(0, 0)``). The step is recorded as
     ``figure_of(fit).call('ticklabel_format', axis='y', style='sci')``, and matplotlib checks the call as it runs.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = ()
     dialog_title: ClassVar[str] = "matplotlib Axes method"
@@ -951,6 +958,7 @@ class ArrangeStyles(Command):
     the last two of three; ``0, 2`` removes step 1. Recorded as ``figure_of(fit).without_style(1)`` or
     ``.reorder_style([0, 2, 1])``.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = ()
     dialog_title: ClassVar[str] = "Recorded styles"
@@ -1018,6 +1026,7 @@ class ChangeStyle(Command):
     (``color='C2', linewidth=2``); with **replace all** they replace the call's arguments, otherwise they change only
     those given (``None`` removes one). Recorded as ``figure_of(fit).restyle(0, color='C2')``.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = ()
     dialog_title: ClassVar[str] = "Change a style"
@@ -1086,6 +1095,7 @@ class CopyStyle(Command):
     the right-hand axis, for one on it). Notes, text, lines and bands mark the other chart's data, so they are
     copied only if asked. Recorded as ``figure_of(fit).with_style_of(figure_of(house_chart))``.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = ()
     dialog_title: ClassVar[str] = "Apply style from"
@@ -1148,6 +1158,7 @@ class SaveFigure(Command):
     outlines unless it is kept editable. Text keeps its size in points. The file records what made it (pymetrix and
     matplotlib versions, the series, the style calls). Recorded as ``figure_of(fit).save('fit.pdf', size='column')``.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = ()
     dialog_title: ClassVar[str] = "Save figure"
@@ -1231,6 +1242,7 @@ class CoefficientPlot(Command):
     comparable across rows only if the regressors share units, so standardise or choose comparable terms first.
     Overlapping intervals of two equations do not imply that the coefficients are not significantly different.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = ()
 
@@ -1308,6 +1320,7 @@ class TableHeatmap(Command):
     its own where the columns are in different units, such as a posterior's means beside its effective draws.
     Recorded as ``heatmap_figure(granger, view='Results', scale='auto', diagnostics=False)``.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = ()
     dialog_title: ClassVar[str] = "Table as a heatmap"
@@ -1360,6 +1373,7 @@ class FigureDefaults(Command):
     ``set_figure_defaults(gaps=...)``, so a script or project draws the same anywhere; Edit → Preferences… keeps the
     choice for the app's next start and records this step.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = ("chart-look",)
     dialog_title: ClassVar[str] = "Chart defaults"
@@ -1389,6 +1403,7 @@ class UseHouseStyle(Command):
     figures without a house style again. Recorded as ``set_house_style(figure_of(chart))``; open windows show it when
     they are drawn again.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = ()
     dialog_title: ClassVar[str] = "House style"

@@ -103,6 +103,7 @@ class MakeRound(Command):
     period (the preview's Last observed row). Where that is not recorded (a model solution, a forecast imported or
     typed in), it starts empty: choose the data, or the round records its cutoff as not known.
     """
+    maturity: ClassVar[str] = "stable"
 
     topics: ClassVar[tuple[str, ...]] = _TOPICS
     # the dialog: the forecast and the data it used (beside each other, as the preview's cutoff comes from them), its
@@ -276,6 +277,7 @@ class AdjustRound(Command):
     on overrides the condition in the issued path, which the round's views say (rerun the conditional forecast to
     condition on the new value).
     """
+    maturity: ClassVar[str] = "stable"
 
     topics: ClassVar[tuple[str, ...]] = _TOPICS
 
@@ -337,6 +339,7 @@ class MakeFanChart(Command):
     probability of being below and above each (inflation above 3%, below 1%). The window's Quantiles tab has the 5%,
     15%, ..., 95% quantiles by period.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = ("fan-charts", "forecast-workflow")
 
@@ -438,6 +441,7 @@ class SaveRound(Command):
     round again does nothing; a different round under an existing name is refused unless Overwrite is ticked, which
     loses the earlier record.
     """
+    maturity: ClassVar[str] = "stable"
 
     topics: ClassVar[tuple[str, ...]] = _TOPICS
     writes_files: ClassVar[bool] = True  # the store's files: never written while a project opens
@@ -482,6 +486,7 @@ class CompareRounds(Command):
     and its last observed period. On a saved round, Next > Compare with a saved round… opens this with its store and
     the round filled in.
     """
+    maturity: ClassVar[str] = "stable"
 
     topics: ClassVar[tuple[str, ...]] = _TOPICS
     form_order: ClassVar[tuple[str, ...]] = ("folder", "old", "new")  # the store first: the rounds are picked from it
@@ -542,6 +547,7 @@ class RoundRevisions(Command):
     they started from, the model and its sample, the forecast's settings and periods, the conditions, and each judgement
     added, removed or changed with its reason. Compare rounds does the same for rounds saved in a store.
     """
+    maturity: ClassVar[str] = "stable"
 
     topics: ClassVar[tuple[str, ...]] = _TOPICS
 
@@ -581,6 +587,7 @@ class ScoreRound(Command):
     the first releases the round would have been judged on at the time (load a vintage to score against those). A
     handful of outturns is a record, not a test: Backtest gives a model's track record over many origins.
     """
+    maturity: ClassVar[str] = "stable"
 
     topics: ClassVar[tuple[str, ...]] = _TOPICS
 
@@ -631,6 +638,7 @@ class RunBacktest(Command):
     Timmermann's test, the ROC curve, a calibration table and a reliability diagram; Evaluate probability forecasts
     scores one horizon at another threshold.
     """
+    maturity: ClassVar[str] = "stable"
 
     topics: ClassVar[tuple[str, ...]] = _TOPICS
 
@@ -715,6 +723,7 @@ class PlotBacktests(Command):
     Probability forecasts (a logit or probit equation's backtest) are drawn between 0 and 1, with the periods in which
     the event happened shaded.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = _TOPICS
 
@@ -847,6 +856,7 @@ class CombineForecasts(Command):
     For nowcast backtests (origins that are days), Publication lag (advanced) says when a target's outcome is known:
     from the end of the period that many periods after it (1: a quarter's once the next quarter has ended).
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = _TOPICS
 
@@ -1151,6 +1161,7 @@ class CompareBacktests(Command):
     the other against the latest data, the comparison is refused, naming the first period that differs; choose an
     Outturn dataset to score both against it.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = _TOPICS
 
@@ -1209,6 +1220,7 @@ class CompareManyForecasts(Command):
     Outturn dataset to score them all against it. The table's notes say which outturn the losses use and how many
     common targets they cover.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = _TOPICS
 

@@ -66,6 +66,7 @@ class DefineMatrix(Command):
     ``lambda``, attributes starting with ``_`` and anything that reads or writes files are refused. The step records
     ``name = expression`` and is recomputed when the objects it uses change.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = TOPICS
     live_expression: ClassVar[str] = "expression"  # the dialog checks it as it is typed (live_check)
@@ -120,6 +121,7 @@ class MatrixFrom(Command):
     ``Y = Matrix.from_dataset(data, ['c', 'y'], span=('2000Q1', '2019Q4'))`` or ``X, y = Matrix.design('c ~ y',
     data)``, and recomputed when the result or the data changes.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = TOPICS
 
@@ -330,6 +332,7 @@ class EnterMatrix(Command):
     (Ctrl+V; a first row or column of names is read as the names), and double-click a row or column header to rename
     it. Recorded as the matrix written out, ``M = Matrix([[1, 0.5], [0.5, 1]], rows=['a', 'b'], cols=['a', 'b'])``.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = TOPICS
 

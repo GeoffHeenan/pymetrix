@@ -34,6 +34,7 @@ class FitMIDAS(Command):
     The estimation sample is the low-frequency data's active sample, the same as trimming the data to it, as for other
     estimators; Estimation start and Estimation end replace it. The result's provenance records the periods used.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = ("midas", "temporal-disaggregation")
 

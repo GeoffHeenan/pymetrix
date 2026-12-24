@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 from .registry import Command, Widget, command
+from typing import ClassVar
 
 if TYPE_CHECKING:
     from .session import Session
@@ -30,6 +31,7 @@ def _python(code: str) -> ast.Module | None:
 @dataclass(frozen=True)
 class RunCode(Command):
     """Python typed in the Immediate window or run from the Code window."""
+    maturity: ClassVar[str] = "beta"
 
     code: Annotated[str, Widget("text", help="Python code")]
     source: Annotated[Literal["immediate", "editor", "script"], Widget("choice", help="where the code was run from")] = "immediate"

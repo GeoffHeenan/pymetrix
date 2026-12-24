@@ -35,6 +35,7 @@ class FitSystem(Command):
     Compare 2SLS and 3SLS estimates as an informal check. Each equation must be identified: at least as many
     instruments as endogenous regressors on its right-hand side.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = ("systems",)
 

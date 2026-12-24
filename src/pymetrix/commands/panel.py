@@ -39,6 +39,7 @@ class PivotTable(_OnData):
     summarise and how: mean, sum, count, min, max, median, std, first or last, or several separated by commas.
     Totals adds a Total row and column. The table can be copied into Excel.
     """
+    maturity: ClassVar[str] = "stable"
 
     topics: ClassVar[tuple[str, ...]] = _TOPICS
 
@@ -101,6 +102,7 @@ class ToWide(_OnData):
 
     Useful for graphs comparing countries, for exporting to a spreadsheet, and for methods that need time series.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = _TOPICS
 
@@ -136,6 +138,7 @@ class AddSeriesFrom(_OnData):
     higher frequency first (Convert frequency). Periods or entities the other dataset lacks are left missing. The
     series keep their labels, units and sources. File → Refresh data… adds them again from the refreshed datasets.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = _TOPICS
 
@@ -178,6 +181,7 @@ class ToLong(_OnData):
     The series names are what comes before the last separator, when two or more columns share it; give them
     under Series to be exact. Columns that match none are kept, the same for every entity (e.g. a world price).
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = _TOPICS
 
@@ -230,6 +234,7 @@ class Slice(_OnData):
     it to look at one unit in detail, but remember that conclusions from one entity or one period need not hold for
     the panel as a whole. Choose either an entity or a period, not both.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = _TOPICS
 
@@ -271,6 +276,7 @@ class BalancePanel(_OnData):
     sample and estimates on it can be biased. Choose only the series the analysis uses, so that gaps in other series
     do not cost observations. A missing entity-period counts as a gap even when the row is absent altogether.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = _TOPICS
 
@@ -308,6 +314,7 @@ class PanelStatistics(_OnData):
     varies mostly between entities is poorly identified by them; random effects and pooled estimators use both. N is
     the observations, n the entities and T the average periods per entity.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = _TOPICS
 

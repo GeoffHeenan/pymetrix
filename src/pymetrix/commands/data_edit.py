@@ -26,6 +26,7 @@ def _key(parts: list[str]) -> Any:
 @dataclass(frozen=True)
 class EditData(Command):
     """Values typed or pasted into the spreadsheet editor."""
+    maturity: ClassVar[str] = "beta"
 
     label: ClassVar[str] = "Spreadsheet"  # where the step came from, in the History panel
 
@@ -55,6 +56,7 @@ class EditData(Command):
 @dataclass(frozen=True)
 class RenameSeries(Command):
     """Rename a series; recipes of derived series that use it follow."""
+    maturity: ClassVar[str] = "stable"
 
     label: ClassVar[str] = "Spreadsheet"  # where the step came from, in the History panel
 
@@ -79,6 +81,7 @@ class RenameSeries(Command):
 @dataclass(frozen=True)
 class DropSeries(Command):
     """Remove series from a dataset."""
+    maturity: ClassVar[str] = "stable"
 
     label: ClassVar[str] = "Spreadsheet"  # where the step came from, in the History panel
 
@@ -103,6 +106,7 @@ class DropSeries(Command):
 @dataclass(frozen=True)
 class FreezeSeries(Command):
     """Keep a derived series' values but drop its recipe, so it can be edited."""
+    maturity: ClassVar[str] = "beta"
 
     label: ClassVar[str] = "Spreadsheet"  # where the step came from, in the History panel
 
@@ -127,6 +131,7 @@ class FreezeSeries(Command):
 @dataclass(frozen=True)
 class SeriesInfo(Command):
     """A series' description: label, units, description, source and how it is measured."""
+    maturity: ClassVar[str] = "stable"
 
     label: ClassVar[str] = "Spreadsheet"  # where the step came from, in the History panel
 
@@ -165,6 +170,7 @@ class GenerateSeries(Command):
     and keeps the other values (missing in a new series): EViews' smpl, then y = .... A formula that uses the series
     it assigns is then computed one period at a time, so y[-1]*1.02 grows y through the sample.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = ("derived-series", "generate-for-each")
 

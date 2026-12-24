@@ -123,6 +123,7 @@ class ExportReport(Command):
     result from a plugin, such as the lab book's count of the specifications tried. Word reports need python-docx
     (pip install "pymetrix[report]").
     """
+    maturity: ClassVar[str] = "stable"
 
     topics: ClassVar[tuple[str, ...]] = ("reports",)
     writes_files: ClassVar[bool] = True  # the report's file: never written while a project opens

@@ -70,6 +70,7 @@ class SelectSeries(Command):
     Tick series, give patterns (`*_cycle` for every cycle, `d*` for every series starting with d), or both.
     In code, series can also be selected by metadata: `data.series(units="USD bn")`.
     """
+    maturity: ClassVar[str] = "stable"
 
     topics: ClassVar[tuple[str, ...]] = _TOPICS
 
@@ -114,6 +115,7 @@ class DeriveEach(_Loop, Command):
     Tick the series here, or choose a selection made with Data > Select series. With Keep updated (the default)
     they are derived series that follow their inputs; otherwise their values are computed once.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = (*_TOPICS, "derived-series")
 
@@ -162,6 +164,7 @@ class FitEach(_Loop, Command):
     selection made with Data > Select series. The result shows the coefficients side by side, with rows lined up
     across series (`d{s}[-1]`), and the fit statistics.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = (*_TOPICS, "least-squares")
 
@@ -230,6 +233,7 @@ class TestEach(_Loop, Command):
     when the null is true for all of them (about one in twenty), so read the decisions as a screen, not as separate
     findings; a multiple-testing correction or a panel test is the way to draw a joint conclusion.
     """
+    maturity: ClassVar[str] = "beta"
 
     __test__ = False  # not a pytest test class
     topics: ClassVar[tuple[str, ...]] = (*_TOPICS, "unit-roots")

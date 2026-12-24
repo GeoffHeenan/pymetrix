@@ -102,6 +102,7 @@ class FitStateSpace(Command):
     (`e_cycle = sd_cycle, u_y = 0.1`). Declare every parameter; states listed as stationary (cycles, gaps)
     start from their stationary distribution. Fixed values calibrate parameters instead of estimating them.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = ("state-space",)
 
@@ -243,6 +244,7 @@ class FitBMA(Command):
     Reports each candidate's posterior inclusion probability, the model-averaged coefficients and the most probable
     models; forecasts average the models' forecasts. Up to 15 candidates (32,768 models).
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = ("forecast-workflow",)
     schema_version: ClassVar[int] = 2  # 2: target became outcome
@@ -299,6 +301,7 @@ class FitThresholdAR(Command):
     Hansen's threshold test and Teräsvirta's test against smooth transition; forecasts are simulated, so multi-step
     forecasts reflect the regimes.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = ("forecast-workflow",)
 
@@ -339,6 +342,7 @@ class FitSmoothTransitionAR(Command):
     centre from those far from it. The speed and centre of the transition are found by least squares; forecasts are
     simulated. Teräsvirta's test (in the result's Tests tab) asks whether the transition is needed at all.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = ("smooth-transition",)
 

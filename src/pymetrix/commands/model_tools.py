@@ -50,6 +50,7 @@ class ShockDecomposition(Command):
     constants a part of their own ("regimes"). With correlated shocks, the parts are of the shocks orthogonalised by
     Cholesky in the model's order, as impulse responses are.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = ("forward-looking-models", "state-space")
 
@@ -102,6 +103,7 @@ class ImportFRBUS(Command):
     Solve model (its name among the equations), make it track the data with Model > Solution > Add factors, and
     control it with Model > Policy > Optimal control. The package itself is the Fed's and is not shipped with pymetrix.
     """
+    maturity: ClassVar[str] = "experimental"
 
     topics: ClassVar[tuple[str, ...]] = ("model-solution",)
 
@@ -141,6 +143,7 @@ class ImportEViewsStateSpace(Command):
     or given here. What does not map is refused with its line and column: covariances of errors, variances not of
     that form, terms mixing data and states, data in state equations, and EViews's programming language.
     """
+    maturity: ClassVar[str] = "experimental"
 
     topics: ClassVar[tuple[str, ...]] = ("state-space",)
 
@@ -188,6 +191,7 @@ class AddFactors(Command):
     (Model > Solution > Solve model, Advanced, Error draws: The data's residuals). Every variable of the model needs
     values in the span; an equation's add factor is missing where its lags reach before the data.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = ("model-solution",)
 

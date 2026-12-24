@@ -185,6 +185,7 @@ class FitAtRisk(Command):
     expectations. With few recessions in a sample the extreme quantiles rest on few observations, so treat the 5%
     quantile and expected shortfall as imprecise: bootstrap draws give bands (999 is the usual number).
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = ("at-risk",)
     guess_from: ClassVar[tuple[str, ...]] = ("outcome",)
@@ -305,6 +306,7 @@ class BacktestAtRisk(Command):
     outturns below the 5% quantile, are the PITs below 0.05: about one in twenty when the lower tail is right. A
     rolling window (in periods) re-estimates on the latest periods only; empty keeps every period known (expanding).
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = ("at-risk", "forecast-workflow")
 

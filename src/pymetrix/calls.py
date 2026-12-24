@@ -112,6 +112,7 @@ def _writing_calls(encoded: dict[str, Any]) -> list[Any]:
 @dataclass(frozen=True)
 class Call(Command):
     """A call of a public pymetrix function, recorded from typed code or built by a dialog."""
+    maturity: ClassVar[str] = "beta"
 
     label: ClassVar[str] = "Python"
     schema_version: ClassVar[int] = 2  # 2: target became receiver

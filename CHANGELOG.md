@@ -18,6 +18,13 @@
   (`pymetrix._maturity.category`). Help pages and `help()` show the tier. tests/test_untiered_names.py fails on a
   top-level name or a registered settings class of pymetrix's with neither. No result changes.
 
+- **Every dialog of pymetrix's has a tier.** The 114 that had none now declare one: the least mature call each
+  records, or, for a dataset's or a result's method or a dialog that records no call, the row of docs/features.md
+  covering it, beta without one (27 stable, among them Load data, Convert frequency, the forecast-round and lag-
+  selection dialogs, Rolling or recursive, Hausman and Export report; 83 beta; 4 experimental: Factor-augmented VAR,
+  TVP-VAR and the two EViews/FRB/US imports). tests/test_untiered_names.py now fails on an untiered core dialog. The
+  plugins' dialogs are theirs to tier. No result changes.
+
 ### Changed
 
 - **`PlannedError` is deprecated, to be removed in 0.2.** pymetrix has not raised it since 0.1.0a30 (a request it

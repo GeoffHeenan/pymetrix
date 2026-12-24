@@ -42,6 +42,7 @@ class Disaggregate(Command):
     end (low-frequency periods) replace both. The result's provenance records the periods used, and Add to the
     high-frequency data writes only those periods.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = ("temporal-disaggregation",)
 
@@ -216,6 +217,7 @@ class Reconcile(Command):
     after benchmarking each component by Denton); weighted spreads it in proportion to the components' weights, whatever their levels and signs.
     The summary lists the size of each component's adjustment and the gaps before and after.
     """
+    maturity: ClassVar[str] = "beta"
 
     topics: ClassVar[tuple[str, ...]] = ("temporal-disaggregation",)
 

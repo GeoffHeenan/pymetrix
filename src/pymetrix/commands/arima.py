@@ -183,6 +183,7 @@ class FitTheta(_Fit):
     smooth series with a steady drift and does poorly after a break in trend. It has almost nothing to choose, which
     is its strength as a benchmark: a more elaborate model that cannot beat it in a backtest is not adding much.
     """
+    maturity: ClassVar[str] = "stable"
 
     topics: ClassVar[tuple[str, ...]] = ("forecast-workflow",)
     call_id: ClassVar[str] = "pymetrix:theta.fit"
@@ -217,6 +218,7 @@ class FitSTLForecast(_Fit):
     carried forward unchanged from the last year, so the forecasts assume the latest seasonal pattern persists.
     STL is additive: for a series whose seasonal swings grow with its level, model its log.
     """
+    maturity: ClassVar[str] = "stable"
 
     topics: ClassVar[tuple[str, ...]] = ("forecast-workflow", "seasonal-adjustment")
     call_id: ClassVar[str] = "pymetrix:stl_forecast.fit"
