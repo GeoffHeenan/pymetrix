@@ -88,10 +88,13 @@ Windows (Python 3.11) and every Python on Linux run once per release (docs/relea
    `old=("new", convert)` when the value changes, as `alpha=("coverage", complement)`), raise the call's version with
    `renamed_call`, and a dialog's schema with `renamed_fields`.
 
-Keep pull requests small and focused; open an issue first for anything large. Until the 0.1
-release (see the [roadmap](docs/roadmap.md)), broad code contributions wait until
-the contribution terms are settled; reviews, validation cases and course material are welcome
-now.
+Keep pull requests small and focused; open an issue first for anything large. The contribution
+terms are settled: every commit is signed off under the Developer Certificate of Origin, and
+contributions come in under the project's BSD-3-Clause licence (see
+[Certifying your contribution](#certifying-your-contribution-dco) and
+[GOVERNANCE.md](GOVERNANCE.md#decided)). Broad code contributions still wait until the project
+lead opens them (see the [roadmap](docs/roadmap.md)); reviews, validation cases and course
+material are welcome now.
 
 ## Where the documentation lives
 
