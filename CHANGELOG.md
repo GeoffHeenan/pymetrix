@@ -15,8 +15,9 @@
   `Equation`, `Logit`, `johansen` and `diebold_mariano` stable; `TVPVAR`, `BVARSV`, `MSVAR`, `favar`, `gets`, `isat`,
   `causal_forest`, the weak-instrument sets and the simulation estimators experimental; the rest beta). A result takes
   its estimator's tier, and the types of data, output, metadata, errors, sessions and plugins are stable as interfaces
-  (`pymetrix._maturity.category`). Help pages and `help()` show the tier. tests/test_untiered_names.py fails on a
-  top-level name or a registered settings class of pymetrix's with neither. No result changes.
+  (`pymetrix._maturity.category`). Help pages, `help()` and the headings of the documentation site's API pages show
+  the tier. tests/test_untiered_names.py fails on a top-level name or a registered settings class of pymetrix's with
+  neither. No result changes.
 
 - **Every dialog of pymetrix's has a tier.** The 114 that had none now declare one: the least mature call each
   records, or, for a dataset's or a result's method or a dialog that records no call, the row of docs/features.md

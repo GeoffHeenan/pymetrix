@@ -296,7 +296,14 @@ def plugin_pages() -> list[Page]:
 # ------------------------------------------------------------------ the Markdown
 
 def _directive(entry: Entry) -> str:
-    lines = [f"::: {entry.path}", "    options:", f"      heading: {_yaml_str(entry.heading)}",
+    """The mkdocstrings block of ``entry``. Its heading names its maturity tier when it has one of its own ("VAR —
+    stable"): the API pages are built by static analysis, so the line ``@maturity`` adds to a function's docstring
+    when pymetrix is imported does not reach them."""
+    from pymetrix._maturity import tier_of
+
+    tier = tier_of(entry.obj) if entry.obj is not None and entry.kind in ("class", "function") else ""
+    heading = f"{entry.heading} — {tier}" if tier else entry.heading
+    lines = [f"::: {entry.path}", "    options:", f"      heading: {_yaml_str(heading)}",
              f"      toc_label: {_yaml_str(entry.heading)}"]
     if entry.kind == "module":
         lines.append("      members: false")
@@ -379,7 +386,9 @@ def _intro(page: Page) -> str:
     return (f"The classes and functions of the row \"{page.title}\" of [Analytical tools](../reference/capabilities.md), "
             "with what calls return (the results and their methods: forecasts, impulse responses, tests). Import them "
             "from `pymetrix` (`from pymetrix import ...`) unless a heading names another module. Parameters and return "
-            "types are in each signature; the text says what each does.")
+            "types are in each signature; the text says what each does. A heading names the tier of a class or function "
+            "that has one (stable, beta or experimental: [Stability and versions](../stability.md)); a result takes "
+            "the tier of what made it.")
 
 
 def _topic_title(topic_id: str) -> str:
