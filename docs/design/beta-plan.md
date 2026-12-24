@@ -390,6 +390,12 @@ rewritten from them (docs only).
 3. The public modules declared in code (section 2), `__all__` added to each, and the API pages built from the list.
 4. The tier in provenance and in reports' appendix. Dialogs show their tier.
 
+*Done on `research/road-to-beta` (24 December 2026), with phase 2's item 6 (`FactorModel`, `PlannedError`), which
+changes no results. Where it differs from the text above: a dialog's title bar names its tier only when it is
+experimental ("Factor-augmented VAR — experimental"), since every dialog's help already shows its tier; experimental
+entries are not yet marked in the menus; a report's appendix has its maturity column only when a result was made with
+experimental code; and the plugins' dialogs and functions are left for each plugin to tier.*
+
 **Phase 2: fixing what the beta would lock in (0.1.0a33).**
 
 5. Positional arguments: a decorator that warns past each callable's leading arguments, applied to the public
