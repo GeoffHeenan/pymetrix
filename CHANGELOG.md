@@ -52,7 +52,9 @@
   Decided 8; docs/design/beta-plan.md). `pymetrix.metadata`, `pymetrix.output` and `pymetrix.estimation.priors` gain
   an `__all__` with every public name they define, so `from pymetrix.metadata import *` no longer also brings the
   module's own imports (`dataclass`, `Enum`, ...). A test keeps each public module's `__all__` honest, and the docs
-  and examples to public modules, except the few still listed for the next alpha.
+  and examples to public modules, except the few still listed for the next alpha. The API pages of the documentation
+  site are built from the same list, so the modules users are taught are documented there too (`pymetrix.models`'
+  `Block` and `ModelEquation` gain docstrings for it).
 
 ## 0.1.0a31: at risk, a race of learners, temporal disaggregation with constraints, vintages and more data (22 December 2026)
 

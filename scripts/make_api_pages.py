@@ -8,7 +8,8 @@ griffe's static analysis. Nothing here is written by hand, so a new public name 
 - **the areas** are the groups of the "Analytical tools" matrix (``GROUPS`` in scripts/make_capabilities.py), and a
   name goes to the area ``make_capabilities.group_of`` gives it, so the API pages and the matrix agree. The names are
   ``pymetrix.__all__``, the settings classes registered by pymetrix and its bundled plugins (the diagnostic tests
-  ``test(...)`` runs), and the ``__all__`` of the extension API's stable modules (``pymetrix.extension.STABLE``). A
+  ``test(...)`` runs), and the ``__all__`` of the public modules (``pymetrix._public.PUBLIC_MODULES``: the extension
+  API's stable modules and the modules users are taught, docs/design/beta-plan.md, section 2). A
   name in no group goes to "Session, records and errors" (``CORE``) when ``pymetrix`` exports it, else to "Extension
   API" (``EXTENSION``). Each page has the classes a user sets up, the functions, the results calls return, then the
   rest (``SECTIONS``, by ``make_capabilities.classify``).
@@ -119,7 +120,7 @@ def core_names() -> dict[str, tuple[object, str]]:
     a stable module's own name is ``module.name`` (``pymetrix.extension.api``)."""
     mc = _capabilities()
     import pymetrix
-    from pymetrix.extension import STABLE
+    from pymetrix._public import PUBLIC_MODULES
     from pymetrix.plugins import registry
 
     out: dict[str, tuple[object, str]] = {n: (getattr(pymetrix, n), "pymetrix") for n in pymetrix.__all__}
@@ -133,7 +134,7 @@ def core_names() -> dict[str, tuple[object, str]]:
             key = name if name not in out else f"{name} ({group.removesuffix('s')})"
             out[key] = (entry.obj, entry.obj.__module__)
             seen.add(id(entry.obj))
-    for module_name in STABLE:
+    for module_name in PUBLIC_MODULES:
         if module_name == "pymetrix":
             continue
         module = importlib.import_module(module_name)

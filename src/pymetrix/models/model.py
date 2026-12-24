@@ -31,6 +31,10 @@ _ZERO = Num(0.0)
 
 @dataclass(frozen=True)
 class ModelEquation:
+    """One of a model's equations as it is solved (``Model.model_equations``): its ``name``, the variable it determines
+    (``dependent``), its ``residual`` (an expression that is zero when the equation holds, with the parameters' values
+    substituted) and whether it is ``stochastic`` (has a shock) or an identity."""
+
     name: str
     dependent: str  # the variable it determines (was target)
     residual: Expr  # zero when the equation holds; parameters already substituted
@@ -45,6 +49,9 @@ class ModelEquation:
 
 @dataclass(frozen=True)
 class Block:
+    """A block of a model's solution order (``Model.blocks``): its ``variables``, and whether they are solved together
+    (``simultaneous``: they depend on one another in the same period) or one after another."""
+
     variables: tuple[str, ...]
     simultaneous: bool
 
