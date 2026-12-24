@@ -1,7 +1,10 @@
 # From the alphas to a 0.1 beta: a proposal
 
-> **Status (24 December 2026): a proposal for the owner.** Nothing here is decided. The decisions it needs are
-> numbered at the end, each with a recommended answer. The measurements behind it are in
+> **Status (24 December 2026): decided.** The owner accepted the recommendations of decisions 1 to 17 and 19 on 24
+> December 2026. On 18, the DCO with contributions under BSD-3-Clause (inbound = outbound) stays, as GOVERNANCE.md
+> records; whether the sign-off is checked automatically, and when broad code contributions open, are still open
+> owner items. GOVERNANCE.md's "Decided" section records the beta policy (item 8). The decisions are numbered at the
+> end. Phase 1 of the plan (section 10) is under way on `research/road-to-beta`. The measurements behind it are in
 > [research/road-to-beta.md](../../research/road-to-beta.md) (the audit), made with `scripts/public_surface.py`.
 
 ## What the beta is for
@@ -38,8 +41,8 @@ A checklist for tagging 0.1.0b1. Each item is small enough to check by a test or
 
 **Definition and promises**
 
-- [ ] The owner has answered the decisions at the end of this note, and GOVERNANCE.md's "Decided" section records
-  them.
+- [x] The owner has answered the decisions at the end of this note, and GOVERNANCE.md's "Decided" section records
+  them (24 December 2026).
 - [ ] [Stability and versions](../stability.md) states the beta's promises: what is public, each tier's promise, the
   deprecation policy, the project file promise, the extension API promise, and the Python and dependency window.
 - [ ] One definition of "public" (section 2), with its list of public modules in the code, read by the docs build,
@@ -76,8 +79,8 @@ A checklist for tagging 0.1.0b1. Each item is small enough to check by a test or
 - [ ] CI runs Python 3.14, as well as the versions in the support window.
 - [ ] The release gates pass (`pytest -m release_gate --run-slow`).
 - [ ] The first collaborators' must-fix findings are fixed (GOVERNANCE.md, Decided 5).
-- [ ] The contribution terms are settled as the owner decides (section 8), and CONTRIBUTING.md and GOVERNANCE.md
-  say the same.
+- [x] The contribution terms are settled as the owner decides (section 8), and CONTRIBUTING.md and GOVERNANCE.md
+  say the same. Open: whether the sign-off is checked automatically, and when broad code contributions open.
 
 ## 2. What "public" means
 
@@ -308,7 +311,10 @@ refused, and the build is recorded.
 
 ## 8. Contribution terms
 
-This is the owner's decision; what follows is the options and their trade-offs, with no recommendation.
+**Decided (owner, 24 December 2026):** the DCO with contributions under BSD-3-Clause (inbound = outbound) stays, as
+GOVERNANCE.md records, and CONTRIBUTING.md says so. Two questions stay open owner items: whether the sign-off is
+checked automatically, and when broad code contributions open. The options and trade-offs, as they were put to the
+owner, follow.
 
 **Where it stands.**
 
@@ -432,53 +438,56 @@ the owner calls the API settled.
 
 ## Decisions for the owner
 
+Decided by the owner on 24 December 2026, as marked on each.
+
 1. **Beta numbering:** `0.1.0b1, b2, ...` then `0.1.0`; afterwards 0.x minors may break through deprecations, and
-   0.1.x patches may not. *Recommended: yes.*
+   0.1.x patches may not. *Decided (24 December 2026): yes.*
 2. **What is public:** a declared list of public modules (`STABLE` plus the modules users are taught), each with an
-   `__all__`; everything else internal. *Recommended: yes.*
+   `__all__`; everything else internal. *Decided (24 December 2026): yes.*
 3. **"Stable" in `STABLE`:** call it "the public modules for plugins" in the docs, so that "stable" means only the
-   tier. *Recommended: yes.*
+   tier. *Decided (24 December 2026): yes.*
 4. **Tier promises:**
    - stable: no removal or rename in 0.1;
    - beta: changes only through a deprecation;
    - experimental: may change with a CHANGELOG entry;
    - results may change in any tier as a marked bug fix.
 
-   *Recommended: yes.*
+   *Decided (24 December 2026): yes.*
 5. **Tiers on functions and calls,** with category rules (results take their estimator's tier; data, output, errors
-   and session types are interface-stable), and a test for untiered names. *Recommended: yes.*
+   and session types are interface-stable), and a test for untiered names. *Decided (24 December 2026): yes.*
 6. **Positional arguments:** the promise covers only each callable's leading arguments by position. Warn now, and
-   make the rest keyword-only in 0.2. *Recommended: yes.*
+   make the rest keyword-only in 0.2. *Decided (24 December 2026): yes.*
 7. **Experimental marking:** the attribute, a badge in dialogs and docs, and the tier in provenance and reports. No
-   runtime warning and no `experimental` namespace. *Recommended: yes.*
+   runtime warning and no `experimental` namespace. *Decided (24 December 2026): yes.*
 8. **Moving experimental features to plugins:** only when they bring a dependency or a release cadence of their own.
-   The experimental plugins stay alpha, outside the promise. *Recommended: yes.*
+   The experimental plugins stay alpha, outside the promise. *Decided (24 December 2026): yes.*
 9. **Deprecation length:**
    - in the beta tier, until the next minor version, with at least two betas in between before 0.1.0;
    - in the stable tier, nothing removed before 0.2;
    - `DeprecationWarning` first, then `FutureWarning` in the last minor before removal.
 
-   *Recommended: yes.*
-10. **The a23 renames** (74 callables): remove them at 0.1.0b1 as announced, keeping their migrations. *Recommended:
-    yes.*
+   *Decided (24 December 2026): yes.*
+10. **The a23 renames** (74 callables): remove them at 0.1.0b1 as announced, keeping their migrations. *Decided (24 December
+    2026): yes.*
 11. **Saved projects:** every file from a public release (0.1.0a20 on) opens in every later release; migrations are
-    never removed; removed steps are kept and marked; no forward compatibility. *Recommended: yes.*
+    never removed; removed steps are kept and marked; no forward compatibility. *Decided (24 December 2026): yes.*
 12. **The extension API:** keep major 1, split the names into supported and provisional, pin them by test, and keep a
-    previous major supported for at least one minor version of pymetrix. *Recommended: yes (option c).*
-13. **Plugins' version ranges:** first-party plugins declare `pymetrix>=<floor>,<0.2`. *Recommended: yes.*
+    previous major supported for at least one minor version of pymetrix. *Decided (24 December 2026): yes, option c.*
+13. **Plugins' version ranges:** first-party plugins declare `pymetrix>=<floor>,<0.2`. *Decided (24 December 2026): yes.*
 14. **Python and dependencies:**
     - SPEC 0 with a lag (Python four years, dependencies two and a half), with floors raised only in minor versions;
     - for the beta, add Python 3.14 and keep 3.11 through 0.1.
 
-    *Recommended: yes.*
+    *Decided (24 December 2026): yes.*
 15. **V1 and P1** (`variable` -> `series`, `start` -> `start_params`): land them before the beta or drop them for good.
-    *Recommended: drop V1, land P1 (5 callables, a clearer name for optimiser starting values).*
+    *Decided (24 December 2026): drop V1, land P1 (5 callables, a clearer name for optimiser starting values).*
 16. **`FactorModel`:** the core keeps `pymetrix.FactorModel`; pymetrix-finance's becomes
-    `pymetrix_finance.FactorModel` only, removed from the lazy list. *Recommended: yes (the core's name came first and
-    is in saved projects).*
-17. **`PlannedError`:** deprecate it, with removal in 0.2, and fix the module docstring. *Recommended: yes.*
+    `pymetrix_finance.FactorModel` only, removed from the lazy list. *Decided (24 December 2026): yes (the core's name came
+    first and is in saved projects).*
+17. **`PlannedError`:** deprecate it, with removal in 0.2, and fix the module docstring. *Decided (24 December 2026): yes.*
 18. **Contribution terms:** confirm or change the decided DCO with inbound = outbound for the beta, and decide whether
-    the sign-off is checked automatically and when broad code contributions open. *No recommendation: the owner's
-    call (section 8).*
-19. **The schedule:** four alphas (a32 to a35) with a core feature freeze in the last, then 0.1.0b1. *Recommended:
-    yes.*
+    the sign-off is checked automatically and when broad code contributions open. *Decided (24 December 2026): the DCO
+    with inbound = outbound under BSD-3-Clause stays, as GOVERNANCE.md records. Still open: whether the sign-off is
+    checked automatically, and when broad code contributions open.*
+19. **The schedule:** four alphas (a32 to a35) with a core feature freeze in the last, then 0.1.0b1. *Decided (24 December
+    2026): yes.*
