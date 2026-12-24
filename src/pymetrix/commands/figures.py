@@ -1283,7 +1283,7 @@ class CoefficientPlot(Command):
 
         names = _names(self.results)
         results = session[names[0]] if len(names) == 1 else {n: session[n] for n in names}
-        return coefficient_figure(results, self._terms() or None, float(self.alpha), self.title)
+        return coefficient_figure(results, terms=self._terms() or None, alpha=float(self.alpha), title=self.title)
 
     def to_call(self) -> Any:
         from ..calls import make_call

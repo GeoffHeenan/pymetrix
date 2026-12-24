@@ -39,6 +39,7 @@ from ._api import api
 from .errors import PyMetrixError, SpecificationError
 from .output import Table
 from ._maturity import maturity
+from ._positional import positional
 
 if TYPE_CHECKING:
     from .data import Dataset
@@ -335,6 +336,7 @@ def conditional_logit(data: Dataset, outcome: str, regressors: Sequence[str], gr
 
 
 @maturity("beta")
+@positional(3)
 @api("pymetrix:choice_logit")
 def choice_logit(data: Dataset, choice: str, regressors: Sequence[str] = (), case: str | None = None, alternative: str | None = None,
                  alternative_constants: bool = False, case_variables: Sequence[str] = (), base: Any = None,

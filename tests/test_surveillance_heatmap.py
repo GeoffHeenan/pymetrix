@@ -81,13 +81,13 @@ def test_normalised_values_by_hand():
 
 def test_flips_invert_the_sign_or_the_rank():
     data = _monthly()
-    plain = surveillance_heatmap(data, NAMES, "zscore", window=24)
-    flipped = surveillance_heatmap(data, NAMES, "zscore", window=24, higher_is_worse={"pmi": False, "ip": False})
+    plain = surveillance_heatmap(data, NAMES, normalise="zscore", window=24)
+    flipped = surveillance_heatmap(data, NAMES, normalise="zscore", window=24, higher_is_worse={"pmi": False, "ip": False})
     for name in NAMES:
         sign = -1 if name in ("pmi", "ip") else 1
         np.testing.assert_allclose(flipped.values.loc[name].to_numpy(), sign * plain.values.loc[name].to_numpy(), equal_nan=True)
-    ranks = surveillance_heatmap(data, NAMES, "pctrank", window=24)
-    as_list = surveillance_heatmap(data, NAMES, "pctrank", window=24, higher_is_worse=["retail", "unemp", "spread"])
+    ranks = surveillance_heatmap(data, NAMES, normalise="pctrank", window=24)
+    as_list = surveillance_heatmap(data, NAMES, normalise="pctrank", window=24, higher_is_worse=["retail", "unemp", "spread"])
     np.testing.assert_allclose(as_list.values.loc["pmi"].to_numpy(), 100 - ranks.values.loc["pmi"].to_numpy(), equal_nan=True)
     np.testing.assert_allclose(as_list.values.loc["unemp"].to_numpy(), ranks.values.loc["unemp"].to_numpy(), equal_nan=True)
     assert "Flipped (higher is better): ip, pmi." in flipped.latest_table().notes
@@ -97,7 +97,7 @@ def test_flips_invert_the_sign_or_the_rank():
 def test_groups_and_the_equal_composite():
     data = _monthly()
     groups = {"activity": ["ip", "retail", "pmi"], "labour": ["unemp"], "financial": ["spread"]}
-    hm = surveillance_heatmap(data, NAMES, "zscore", window=24, groups=groups, higher_is_worse={"ip": False, "retail": False, "pmi": False})
+    hm = surveillance_heatmap(data, NAMES, normalise="zscore", window=24, groups=groups, higher_is_worse={"ip": False, "retail": False, "pmi": False})
     assert list(hm.values.index) == ["activity (average)", "ip", "retail", "pmi", "labour (average)", "unemp",
                                      "financial (average)", "spread", "Composite"]
     z = normalise(data, NAMES, "zscore", window=24)
@@ -116,7 +116,7 @@ def test_the_pca_composite_is_the_packages_first_component():
     from pymetrix import PCA
 
     data = _monthly()
-    hm = surveillance_heatmap(data, NAMES, "zscore", window=24, composite="pca", higher_is_worse={"unemp": False})
+    hm = surveillance_heatmap(data, NAMES, normalise="zscore", window=24, composite="pca", higher_is_worse={"unemp": False})
     z = normalise(data, NAMES, "zscore", window=24)
     z["unemp"] *= -1
     pca = PCA(NAMES, n=1).fit(Dataset.from_frame(z.dropna()))
@@ -140,13 +140,13 @@ def test_cluster_order_is_scipys_leaves_order():
     from scipy.spatial.distance import squareform
 
     data = _monthly()
-    hm = surveillance_heatmap(data, NAMES, "zscore", window=24, order="cluster", last=60, dendrogram=True)
+    hm = surveillance_heatmap(data, NAMES, normalise="zscore", window=24, order="cluster", last=60, dendrogram=True)
     shown = hm.history.iloc[-60:][NAMES]
     tree = linkage(squareform(1 - shown.corr().to_numpy(), checks=False), "average")
     assert list(hm.values.index) == [NAMES[i] for i in leaves_list(tree)]
     np.testing.assert_allclose(hm.linkage, tree)
     assert hm.dendrogram().style[-1].props["kwargs"]["labels"] == tuple(hm.values.index)  # its leaves in the rows' order
-    grouped = surveillance_heatmap(data, NAMES, "zscore", window=24, order="cluster",
+    grouped = surveillance_heatmap(data, NAMES, normalise="zscore", window=24, order="cluster",
                                    groups={"a": ["spread", "ip", "retail", "pmi"], "b": ["unemp"]})
     inside = grouped.history.iloc[:, :0]  # the order within the group a: scipy's on its four series
     sub = ["spread", "ip", "retail", "pmi"]
@@ -156,8 +156,8 @@ def test_cluster_order_is_scipys_leaves_order():
 
 def test_span_and_last_cut_the_dates_not_the_history():
     data = _monthly()
-    full = surveillance_heatmap(data, NAMES, "pctrank", window=36)
-    cut = surveillance_heatmap(data, NAMES, "pctrank", window=36, span=(None, "2018-12"), last=12)
+    full = surveillance_heatmap(data, NAMES, normalise="pctrank", window=36)
+    cut = surveillance_heatmap(data, NAMES, normalise="pctrank", window=36, span=(None, "2018-12"), last=12)
     assert [str(c) for c in cut.values.columns] == [str(p) for p in pd.period_range("2018-01", "2018-12", freq="M")]
     pd.testing.assert_frame_equal(cut.values, full.values.loc[:, cut.values.columns])
     assert cut.latest.loc["ip", "date"] == "2018-12"
@@ -165,7 +165,7 @@ def test_span_and_last_cut_the_dates_not_the_history():
 
 def test_the_latest_snapshot():
     data = _monthly()
-    hm = surveillance_heatmap(data, NAMES, "zscore", window=24, changes=(1, 3, 12))
+    hm = surveillance_heatmap(data, NAMES, normalise="zscore", window=24, changes=(1, 3, 12))
     latest = hm.latest
     z = hm.history
     for name in NAMES:
@@ -185,7 +185,7 @@ def test_mixed_frequencies_on_one_calendar():
     quarterly = quarterly.with_info("gy", release_lag=30)
     q = quarterly.frame["gy"]
     for fill in ("repeat", "once", "latest"):
-        hm = surveillance_heatmap([monthly, quarterly], ["ip", "gy"], "level", fill=fill)
+        hm = surveillance_heatmap([monthly, quarterly], ["ip", "gy"], normalise="level", fill=fill)
         gy = hm.raw.loc["gy"]
         assert gy.index.freqstr.startswith("M")
         if fill == "repeat":  # each month of a quarter shows the quarter's value
@@ -200,7 +200,7 @@ def test_mixed_frequencies_on_one_calendar():
 
     calendar = ReleaseCalendar.from_table(pd.DataFrame({"series": ["gy", "gy"], "period": ["2011Q1", "2011Q2"],
                                                         "date": ["2011-05-20", "2011-08-03"]}))
-    dated = surveillance_heatmap([monthly, quarterly], ["ip", "gy"], "level", fill="latest", calendar=calendar).raw.loc["gy"]
+    dated = surveillance_heatmap([monthly, quarterly], ["ip", "gy"], normalise="level", fill="latest", calendar=calendar).raw.loc["gy"]
     assert dated[pd.Period("2011-04", "M")] == q[pd.Period("2010Q4", "Q")]  # Q1 not out until 20 May
     assert dated[pd.Period("2011-05", "M")] == dated[pd.Period("2011-07", "M")] == q[pd.Period("2011Q1", "Q")]
     assert dated[pd.Period("2011-08", "M")] == q[pd.Period("2011Q2", "Q")]  # 3 August, not late July
@@ -212,15 +212,15 @@ def test_mixed_frequencies_on_one_calendar():
     assert spec.draw([monthly, quarterly], calendar=calendar).raw.loc["gy"].equals(dated)
     assert spec.draw([monthly, quarterly], calendar=calendar).provenance.method["release calendar"]
     with pytest.raises(PyMetrixError, match="fill='latest'"):
-        surveillance_heatmap([monthly, quarterly], ["ip", "gy"], "level", fill="repeat", calendar=calendar)
+        surveillance_heatmap([monthly, quarterly], ["ip", "gy"], normalise="level", fill="repeat", calendar=calendar)
     with pytest.raises(PyMetrixError, match="ReleaseCalendar"):
-        surveillance_heatmap([monthly, quarterly], ["ip", "gy"], "level", fill="latest", calendar="calendar")
+        surveillance_heatmap([monthly, quarterly], ["ip", "gy"], normalise="level", fill="latest", calendar="calendar")
     # normalised at its own frequency: a 24-month window is 8 quarters for gy
-    hm = surveillance_heatmap([monthly, quarterly], ["ip", "gy"], "zscore", window=24, fill="once")
+    hm = surveillance_heatmap([monthly, quarterly], ["ip", "gy"], normalise="zscore", window=24, fill="once")
     own = quarterly.eval("movzscore(gy, 8)")
     assert hm.history.loc[pd.Period("2015-12", "M"), "gy"] == pytest.approx(own[pd.Period("2015Q4", "Q")])
     # a quarterly calendar: monthly series converted down (their average)
-    hq = surveillance_heatmap([monthly, quarterly], ["ip", "gy"], "level", frequency="Q")
+    hq = surveillance_heatmap([monthly, quarterly], ["ip", "gy"], normalise="level", frequency="Q")
     assert hq.raw.loc["ip", pd.Period("2011Q1", "Q")] == pytest.approx(monthly.frame["ip"].loc["2011-01":"2011-03"].mean())
 
 
@@ -229,7 +229,7 @@ def test_regime_bands():
     km = kmeans(data, ["ip", "pmi", "unemp"], k=3)
     recession = (data.frame["ip"] < data.frame["ip"].quantile(0.2)).astype(float).rename("recession")
     data = data.with_series(recession=recession)
-    hm = surveillance_heatmap(data, NAMES, "zscore", window=24, last=36, regimes={"clusters": km, "recession": "recession"})
+    hm = surveillance_heatmap(data, NAMES, normalise="zscore", window=24, last=36, regimes={"clusters": km, "recession": "recession"})
     bands = hm.bands
     assert list(bands.index) == ["clusters", "recession"] and list(bands.columns) == list(hm.values.columns)
     np.testing.assert_allclose(bands.loc["clusters"].to_numpy(), km.labels.reindex(hm.values.columns).to_numpy(float), equal_nan=True)
@@ -238,7 +238,7 @@ def test_regime_bands():
     assert layer.bands is bands and layer.hatch == "///"
     # a quarterly regime on a monthly calendar: each month its quarter's
     q = pd.Series([1.0, 2.0] * 20, index=pd.period_range("2010Q1", periods=40, freq="Q"), name="state")
-    one = surveillance_heatmap(data, NAMES, "zscore", window=24, regimes=q)
+    one = surveillance_heatmap(data, NAMES, normalise="zscore", window=24, regimes=q)
     assert one.bands.loc["state", pd.Period("2010-05", "M")] == 2.0
     with pytest.raises(PyMetrixError, match="no clusters by date"):
         surveillance_heatmap(data, NAMES, regimes=kmeans(data, NAMES, k=2, by="series"))
@@ -248,7 +248,7 @@ def test_the_figure_and_its_options():
     from pymetrix.figures import Heatmap
 
     data = _monthly()
-    hm = surveillance_heatmap(data, NAMES, "pctrank", window=36, thresholds=(10, 25, 75, 90), last=48, date_format="%b %y",
+    hm = surveillance_heatmap(data, NAMES, normalise="pctrank", window=36, thresholds=(10, 25, 75, 90), last=48, date_format="%b %y",
                               annotate=False, regimes=kmeans(data, NAMES, k=2), groups={"real": ["ip", "retail", "pmi", "unemp"]})
     fig = hm.plot()
     layer = fig.panels[0].layers[0]
@@ -276,7 +276,7 @@ def test_saved_figure_keeps_the_new_options(tmp_path):
     from pymetrix import load_result, save_result
 
     data = _monthly()
-    hm = surveillance_heatmap(data, NAMES, "zscore", window=24, last=24, regimes=kmeans(data, NAMES, k=2), thresholds=(-2, -1, 1, 2))
+    hm = surveillance_heatmap(data, NAMES, normalise="zscore", window=24, last=24, regimes=kmeans(data, NAMES, k=2), thresholds=(-2, -1, 1, 2))
     path = save_result(hm, tmp_path / "hm.pymxr")
     again = load_result(path)
     graph = dict(again.views)["Graph"]
@@ -293,7 +293,7 @@ def test_the_spec_redraws_on_newer_data():
     assert str(first.values.columns[-1]) == "2018-12" and str(newer.values.columns[-1]) == "2019-12"
     again = first.redraw(data)
     pd.testing.assert_frame_equal(again.values, newer.values)
-    pd.testing.assert_frame_equal(newer.values, surveillance_heatmap(data, NAMES, "pctrank", window=36,
+    pd.testing.assert_frame_equal(newer.values, surveillance_heatmap(data, NAMES, normalise="pctrank", window=36,
                                                                      groups={"a": ["ip", "retail"], "b": ["pmi", "unemp", "spread"]},
                                                                      last=24).values)
 
@@ -319,7 +319,7 @@ def test_reports_colour_the_cells(tmp_path, suffix):
         pytest.importorskip("openpyxl")
     if suffix == ".docx":
         pytest.importorskip("docx")
-    hm = surveillance_heatmap(_monthly(), NAMES, "zscore", window=24, last=6)
+    hm = surveillance_heatmap(_monthly(), NAMES, normalise="zscore", window=24, last=6)
     colour = hm.latest_table().fills[0][2]
     path = Report("Surveillance").add(hm, sections=["Graph", "Latest", "Normalised"]).save(tmp_path / f"r{suffix}")
     if suffix == ".xlsx":

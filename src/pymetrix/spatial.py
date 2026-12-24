@@ -29,6 +29,7 @@ from ._api import api, renamed_arguments, renamed_call
 from .errors import SpecificationError
 from .output import Table
 from ._maturity import maturity
+from ._positional import positional
 
 if TYPE_CHECKING:
     from .data import Dataset
@@ -37,6 +38,7 @@ __all__ = ["SpatialModel", "knn_weights", "spatial_diagnostics", "spatial_regres
 
 
 @maturity("beta")
+@positional()
 def knn_weights(data: Dataset, coordinates: Sequence[str], k: int = 5) -> np.ndarray:
     """Binary k-nearest-neighbour weights from the ``coordinates`` columns (Euclidean distance), rows in the data's order."""
     P = data.frame[list(coordinates)].to_numpy(float)
@@ -165,6 +167,7 @@ class SpatialModel:
 
 @maturity("beta")
 @renamed_arguments(y="outcome", x="regressors")
+@positional(5)
 @api("pymetrix:spatial_regression", version=2)
 def spatial_regression(data: Dataset, outcome: str, regressors: Sequence[str], W: Any, model: Literal["lag", "error"] = "lag",
                        row_standardise: bool = True) -> SpatialModel:

@@ -40,6 +40,7 @@ from .output import Table
 from .var import FEVD, IRF, Cholesky, LagSelection, _impact, _ma, _scheme_label
 from ._random import generator as make_rng
 from ._maturity import maturity
+from ._positional import positional
 
 if TYPE_CHECKING:
     from .data import Dataset
@@ -96,6 +97,7 @@ class JohansenResult:
 
 
 @maturity("stable")
+@positional()
 def johansen(data: Dataset, variables: Sequence[str], lags: int = 1, det_order: Literal[-1, 0, 1] = 0,
              signif: float = 0.05, span: tuple | None = None) -> JohansenResult:
     """Johansen cointegration tests (statsmodels ``coint_johansen``). ``lags``: lags in differences;

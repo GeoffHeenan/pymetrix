@@ -188,7 +188,7 @@ def test_combine_forecasts_dialog_has_a_publication_lag_for_nowcasts():
     s.run(CombineForecasts("a, b", "inverse_mse", min_history=2, name="lagged", publication_lag=2))
     code = s.history[-1].code
     assert "publication_lag=2" in code and s["lagged"].provenance.spec["publication lag"] == 2
-    want = combine_forecasts({"a": s["a"].as_backtest(), "b": s["b"].as_backtest()}, "inverse_mse", min_history=2, publication_lag=2)
+    want = combine_forecasts({"a": s["a"].as_backtest(), "b": s["b"].as_backtest()}, method="inverse_mse", min_history=2, publication_lag=2)
     pd.testing.assert_frame_equal(s["lagged"].weights, want.weights)
     ns = {"a": s["a"], "b": s["b"]}
     exec("from pymetrix import *\n" + code, ns)

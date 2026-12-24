@@ -127,6 +127,7 @@ from ._api import api
 from ._calendar import calendar_grid
 from .errors import DataError, SpecificationError
 from ._maturity import maturity
+from ._positional import positional
 
 if TYPE_CHECKING:
     from .data import Dataset
@@ -268,11 +269,12 @@ def _float(x: Any, what: str) -> pd.Series:
 
 
 @maturity("beta")
+@positional()
 def rebase(x: pd.Series | pd.DataFrame, base: Any, value: float = 100.0) -> pd.Series | pd.DataFrame:
     """``x`` (a series, or each column of a frame) scaled to average ``value`` over ``base``: a period (``2020``,
     ``"2020Q1"``) whose periods of the data are averaged, or a span (``"2019:2021"``, or a pair)."""
     if isinstance(x, pd.DataFrame):
-        return x.apply(lambda col: rebase(col, base, value))
+        return x.apply(lambda col: rebase(col, base, value=value))
     s = _float(x, "the series to rebase")
     level = s[base_periods(s.index, base)]
     if level.isna().any():
@@ -315,6 +317,7 @@ def _factor(old: pd.Series, new: pd.Series, mask: np.ndarray, method: str) -> fl
 
 
 @maturity("beta")
+@positional(3)
 def link_factor(old: pd.Series, new: pd.Series, at: Any = None, method: SpliceMethod = "ratio") -> float:
     """The factor that links ``old`` to ``new`` at the overlap ``at`` (a period, or a span averaged; the first period
     both have by default): ``mean(new) / mean(old)`` there, or ``mean(new) - mean(old)`` with ``method="difference"``."""
@@ -323,6 +326,7 @@ def link_factor(old: pd.Series, new: pd.Series, at: Any = None, method: SpliceMe
 
 
 @maturity("beta")
+@positional(3)
 def splice(old: pd.Series, new: pd.Series, at: Any = None, method: SpliceMethod = "ratio", backcast: bool = True) -> pd.Series:
     """One series from a discontinued ``old`` and its replacement ``new``, linked at the overlap ``at`` (a period, or a
     span averaged; the first period both have by default). ``backcast``: the new series as it is, and before the
@@ -352,11 +356,12 @@ def splice(old: pd.Series, new: pd.Series, at: Any = None, method: SpliceMethod 
 
 
 @maturity("beta")
+@positional()
 def deflate(nominal: pd.Series | pd.DataFrame, price: pd.Series, base: Any = None, value: float = 100.0) -> pd.Series | pd.DataFrame:
     """``nominal`` at constant prices: ``nominal * value / price``, the price index (or deflator) equal to ``value`` in
     its reference period; with ``base``, the index is rebased to ``value`` there first, so the result is in the
     prices of ``base``."""
-    p = rebase(price, base, value) if base is not None else _float(price, "the price index")
+    p = rebase(price, base, value=value) if base is not None else _float(price, "the price index")
     if isinstance(nominal, pd.DataFrame):
         return nominal.astype(float).mul(float(value) / p.reindex(nominal.index), axis=0)
     n = _float(nominal, "the nominal series")
@@ -364,6 +369,7 @@ def deflate(nominal: pd.Series | pd.DataFrame, price: pd.Series, base: Any = Non
 
 
 @maturity("beta")
+@positional()
 def implicit_deflator(nominal: pd.Series, real: pd.Series, value: float = 100.0) -> pd.Series:
     """The implicit price deflator ``value * nominal / real``: the price index a current-price series and its volume
     imply (``value`` where they are equal, in the volume's reference year)."""
@@ -461,7 +467,7 @@ def _index(prices: Any, quantities: Any, values: Any, formula: str, chained: boo
     if basket:
         level = _fixed_basket(P, Q, p.index, formula, reference, weight_period)
         level = np.where(np.isnan(P).any(axis=1), np.nan, level)
-        return rebase(pd.Series(level, index=p.index, name=f"{formula} {kind} index"), reference, value)
+        return rebase(pd.Series(level, index=p.index, name=f"{formula} {kind} index"), reference, value=value)
     rows = np.isnan(P).any(axis=1) | np.isnan(Q).any(axis=1)
     P, Q = np.where(rows[:, None], np.nan, P), np.where(rows[:, None], np.nan, Q)
     if chained:
@@ -476,7 +482,7 @@ def _index(prices: Any, quantities: Any, values: Any, formula: str, chained: boo
             p0 = v.sum(axis=0) / Q[mask].sum(axis=0)  # unit values over the base (the price itself for one period)
         level = _bilateral(np.broadcast_to(p0, P.shape), np.broadcast_to(q0, Q.shape), P, Q, formula)
     out = pd.Series(level, index=p.index, name=f"{formula} {kind} index")
-    return rebase(out, reference, value)
+    return rebase(out, reference, value=value)
 
 
 @maturity("beta")
@@ -505,6 +511,7 @@ def quantity_index(prices: pd.DataFrame, quantities: pd.DataFrame | None = None,
 
 
 @maturity("beta")
+@positional()
 def price_update_weights(weights: Any, prices: pd.DataFrame, weight_period: Any, base: Any,
                          total: float = 100.0) -> pd.DataFrame:
     """Expenditure weights of the weight period b price-updated to the price reference period 0, as the Consumer
@@ -1040,6 +1047,7 @@ def _common_units(data: Dataset, names: Sequence[str]) -> dict[str, Any]:
 
 
 @maturity("beta")
+@positional(4)
 @api("pymetrix:with_index")
 def with_index(data: Dataset, name: str, prices: str | Sequence[str], quantities: str | Sequence[str] = (), *,
                values: str | Sequence[str] = (), kind: Literal["price", "quantity"] = "price", formula: Formula = "fisher",
@@ -1074,6 +1082,7 @@ def with_index(data: Dataset, name: str, prices: str | Sequence[str], quantities
 
 
 @maturity("beta")
+@positional(4)
 @api("pymetrix:with_chain_linked")
 def with_chain_linked(data: Dataset, name: str, values: str | Sequence[str], prices: str | Sequence[str] = (), *,
                       quantities: str | Sequence[str] = (), previous_year_prices: str | Sequence[str] = (),
@@ -1111,6 +1120,7 @@ def with_chain_linked(data: Dataset, name: str, values: str | Sequence[str], pri
 
 
 @maturity("beta")
+@positional(4)
 @api("pymetrix:with_contributions")
 def with_contributions(data: Dataset, name: str, values: str | Sequence[str], prices: str | Sequence[str] = (), *,
                        quantities: str | Sequence[str] = (), previous_year_prices: str | Sequence[str] = (),

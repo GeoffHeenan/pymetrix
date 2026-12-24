@@ -32,6 +32,7 @@ from .forms import Widget
 from .output import Table
 from .plugins import register
 from ._maturity import maturity
+from ._positional import positional
 
 if TYPE_CHECKING:
     from .data import Dataset
@@ -311,6 +312,7 @@ def _series_data(s: pd.Series) -> Any:
 
 
 @maturity("beta")
+@positional()
 def terasvirta(data: Dataset, series: str, lags: int = 1, delay: int = 1, span: Any = None) -> Any:
     """Teräsvirta's (1994) LM test of linearity against a smooth-transition AR: regress the AR(lags) residuals on the
     lags, and the lags times y_(t-d), y_(t-d)^2 and y_(t-d)^3 (a third-order expansion of the transition); F test of

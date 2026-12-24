@@ -750,7 +750,7 @@ class PlotBacktests(Command):
 
         names = _names(self.backtests)
         target = _backtest_of(session, names[0]) if len(names) == 1 else {n: _backtest_of(session, n) for n in names}
-        return backtest_figure(target, self.variable or None, self.horizon, self.title)
+        return backtest_figure(target, self.variable or None, horizon=self.horizon, title=self.title)
 
     def to_call(self, session: Session | None = None) -> Any:
         from ..calls import make_call

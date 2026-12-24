@@ -129,7 +129,7 @@ def apply_tcodes(data: Dataset, codes: Any, scale: Mapping[str, float] | float |
     if unknown:
         raise TransformCodeError(f"codes are given for {', '.join(unknown[:8])}{'...' if len(unknown) > 8 else ''}, which the data do not have")
     factor = (lambda n: float(scale.get(n, 1.0))) if isinstance(scale, Mapping) else (lambda n: float(scale if scale is not None else 1.0))
-    series = {name: tcode_transform(data.frame[name].rename(name), code, factor(name)) for name, code in resolved.items()}
+    series = {name: tcode_transform(data.frame[name].rename(name), code, scale=factor(name)) for name, code in resolved.items()}
     out = data.with_series(**series) if series else data
     variables = dict(out.variables)
     for name, code in resolved.items():

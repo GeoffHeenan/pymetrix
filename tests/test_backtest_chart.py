@@ -51,12 +51,12 @@ def test_one_backtest_its_forecasts_outturns_and_interval(pair):
 
 def test_several_backtests_in_one_chart(pair):
     ar, wy = pair
-    figure = backtest_figure({"AR": ar, "with y": wy}, "c", 1, title="Which forecast?")
+    figure = backtest_figure({"AR": ar, "with y": wy}, "c", horizon=1, title="Which forecast?")
     labels = [layer.label for layer in figure.panels[0].layers]
     assert labels == ["outturn", "AR", "with y"] and figure.title == "Which forecast?"  # no interval for several
-    assert backtest_figure([ar, wy], "c", 1).panels[0].layers[1].label == "ar"  # a sequence: named by its labels
+    assert backtest_figure([ar, wy], "c", horizon=1).panels[0].layers[1].label == "ar"  # a sequence: named by its labels
     with pytest.raises(NotFoundError):
-        backtest_figure(ar, "c", 5)  # forecast only two ahead
+        backtest_figure(ar, "c", horizon=5)  # forecast only two ahead
     with pytest.raises(SpecificationError):
         backtest_figure({}, "c")
 
@@ -65,7 +65,7 @@ def test_backtests_scored_against_different_outturns_are_refused(pair, data):
     ar, wy = pair
     revised = data.frame["c"] + 1.0
     with pytest.raises(SpecificationError):
-        backtest_figure({"ar": ar, "wy": wy.with_outturn(revised)}, "c", 1)
+        backtest_figure({"ar": ar, "wy": wy.with_outturn(revised)}, "c", horizon=1)
 
 
 def test_probability_forecasts_shade_the_event(data):

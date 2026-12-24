@@ -55,6 +55,7 @@ import pandas as pd
 from ._api import api
 from .errors import SpecificationError
 from ._maturity import maturity
+from ._positional import positional
 
 if TYPE_CHECKING:
     from .figures import Figure
@@ -513,6 +514,7 @@ def _settings(method: str, f: int, k: int | None, min_phase: int | None, min_cyc
 
 
 @maturity("beta")
+@positional(2)
 @api("pymetrix:date_cycles")
 def date_cycles(data: Any, series: str | None = None, method: Literal["auto", "bbq", "bry_boschan"] = "auto", detrend: Any = None,
                 k: int | None = None, min_phase: int | None = None, min_cycle: int | None = None, ends: int | None = None,

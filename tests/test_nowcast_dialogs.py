@@ -124,7 +124,7 @@ def test_weekly_to_monthly(tmp_path):
     pd.testing.assert_frame_equal(s["weekly_monthly"].frame, direct.frame)
     pd.testing.assert_frame_equal(_replayed(run, weekly=weekly).frame, direct.frame)
     lagged = WeeklyToMonthly("weekly", when="2025-02-15", release_lags="claims=12", suffix="_so_far")
-    pd.testing.assert_frame_equal(s.run(lagged).frame, weekly_to_monthly(weekly, "2025-02-15", lags={"claims": 12}, suffix="_so_far").frame)
+    pd.testing.assert_frame_equal(s.run(lagged).frame, weekly_to_monthly(weekly, when="2025-02-15", lags={"claims": 12}, suffix="_so_far").frame)
     s.objects["monthly"] = Dataset.example("sample_monthly")
     assert WeeklyToMonthly("monthly").validate(s) == ["monthly is by M: choose weekly or daily data"]
 
@@ -163,7 +163,7 @@ def test_vintages_and_revision_analysis(alfred, tmp_path):
     assert rev.validate(s) == []
     check_project(s, rev, tmp_path)
     assert rev.to_code() == "revisions = revision_analysis(vintages, releases=3)"
-    expected = revision_analysis(direct, 3)
+    expected = revision_analysis(direct, releases=3)
     _same(s["revisions"], expected)
     _same(_replayed(rev, vintages=direct), expected)
     assert AnalyseRevisions("vintages", final="soon").validate(s) == ["the final value is latest or a release number, not 'soon'"]
@@ -246,7 +246,7 @@ def test_apply_transformation_codes(tmp_path):
     assert run.validate(s) == []
     check_project(s, run, tmp_path)
     assert run.to_code() == "transformed = apply_tcodes(monthly, {'ip': 5, 'RETAIL': 5, 'pmi': 1}, scale=1200.0)"
-    direct = apply_tcodes(m, {"ip": 5, "RETAIL": 5, "pmi": 1}, 1200.0)
+    direct = apply_tcodes(m, {"ip": 5, "RETAIL": 5, "pmi": 1}, scale=1200.0)
     pd.testing.assert_frame_equal(s["transformed"].frame, direct.frame)
     pd.testing.assert_frame_equal(_replayed(run, monthly=m).frame, direct.frame)
     fredmd = tmp_path / "fredmd.csv"

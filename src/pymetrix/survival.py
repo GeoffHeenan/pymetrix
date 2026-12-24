@@ -329,7 +329,7 @@ class FittedCoxPH:
         method over beta and the baseline hazard (Tsiatis' variance). ``at``: {regressor: value or list of values},
         every combination a profile (``{"age": [40, 60], "treated": [0, 1]}``: four); regressors not given at their
         sample means; None: one profile at the means. Also a DataFrame, a row per profile. See ``cox_survival_curves``."""
-        return cox_survival_curves(self, at, alpha, interval)
+        return cox_survival_curves(self, at=at, alpha=alpha, interval=interval)
 
     @property
     def params(self) -> Any:

@@ -38,6 +38,7 @@ from .errors import SpecificationError
 from .output import Table
 from typing import ClassVar
 from ._maturity import maturity
+from ._positional import positional
 
 if TYPE_CHECKING:
     from .data import Dataset
@@ -146,6 +147,7 @@ def _quarterly(low: Dataset, high: Dataset, variable: str, candidates: Sequence[
 
 
 @maturity("beta")
+@positional(4)
 def select_predictors(low: Dataset, high: Dataset, variable: str, candidates: Sequence[str] | None = None, rule: str = "hard",
                       threshold: float = 1.65, keep: int = 5, lags: int = 1, l1_ratio: float = 0.5) -> pd.DataFrame:
     """The selection step of ``TargetedPredictors`` alone: a row per candidate with its statistic (hard: the t-statistic;
@@ -208,8 +210,8 @@ class TargetedPredictors:
 
     def select(self, low: Dataset, high: Dataset) -> pd.DataFrame:
         """The selection table on these data (see ``select_predictors``)."""
-        return select_predictors(low, high, self.variable, self.candidates, self.rule, self.threshold, self.keep, self.lags,
-                                 self.l1_ratio)
+        return select_predictors(low, high, self.variable, self.candidates, rule=self.rule, threshold=self.threshold, keep=self.keep, lags=self.lags,
+                                 l1_ratio=self.l1_ratio)
 
     @api("pymetrix:targeted_predictors.fit")
     def fit(self, low: Dataset, high: Dataset) -> FittedTargetedPredictors:

@@ -325,7 +325,7 @@ class _Known:
         if self.weekly is not None:
             from .nowcast_weekly import join_monthly, weekly_to_monthly
 
-            known = join_monthly(known, weekly_to_monthly(self.weekly, day, lags=self.lags, calendar=self.calendar))
+            known = join_monthly(known, weekly_to_monthly(self.weekly, when=day, lags=self.lags, calendar=self.calendar))
         return as_of(low, day, self.lags, self.calendar), known, "; ".join(used)
 
     def _vintage(self, data: Dataset, day: pd.Timestamp, used: list[str]) -> Dataset:
@@ -632,7 +632,7 @@ class NowcastBacktest:
                             "DM": np.nan, "DM p-value": np.nan})
                 h = int(quarters_ahead(both["date"], both["quarter"]).max()) if len(both) else 1
                 if len(both) >= 3 and h < len(both) and np.any(both["error"].to_numpy() != both["benchmark error"].to_numpy()):
-                    test = diebold_mariano(both["error"].to_numpy(float), both["benchmark error"].to_numpy(float), h)
+                    test = diebold_mariano(both["error"].to_numpy(float), both["benchmark error"].to_numpy(float), horizon=h)
                     row.update({"DM": float(test.statistic), "DM p-value": float(test.p_value)})
             rows[int(d)] = row
         frame = pd.DataFrame.from_dict(rows, orient="index")

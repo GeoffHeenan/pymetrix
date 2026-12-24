@@ -41,6 +41,7 @@ from ..plugins import register
 from . import weak_iv
 from .covariance import hac_positions
 from .._maturity import maturity
+from .._positional import positional
 
 if TYPE_CHECKING:
     from ..data import Dataset
@@ -874,6 +875,7 @@ class MinimumDistance:
 
 
 @maturity("experimental")
+@positional()
 def minimum_distance(estimates: Sequence[float], cov: Any, restriction: Any, theta0: Sequence[float], names: Sequence[str] | None = None) -> MinimumDistance:
     """Classical minimum distance (Chamberlain 1982): theta minimising (pi - h(theta))' V^-1 (pi - h(theta)), with ``pi``
     reduced-form ``estimates``, V their covariance and h the ``restriction``; standard errors (H' V^-1 H)^-1, H the

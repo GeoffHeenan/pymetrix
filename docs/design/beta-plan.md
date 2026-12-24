@@ -407,6 +407,12 @@ experimental code; and the plugins' dialogs and functions are left for each plug
 8. The docs and examples moved to public modules. The plugin example uses `pymetrix.extension`, and the plugin
    template's generated tests use public modules.
 
+*Item 5, first batch, on `research/road-to-beta` (24 December 2026): pymetrix's public functions warn past their
+leading arguments (`pymetrix._positional`): `@api` checks its recorded functions, `@positional` the others and sets a
+longer lead where a specification argument has a default. pymetrix's own callers, its docs and its help examples pass
+the rest by keyword, and tests/test_keyword_arguments.py keeps them so. Left for the second batch: methods (`fit`,
+`forecast`...), settings classes' fields, `kw_only` for new settings, and the plugins' own functions.*
+
 **Phase 3: pinning the surface (0.1.0a34).**
 
 9. A pin test for the public surface: names and signatures of every public module, snapshotted from

@@ -24,6 +24,7 @@ from .output import Table
 from .saved import SavedResult
 from .stats import TestResult
 from ._maturity import maturity
+from ._positional import positional
 
 __all__ = ["Section", "figure_of", "provenance_table", "register_view", "sections", "titles", "view", "view_sections"]
 
@@ -774,6 +775,7 @@ def register_view(cls: type, fn: Any = None, *, plugin: Any = None) -> Any:
 
 
 @maturity("beta")
+@positional(2)
 @api("pymetrix:figure_of")
 def figure_of(obj: Any, tab: str = "Graph") -> Any:
     """The figure on a result's ``tab`` (its Graph tab by default), to change with ``with_options``, e.g.
@@ -1195,7 +1197,7 @@ def _register_late() -> None:
     def _(obj: FittedThresholdAR) -> list[Section]:
         from .nonlinear import _series_data
 
-        tests = [obj.linearity_test(draws=199), terasvirta(_series_data(obj.data), obj.dependent, obj.spec.lags, obj.delay, span=obj.span)]
+        tests = [obj.linearity_test(draws=199), terasvirta(_series_data(obj.data), obj.dependent, lags=obj.spec.lags, delay=obj.delay, span=obj.span)]
         rows = [[t.name, t.statistic, t.p_value] for t in tests]
         table = Table(["test", "statistic", "p-value"], rows, title="Tests of linearity",
                       notes=("Hansen's p-value is bootstrapped (199 replications here; linearity_test(draws=...) for more). "
@@ -1208,7 +1210,7 @@ def _register_late() -> None:
     def _(obj: FittedSmoothTransitionAR) -> list[Section]:
         from .nonlinear import _series_data
 
-        test = terasvirta(_series_data(obj.data), obj.dependent, obj.spec.lags, obj.delay, span=obj.span)
+        test = terasvirta(_series_data(obj.data), obj.dependent, lags=obj.spec.lags, delay=obj.delay, span=obj.span)
         table = Table(["test", "statistic", "p-value"], [[test.name, test.statistic, test.p_value]], title="Test of linearity",
                       notes=("Teräsvirta's LM test of the linear AR against smooth transition; a small p-value supports the model.",))
         return [("Summary", obj.summary()), *_figure(obj.plot), ("Transition", _frame_table(obj.transition_path(), "Weight on the second regime")),

@@ -46,6 +46,7 @@ from ._api import api
 from .errors import NotFoundError, SpecificationError
 from .output import Table
 from ._maturity import maturity
+from ._positional import positional
 
 if TYPE_CHECKING:
     from .data import Dataset
@@ -559,6 +560,7 @@ def _backtest_rmse(backtest: Any, variable: str, horizons: np.ndarray) -> tuple[
 
 
 @maturity("beta")
+@positional(2)
 @api("pymetrix:fan_chart")
 def fan_chart(forecast: Any, variable: str | None = None, uncertainty: Any = None, skew: Any = 0.0,
               backtest: Any = None, skew_measure: str = "mean-mode", thresholds: Sequence[float] | float | None = None,

@@ -919,7 +919,7 @@ the target's lags (`c ~ c[-1] + y`), simulated otherwise (`dlog(c) ~ dlog(c)[-1]
 ```python
 bt.plot("gdp", horizon=4)                  # the forecasts four periods ahead against the outturns
 bt.plot_accuracy()                         # the RMSE by horizon
-backtest_figure({"var": var_bt, "ols": ols_bt}, "gdp", 1)   # several models in one chart (Forecast → Evaluate → Plot forecasts and outturns…)
+backtest_figure({"var": var_bt, "ols": ols_bt}, "gdp", horizon=1)   # several models in one chart (Forecast → Evaluate → Plot forecasts and outturns…)
 bt.density_accuracy()                      # log score, CRPS, coverage of the 50% and 90% intervals
 bt.evaluation()                            # p-values: efficiency, PIT calibration, interval coverage
 bt.efficiency("gdp", 4)                    # Mincer-Zarnowitz: outcome = a + b forecast, a = 0, b = 1
@@ -941,7 +941,7 @@ race.summary(); race.best; race.combination; race.predict(data, ("2025Q1", "2025
 spa(ols_bt.losses("gdp", 1), {"var": var_bt.losses("gdp", 1)})      # does any model beat the benchmark?
 ols_bt.spa({"var": var_bt}, "gdp", 1)      # the same from the backtests (Forecast → Evaluate → Superior predictive ability…)
 model_confidence_set({n: b.losses("gdp", 1, "crps") for n, b in backtests.items()})
-forecast_confidence_set({"ar": ar_bt, "arx": arx_bt}, "gdp", 4, outturn=first)   # from the backtests (Forecast → Evaluate → Compare many forecasts…)
+forecast_confidence_set({"ar": ar_bt, "arx": arx_bt}, "gdp", horizon=4, outturn=first)   # from the backtests (Forecast → Evaluate → Compare many forecasts…)
 bt.estimation_samples()                    # each origin's refit: first and last period, rows used
 ```
 

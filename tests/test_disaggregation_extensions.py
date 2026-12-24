@@ -75,7 +75,7 @@ def test_the_aggregation_matrix_names_periods_of_any_frequency(economy):
     j = {c: i for i, c in enumerate(C.cols)}
     assert C.values[1].sum() == 4 and C.values[1, j["2019Q3"]] == C.values[1, j["2020Q2"]] == 1 and C.values[1, j["2020Q3"]] == 0
     assert C.values[2].sum() == 1 and C.values[2, j["2021Q3"]] == 1
-    assert np.allclose(aggregation_matrix(quarterly, ["2019", "2020"], "average").values.sum(axis=1), 1)
+    assert np.allclose(aggregation_matrix(quarterly, ["2019", "2020"], conversion="average").values.sum(axis=1), 1)
 
 
 @pytest.mark.parametrize("method", ["chow-lin", "fernandez", "litterman", "denton", "denton-additive"])

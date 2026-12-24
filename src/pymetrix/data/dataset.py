@@ -1909,7 +1909,7 @@ class Dataset:
         """Johansen cointegration tests (trace and maximum eigenvalue) for ``variables``."""
         from ..vecm import johansen
 
-        return johansen(self, variables, lags, det_order, signif, span)
+        return johansen(self, variables, lags=lags, det_order=det_order, signif=signif, span=span)
 
     @api()
     def test(self, name: str, *args: Any, **opts: Any) -> TestResult:

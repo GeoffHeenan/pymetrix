@@ -35,6 +35,7 @@ from .aggregation import conversion_matrix
 from .errors import DataError, NotFoundError, SpecificationError
 from .output import Table
 from ._maturity import maturity
+from ._positional import positional
 
 if TYPE_CHECKING:
     from .constraints import Constraints
@@ -53,6 +54,7 @@ def _names(value: str | Sequence[str]) -> list[str]:
 
 
 @maturity("beta")
+@positional(4)
 @api("pymetrix:reconcile", positional=("components", "total"))
 def reconcile(data: Dataset, components: str | Sequence[str] | None = None, total: str | None = None, low: Dataset | None = None, *,
               constraints: Constraints | None = None, covariance: Any = None, fixed: str | Sequence[str] = (),

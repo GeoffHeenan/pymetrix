@@ -193,7 +193,7 @@ def test_anderson_rubin_refuses_an_instrument_without_a_direction_of_its_own(wea
     with pytest.raises(SpecificationError, match=rf"rank 1 .*\['{redundant}'\].*collinear"):
         anderson_rubin(Equation("y ~ w + x"), _data(weak), "x", instruments, 0.8, cov=cov)
     with pytest.raises(SpecificationError, match="rank 1"):
-        anderson_rubin_set(Equation("y ~ w + x"), _data(weak), "x", instruments, [0.0, 0.8], cov=cov)
+        anderson_rubin_set(Equation("y ~ w + x"), _data(weak), "x", instruments, grid=[0.0, 0.8], cov=cov)
 
 
 @pytest.mark.parametrize("cov, sm_cov", [("classic", "nonrobust"), ("white", "HC1")])

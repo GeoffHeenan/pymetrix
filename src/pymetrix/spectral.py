@@ -117,7 +117,7 @@ class Spectrum:
 @api("pymetrix:periodogram")
 def periodogram(data: Dataset, variable: str, span: Any = None) -> Spectrum:
     """The periodogram of ``variable`` at the Fourier frequencies."""
-    return spectrum(data, variable, 0, span)
+    return spectrum(data, variable, bandwidth=0, span=span)
 
 
 @maturity("beta")

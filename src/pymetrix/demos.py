@@ -758,7 +758,7 @@ def treasury_numbers(s: Any) -> dict[str, Any]:
             episodes[-1][1] = last
         else:
             episodes.append([first, last])
-    starts = [pd.Period(first, "M") for first, _, _ in recessions("nber", "M")]
+    starts = [pd.Period(first, "M") for first, _, _ in recessions("nber", freq="M")]
     lead = {}  # an earlier episode's first month -> months until the next NBER recession began (None: none yet)
     for first, _ in episodes:
         after = [r for r in starts if r > first]

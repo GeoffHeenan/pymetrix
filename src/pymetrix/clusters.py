@@ -405,7 +405,7 @@ def kmeans_k(data: Any, series: Sequence[str], k: Sequence[int] = (2, 3, 4, 5, 6
     ks = sorted({int(x) for x in k})
     if not ks:
         raise SpecificationError("give the numbers of clusters to try, e.g. range(2, 9)")
-    fits = {j: kmeans(data, series, j, standardize, starts, seed, max_iter, by, span, missing) for j in ks}
+    fits = {j: kmeans(data, series, k=j, standardize=standardize, starts=starts, seed=seed, max_iter=max_iter, by=by, span=span, missing=missing) for j in ks}
     frame = pd.DataFrame({"within SS": [fits[j].inertia for j in ks], "silhouette": [fits[j].mean_silhouette for j in ks]},
                          index=pd.Index(ks, name="k"))
     frame.insert(1, "fall in within SS", frame["within SS"].shift(1) - frame["within SS"])

@@ -538,16 +538,16 @@ def test_recession_dates_match_the_published_indicators():
     from pymetrix import recession_series, recessions
     from pymetrix.recessions import turning_points
 
-    quarterly = {s: e for s, e, _ in recessions("nber", "Q")}
+    quarterly = {s: e for s, e, _ in recessions("nber", freq="Q")}
     # FRED's USRECQ (1 from the quarter after the NBER peak through the trough), written out by hand
     assert quarterly["2008Q1"] == "2009Q2" and quarterly["2020Q1"] == "2020Q2" and quarterly["1980Q2"] == "1980Q3"
     assert quarterly["1981Q4"] == "1982Q4" and quarterly["2001Q2"] == "2001Q4" and len(quarterly) == 12
-    monthly = {s: e for s, e, _ in recessions("nber", "M")}  # FRED's USREC
+    monthly = {s: e for s, e, _ in recessions("nber", freq="M")}  # FRED's USREC
     assert monthly["2008-01"] == "2009-06" and monthly["2020-03"] == "2020-04" and monthly["1980-02"] == "1980-07"
-    cepr = {s: e for s, e, _ in recessions("cepr", "Q")}
+    cepr = {s: e for s, e, _ in recessions("cepr", freq="Q")}
     assert cepr["2008Q2"] == "2009Q2" and cepr["2011Q4"] == "2013Q1" and cepr["2020Q1"] == "2020Q2"
-    assert {s: e for s, e, _ in recessions("cepr", "M")}["2008-04"] == "2009-06"  # the same months, from quarters
-    assert {s: e for s, e, _ in recessions("nber", "Y")}["2008"] == "2009"
+    assert {s: e for s, e, _ in recessions("cepr", freq="M")}["2008-04"] == "2009-06"  # the same months, from quarters
+    assert {s: e for s, e, _ in recessions("nber", freq="Y")}["2008"] == "2009"
     assert list(turning_points("nber", "Q").iloc[-1]) == ["2019Q4", "2020Q2"]
     q = recession_series(pd.period_range("2007Q1", "2010Q4", freq="Q"))
     assert q.sum() == 6 and q.name == "nber_recession" and q.loc["2008Q1"] == 1 and q.loc["2009Q3"] == 0

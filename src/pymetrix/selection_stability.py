@@ -41,6 +41,7 @@ from .adapters import require
 from .errors import SpecificationError
 from .output import Table
 from ._maturity import maturity
+from ._positional import positional
 
 __all__ = ["SelectionStability", "selection_stability"]
 
@@ -319,6 +320,7 @@ def _sample(model: Any, data: Any, method: Any) -> tuple[Any, Any, np.ndarray, n
 
 
 @maturity("beta")
+@positional(2)
 @api("pymetrix:selection_stability")
 def selection_stability(model: Any, data: Any = None, method: Any = None, controls: Sequence[str] = (), draws: int = 500,
                         folds: int = 10, cv: Literal["kfold", "time_series"] = "kfold", rule: Literal["min", "1se"] = "min",

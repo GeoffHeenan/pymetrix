@@ -21,6 +21,7 @@ import pandas as pd
 
 from .errors import NotFoundError, SpecificationError
 from ._maturity import maturity
+from ._positional import positional
 
 if TYPE_CHECKING:
     from .data import Dataset
@@ -66,6 +67,7 @@ def _period_label(p: pd.Period) -> str:
 
 
 @maturity("beta")
+@positional()
 def aggregation_matrix(high: Any, periods: Sequence[Any], conversion: Conversion = "sum") -> Matrix:
     """The aggregation matrix of low-frequency ``periods`` of any frequencies over the high-frequency periods of
     ``high`` (a dataset or a PeriodIndex): one row per period, named by it ('2019', '2020 Y-JUN'), one column per

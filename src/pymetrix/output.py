@@ -9,6 +9,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+from ._positional import positional
 
 __all__ = ["Figure", "Table", "bounds_text", "quiet_show", "set_show_handler", "show"]
 
@@ -139,6 +140,7 @@ _show_handler: Any = None
 _quiet = 0
 
 
+@positional()
 def show(obj: Any, title: str | None = None) -> None:
     """Show a result: its window in the desktop app, rich output in a notebook, text in a terminal.
 

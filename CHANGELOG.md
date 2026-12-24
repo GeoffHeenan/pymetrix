@@ -36,6 +36,17 @@
 
 ### Changed
 
+- **Options by keyword: passing one by position warns, and 0.2 makes it keyword-only** (docs/design/beta-plan.md,
+  decision 6). Each of pymetrix's public functions takes its leading arguments by position, the data and the
+  specification: those without a default, the ones generated code writes by position, and, where a function says so
+  with `@positional(n)`, a specification argument that has one (`choice_logit(data, choice, regressors)`,
+  `price_index(prices, quantities)`, `demo(name)`, `plot_data(obj, kind)`, `reconcile(data, components, total, low)`).
+  Passing a later argument by position still works and warns `DeprecationWarning` at your line ("pass horizon by
+  keyword: diebold_mariano() takes 2 arguments by position (e1, e2), and from pymetrix 0.2 the rest are
+  keyword-only"). pymetrix's own code, its plugins, scripts, examples, docs and help examples pass them by keyword
+  (121 calls rewritten), and tests/test_keyword_arguments.py keeps them so. Methods, settings classes and the
+  plugins' own functions follow in the next alpha. No result changes.
+
 - **`PlannedError` is deprecated, to be removed in 0.2.** pymetrix has not raised it since 0.1.0a30 (a request it
   cannot meet is a `SpecificationError` naming what it takes). Raising it or subclassing it now warns
   `DeprecationWarning`; importing it and catching it stay silent, so code that catches it keeps working until 0.2

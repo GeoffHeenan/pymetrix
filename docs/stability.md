@@ -10,6 +10,10 @@ what is kept stable already, what may change, and how to protect a course or a p
 - **Renamed names keep working for a while.** When a function, argument or dialog field is renamed, the old name
   keeps working for at least one release with a `DeprecationWarning` that names the new one, and the
   [changelog](../CHANGELOG.md) entry says what to use instead.
+- **Give options by keyword.** A function takes its leading arguments by position, the data and the specification
+  (`date_cycles(data, "gdp")`, `choice_logit(data, "mode", ["cost", "time"])`), and the rest by keyword
+  (`date_cycles(data, "gdp", method="bbq")`), so later releases can add options without moving them. Passing one of
+  the rest by position still works, with a `DeprecationWarning` naming it; from 0.2 they are keyword-only.
 - **Command identifiers are stable.** Each dialog and recorded call has a fixed identifier, and a change to its
   fields comes with a migration, so recorded steps and scripts do not silently change meaning.
 - **Defaults do not change silently.** A test guards every default, so a changed default is a deliberate change,

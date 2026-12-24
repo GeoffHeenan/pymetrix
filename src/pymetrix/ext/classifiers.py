@@ -38,6 +38,7 @@ from ..plugins import register
 from ..results import BackendResult
 from .sklearn import _FOLDS, PLUGIN, FittedLearner, _changed, _scaled, time_series_folds, tree_table
 from .._maturity import maturity
+from .._positional import positional
 
 if TYPE_CHECKING:
     from ..data import Dataset
@@ -58,6 +59,7 @@ _TOPICS = ("machine-learning-classifiers", "learner-tuning")
 
 
 @maturity("beta")
+@positional()
 def classification_scores(proba: Any, outcome: Any, threshold: float = 0.5) -> dict[str, float]:
     """Log loss, Brier score, ROC area (AUC) and accuracy of class probabilities ``proba`` (n by K, columns in class
     order) for ``outcome`` (class codes 0 .. K-1). Log loss: -mean log p(observed class), probabilities clipped to
@@ -201,7 +203,7 @@ class FittedClassifier(BackendResult):
     def scores_of(self, sample: str = "cv", threshold: float = 0.5) -> dict[str, float]:
         """``classification_scores`` of the cross-validated (``"cv"``) or in-sample probabilities."""
         P, y, _ = self._pair(sample)
-        return classification_scores(P, y, threshold)
+        return classification_scores(P, y, threshold=threshold)
 
     @property
     def stats(self) -> dict[str, float]:

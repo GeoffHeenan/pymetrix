@@ -31,6 +31,7 @@ import pandas as pd
 from ._api import api, complement, renamed_arguments, renamed_call
 from .errors import SpecificationError
 from .themes import OKABE_ITO, Theme, get_theme
+from ._positional import positional
 
 if TYPE_CHECKING:
     from .data import Dataset
@@ -1399,6 +1400,7 @@ _STYLE_TARGETS = ("line", "bars", "band", "set", "ticks", "grid", "spines", "leg
 _HOUSE: tuple[StyleCall, ...] = ()  # the house style: style calls every figure is drawn with first, where they apply
 
 
+@positional(1)
 def set_house_style(style: Any = None, notes: bool = False) -> tuple[StyleCall, ...]:
     """Make a figure's recorded style the house style: every figure drawn from now on starts from it, call by call
     where the call applies (as ``with_style_of``: its series, panels and right-hand axes), and its own calls come
@@ -2199,7 +2201,7 @@ def _shade(ax: Any, spans: tuple[tuple[str, str, str], ...], freq: Any) -> set[s
     labelled = set()
     expanded = []
     for start, end, label in spans:
-        expanded += list(recessions(start[1:], freq)) if start.startswith("@") else [(start, end, label)]
+        expanded += list(recessions(start[1:], freq=freq)) if start.startswith("@") else [(start, end, label)]
     from matplotlib import dates
 
     lo, hi = ax.get_xlim()  # the data's dates: shading outside them is left out, and never widens the axis

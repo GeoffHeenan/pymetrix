@@ -78,7 +78,7 @@ def test_mixed_outturns_are_refused_without_a_chosen_outturn(releases):
     from pymetrix.commands import CompareManyForecasts
 
     with pytest.raises(SpecificationError, match="different outturns") as err:
-        forecast_confidence_set({"ar_first": releases["ar_first"], "arx_latest": releases["arx_latest"]}, "gdp", 4, draws=100)
+        forecast_confidence_set({"ar_first": releases["ar_first"], "arx_latest": releases["arx_latest"]}, "gdp", horizon=4, draws=100)
     assert str(REVISED) in str(err.value)
     session = _session(releases)
     step = CompareManyForecasts("ar_first, arx_latest", "gdp", 4, draws=200)
@@ -177,7 +177,7 @@ def test_superior_predictive_ability_dialog_shows_the_outturn_field(releases):
 def test_backtests_on_the_same_outturn_need_no_choice(releases):
     pytest.importorskip("arch")
     same = {"ar": releases["ar_first"], "arx": releases["arx_latest"].with_outturn(releases["first_release"])}
-    table = forecast_confidence_set(same, "gdp", 4, draws=100)
+    table = forecast_confidence_set(same, "gdp", horizon=4, draws=100)
     assert table.notes[0].startswith("Outturn: given (outturn=): a dataset, first release, recorded by every backtest.")
 
 

@@ -41,6 +41,7 @@ from .._api import api, renamed_arguments
 from ..errors import SpecificationError
 from .base import TestResult
 from .._maturity import maturity
+from .._positional import positional
 
 __all__ = ["binary_log_score", "binary_scores", "brier_score", "christoffersen", "clark_west", "dynamic_quantile", "encompassing", "giacomini_white",
            "kuipers_score", "kupiec",
@@ -444,6 +445,7 @@ def _block(n: int, block: int | None, horizon: int) -> int:
 
 @maturity("beta")
 @renamed_arguments(reps="draws")
+@positional()
 def spa(benchmark: Any, models: Mapping[str, Any], horizon: int = 1, draws: int = 1000, block: int | None = None, seed: int = 0) -> TestResult:
     """Hansen's (2005) test for superior predictive ability: does any of ``models`` have lower expected loss than
     the ``benchmark``? From the losses (one series per model), with the stationary bootstrap (arch's ``SPA``).
@@ -480,6 +482,7 @@ def spa(benchmark: Any, models: Mapping[str, Any], horizon: int = 1, draws: int 
 
 @maturity("beta")
 @renamed_arguments(reps="draws")
+@positional()
 def model_confidence_set(losses: Mapping[str, Any], alpha: float = 0.1, horizon: int = 1, draws: int = 1000, block: int | None = None,
                          seed: int = 0) -> Any:
     """The model confidence set of Hansen, Lunde and Nason (2011): the models that contain the best one with

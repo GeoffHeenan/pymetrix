@@ -453,7 +453,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(list(argv) if argv is not None else None)
     order = None if args.shapley is None else (False if args.shapley == "none" else args.shapley)
     try:
-        result = nowcast_refresh(args.spec, args.store, args.day, args.report, shapley=order)
+        result = nowcast_refresh(args.spec, args.store, day=args.day, report=args.report, shapley=order)
     except (NowcastRefreshError, SpecificationError) as exc:
         print(f"pymetrix-nowcast: {exc}", file=sys.stderr)
         return 2

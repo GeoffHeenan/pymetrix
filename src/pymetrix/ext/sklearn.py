@@ -488,13 +488,13 @@ class FittedLearner(BackendResult):
         """SHAP values: each regressor's contribution to each prediction (``pymetrix.shap_values``; needs ``shap``)."""
         from ..ml_explain import shap_values
 
-        return shap_values(self, data, span, **options)
+        return shap_values(self, data, span=span, **options)
 
     def conformal(self, data: Dataset, span: tuple[Any, Any], alpha: float = 0.1, **options: Any) -> Any:
         """Conformal (1 - alpha) prediction intervals over ``span`` (``pymetrix.conformal``): split, CQR or adaptive."""
         from ..ml_conformal import conformal
 
-        return conformal(self, data, span, alpha, **options)
+        return conformal(self, data, span, alpha=alpha, **options)
 
     def _features(self, data: Dataset) -> pd.DataFrame:
         from ..estimation.design import as_series

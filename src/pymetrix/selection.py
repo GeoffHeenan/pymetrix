@@ -34,6 +34,7 @@ from ._api import api
 from .errors import NotFoundError
 from .output import Table
 from ._maturity import maturity
+from ._positional import positional
 
 if TYPE_CHECKING:
     from .data import Dataset
@@ -281,6 +282,7 @@ def as_selection(value: SelectionLike, data: Dataset | None = None) -> Selection
 
 
 @maturity("beta")
+@positional()
 def fit_each(names: SelectionLike, formula: str, data: Dataset, errors: str = "raise", **fit_options: Any) -> Results:
     """``Selection.fit`` for any list of names: ``fit_each(["c", "i"], "d{s} ~ d{s}[-1]", data)``."""
     return as_selection(names, data).fit(formula, data, errors=errors, **fit_options)
