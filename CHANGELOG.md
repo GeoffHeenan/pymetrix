@@ -76,6 +76,14 @@
   Deprecated, Removed (breaking), Results that change, Fixed, then Validation, Plugins, Development), which
   `tests/test_changelog.py` checks in the newest release, with each deprecation naming its removal version.
 
+- **A project saved by each release opens with the same results** (docs/design/beta-plan.md, section 7 and item
+  12). `tests/fixtures/projects/release_0.1.0a31.pymx`, saved by 0.1.0a31 from PyPI, is a core project of eleven
+  steps on `sample_macro` (dialogs, a recorded call and typed code: an equation, a VAR and its forecast and impulse
+  response, a filter and three tests); `tests/test_release_projects.py` opens it, replays it, compares its numbers
+  with those 0.1.0a31 gave (`release_0.1.0a31.json`), and saves and reopens it. Each release adds its own
+  (`tests/fixtures/projects/make_release.py`; docs/releasing.md, step 9). The extension API's pin keeps type aliases
+  as values, the same on every Python.
+
 ### Deprecated
 
 - **Options by keyword: passing one by position warns, and 0.2 makes it keyword-only** (docs/design/beta-plan.md,

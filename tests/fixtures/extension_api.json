@@ -329,9 +329,7 @@
     "program=",
     "language="
    ],
-   "ViewSection": [
-    "iterable="
-   ],
+   "ViewSection": "type alias",
    "Widget": [
     "kind",
     "source=",

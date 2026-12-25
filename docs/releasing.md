@@ -194,7 +194,12 @@ the gate in the same commit and say why in the CHANGELOG.
    upgrades over the previous setup if one is named, uninstalls it, and attaches it to the release; the download
    buttons on the home page and `docs/install.md` find it there. It is not signed: SmartScreen warns, as
    `docs/install.md` says.
-9. **Unfreeze.** Open a new "Unreleased" section in the CHANGELOG.
+9. **Unfreeze.** Open a new "Unreleased" section in the CHANGELOG, and add the release's project: in a virtual
+   environment of its own, `pip install pymetrix==<version>` and
+   `python tests/fixtures/projects/make_release.py tests/fixtures/projects`, then commit the
+   `release_<version>.pymx` and `.json` it writes. `tests/test_release_projects.py` opens every release's project
+   and compares its numbers, so a later change that breaks one fails CI (from the first beta on, one per beta and
+   per 0.1.x release; docs/design/beta-plan.md, section 7).
 
 ## Checks by hand on Windows
 

@@ -39,6 +39,7 @@ import inspect
 import json
 import re
 import sys
+import typing
 import warnings
 from collections import Counter
 from pathlib import Path
@@ -495,6 +496,8 @@ EXTENSION_PIN = ROOT / "tests" / "fixtures" / "extension_api.json"
 def _parameters(obj: Any) -> list[str] | str:
     """A callable's parameters as the extension pin keeps them: ``name`` (required), ``name=`` (with a default),
     ``*name``, ``**name``, and ``*`` before keyword-only ones; ``"value"`` for anything not callable."""
+    if typing.get_origin(obj) is not None:
+        return "type alias"  # tuple[str, Any] and the like: their signatures differ between Pythons
     if not callable(obj) or (isinstance(obj, type) and issubclass(obj, (BaseException, enum.Enum))):
         return "value" if not callable(obj) else "class"
     try:

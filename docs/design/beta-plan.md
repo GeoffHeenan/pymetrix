@@ -440,7 +440,9 @@ the plugins' `pymetrix>=0.1.0a31,<0.2`. Item 11: `tests/fixtures/deprecations.js
 going in 0.1.0b1, and three going in 0.2), `tests/test_deprecations.py` and `tests/test_changelog.py` (the newest
 section's layout, and a removal version in each Deprecated entry). Not done: switching a deprecation to `FutureWarning`
 in the last minor before its removal, which first applies to 0.1.x releases once 0.2 is near, and the plugins'
-deprecations (experimental, outside the list).*
+deprecations (experimental, outside the list). Item 12: `tests/fixtures/projects/release_0.1.0a31.pymx`, saved by
+0.1.0a31 from PyPI with `tests/fixtures/projects/make_release.py`, and `tests/test_release_projects.py`, which opens,
+replays and compares every release's project in the ordinary test run; docs/releasing.md step 9 adds one per release.*
 
 **Phase 4: the support window and the beta (0.1.0a35, then 0.1.0b1).**
 
