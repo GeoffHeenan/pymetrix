@@ -80,7 +80,7 @@ def _guarded(job: Callable[..., Any], *args: Any) -> tuple[Any, str | None]:
 
 def _scenario_job(source: Any, scenario: Any, span: Any, data: Any) -> Any:
     if getattr(type(source), "_scenarios_forecast", False):  # an estimated model (FittedModel): forecast from its data
-        return source.forecast(span, scenario, data=data)
+        return source.forecast(span, scenario=scenario, data=data)
     return source.solve(data, span, scenario)
 
 

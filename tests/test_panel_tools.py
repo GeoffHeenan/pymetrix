@@ -121,7 +121,7 @@ def test_dialogs_record_and_replay(panel, tmp_path):
     s.run(PanelStatistics(show="variation", series="y"))
     script = s.script()
     for line in ("pivot = data.pivot('region', columns='t', values='y', agg=['mean', 'count'], margins=True)",
-                 "wide = data.wide('y')", "back = wide.long('country')", "one = data.entity('WSM')",
+                 "wide = data.wide('y')", "back = wide.long(entity='country')", "one = data.entity('WSM')",
                  "balanced = data.balance(keep='entities')", "panel_stats = data.describe_panel('y')"):
         assert line in script
     assert Slice().validate(s) == ["choose either an entity or a period"]

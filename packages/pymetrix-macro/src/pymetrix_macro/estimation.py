@@ -491,7 +491,7 @@ class _Likelihood:
                 object.__setattr__(self, "_warm", solution)  # the next trial value starts from this solution
                 object.__setattr__(self, "_last_structure", (key, m, solution))
         sds = {s: values.get(f"sd_{s}", self.sd[f"sd_{s}"]) for s in self.shocks}
-        system = solution.system(self.measurement_at(values), sds, shock_corr=self.shock_corr(values) or None)
+        system = solution.system(self.measurement_at(values), shock_sd=sds, shock_corr=self.shock_corr(values) or None)
         return m, solution, system
 
     def build_occbin(self, values: Mapping[str, float]) -> tuple[Any, Any]:
@@ -510,7 +510,7 @@ class _Likelihood:
         pw = _Piecewise(m, self.shocks, dict(self.guess), self.horizon, regimes=regimes, first=first, freq=freq, length=length)
         pw.tie = True
         sds = {s: values.get(f"sd_{s}", self.sd[f"sd_{s}"]) for s in self.shocks}
-        return pw, pw.solution.system(self.measurement_at(values), sds, shock_corr=self.shock_corr(values) or None)
+        return pw, pw.solution.system(self.measurement_at(values), shock_sd=sds, shock_corr=self.shock_corr(values) or None)
 
     def build_nonlinear(self, values: Mapping[str, float]) -> tuple[Any, Any, dict[str, float], Any]:
         """The model, its solution of the estimation's order (a ``SecondOrderSolution`` at order 2), the shock sizes and
@@ -1098,7 +1098,7 @@ def _estimate(model: Any, data: Any, measurement: Any, shocks: Sequence[str] | N
 
         from pymetrix.data import Dataset
 
-        frame = occbin_filter(m, data, used_measurement, shock_sizes, span, start, horizon, int(presample), shocks,
+        frame = occbin_filter(m, data, measurement=used_measurement, shock_sd=shock_sizes, span=span, start=start, horizon=horizon, presample=int(presample), shocks=shocks,
                               regimes=_fitted_regimes(regimes, values) or None,
                               shock_corr={p: r for p, r in lik.shock_corr(values).items() if r != 0} or None).smoothed.frame
         smoothed = Dataset.from_frame(frame.drop(columns=list(shocks)))  # the columns the linear filter gives

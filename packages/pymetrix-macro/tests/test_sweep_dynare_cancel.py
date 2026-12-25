@@ -366,7 +366,7 @@ def test_parallel_sweep_cancel_starts_no_more_runs(monkeypatch):
     with progress.task() as task:
         children = _spawn_cancelling(monkeypatch, task)
         with pytest.raises(progress.Cancelled):
-            sweep(nk, {"phi_pi": [1.2, 1.5, 2.0, 2.5]}, "irf", periods=4, workers=2)
+            sweep(nk, {"phi_pi": [1.2, 1.5, 2.0, 2.5]}, what="irf", periods=4, workers=2)
     assert len(children) == 1 and all(c.poll() is not None for c in children)
 
 

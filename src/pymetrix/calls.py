@@ -292,7 +292,13 @@ class Call(Command):
         params = list(spec.signature.parameters.values())[0 if spec.kind == "function" else 1:]
         # the first argument is given by position when it is required, or when nothing is (with_sample(...))
         loose = not any(p.default is p.empty and p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD) for p in params)
-        for name, p in spec.signature.parameters.items():
+        from ._positional import _LEADING, leading
+
+        method = spec.kind != "function"  # and never past what the call takes by position (pymetrix._positional)
+        lead = leading(spec.function, _LEADING.get(spec.id), extra=spec.positional, method=method) - method
+        if any(p.kind is p.VAR_POSITIONAL and decode(arguments.get(n) or ()) for n, p in spec.signature.parameters.items()):
+            lead = len(params)  # values for *args: the arguments before it go by position
+        for at, (name, p) in enumerate(spec.signature.parameters.items()):
             if name not in arguments:
                 continue
             value = arguments[name]
@@ -307,7 +313,8 @@ class Call(Command):
                 continue
             # with nothing required, a first number is named (solve(order=2)), anything else is not (example('sample_macro'))
             loose = loose and not isinstance(value, (bool, int, float))
-            if positional and (p.default is p.empty or loose or name in spec.positional) and p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD):
+            if (positional and at - method < lead and (p.default is p.empty or loose or name in spec.positional)
+                    and p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD)):
                 parts.append(_saved_code(value, top=True))
                 loose = False
             else:

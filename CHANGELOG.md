@@ -54,8 +54,11 @@
   `@positional(n)` a few more (`ARMA(1, 1)`, `Bounds(0, 2)`, `SARIMA("y", (1, 1, 0))`, `Heckman("inlf ~ educ")`,
   `LoadExample("macro")`), so `Bootstrap("wild", 99)` warns and `Bootstrap("wild", draws=99)` does not; results and
   records pymetrix builds (`TestResult`, `Call`, `PointEstimate`...) keep their fields by position. The warning points
-  at the first line outside pymetrix, so `data.test("adf", "y", 4)` warns at yours. The plugins' own functions follow
-  in the next alpha. No result changes.
+  at the first line outside pymetrix, so `data.test("adf", "y", 4)` warns at yours. The plugins' recorded calls
+  (`@api`: `value_at_risk(data, "r", level=0.95)`, a DSGE solution's `irf(...)`) are checked the same way, by pymetrix, and the extension
+  API exports `positional` (1.23) for their other functions; the first-party plugins take it up once their floor is
+  a pymetrix with 1.23. A recorded call's generated code stays within what it takes by position
+  (`estimated.decompose(start='presample')`). No result changes.
 
 - **`PlannedError` is deprecated, to be removed in 0.2.** pymetrix has not raised it since 0.1.0a30 (a request it
   cannot meet is a `SpecificationError` naming what it takes). Raising it or subclassing it now warns

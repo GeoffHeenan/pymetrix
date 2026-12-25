@@ -414,7 +414,10 @@ the rest by keyword, and tests/test_keyword_arguments.py keeps them so. Second b
 pymetrix's recorded methods too (what the method works on, its data and span; `@positional(n)` on eight); the docs
 and help examples are scanned for them, and a run of 158 test files with the warning as an error found the callers.
 Settings classes: `@positional()` above `@dataclass` on 291 (required fields, or `code_positional`, or `n`), checked
-for every tiered settings class; new fields `kw_only` (docs/adding-features.md). Left: the plugins' own functions.*
+for every tiered settings class; new fields `kw_only` (docs/adding-features.md). Plugins: their recorded calls are
+checked by `@api`; `positional` is in the extension API (1.23). Left: `@positional()` on the first-party plugins'
+84 unrecorded public functions and their settings classes, once their floor is the release with 1.23 (0.1.0a31 has
+1.22; using it before would make every plugin need the next pymetrix).*
 
 **Phase 3: pinning the surface (0.1.0a34).**
 

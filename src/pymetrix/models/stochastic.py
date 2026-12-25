@@ -730,8 +730,8 @@ def _occbin_draw(fit: Any, model: Any, solution: Any, system: Any, span: Any, sc
     method = fit.provenance.method if fit.provenance else {}
     history = fit.data if data is None else data
     names = list(fit.shock_sd)
-    result = occbin_filter(model, history, system.measurement, dict(system.shock_sd), fit.span if data is None else None,
-                           method.get("filter_start", "auto"), presample=int(method.get("presample", 0) or 0), shocks=names,
+    result = occbin_filter(model, history, measurement=system.measurement, shock_sd=dict(system.shock_sd),
+                           span=fit.span if data is None else None, start=method.get("filter_start", "auto"), presample=int(method.get("presample", 0) or 0), shocks=names,
                            regimes=regimes or None, shock_corr=getattr(system, "shock_corr", None) or None)
     smoothed = Dataset.from_frame(result.smoothed.frame.drop(columns=names))
     path = occbin_solution(model, solution, system.measurement, dict(system.shock_sd), smoothed, span, scenario,
@@ -798,7 +798,7 @@ def posterior(post: Any, span: Any, scenario: Any, data: Any, tunes: Any, draws:
     extra = (*getattr(fit, "ahead", ()), *as_regimes(regimes))
     if tunes and own:
         raise SpecificationError("tunes are not available with regimes")
-    base = fit.forecast(span, scenario, data, tunes, occbin=bool(occbin), regimes=as_regimes(regimes) or None)  # at the posterior mode
+    base = fit.forecast(span, scenario=scenario, data=data, tunes=tunes, occbin=bool(occbin), regimes=as_regimes(regimes) or None)  # at the posterior mode
     rng = _rng(seed)
     samples = post._subsample(int(draws))
     paths: list[np.ndarray] = []

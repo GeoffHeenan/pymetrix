@@ -88,7 +88,7 @@ class ShockDecomposition(Command):
         return self.to_call(session).run(session)
 
     def to_code(self) -> str:
-        args = ([repr(self.start)] if self.start != "first" else []) + ([f"occbin={self.occbin!r}"] if self.occbin is not None else [])
+        args = ([f"start={self.start!r}"] if self.start != "first" else []) + ([f"occbin={self.occbin!r}"] if self.occbin is not None else [])
         return f"{self.name} = {self.source}.decompose({', '.join(args)})"
 
 

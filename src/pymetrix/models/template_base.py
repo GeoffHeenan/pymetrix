@@ -102,7 +102,8 @@ class Template:
         m = measurement or self.measurement
         if m is None:
             raise SpecificationError(f"the {self.name} template has no measurement equations; give some")
-        return self.solve().system(m, {**self.shock_sd, **(shock_sd or {})}, measurement_sd, shock_corr=self.shock_corr or None)
+        return self.solve().system(m, shock_sd={**self.shock_sd, **(shock_sd or {})}, measurement_sd=measurement_sd,
+                                   shock_corr=self.shock_corr or None)
 
     @api()
     def identification(self, params: Any = None, lags: int = 4, at: Mapping[str, float] | None = None,

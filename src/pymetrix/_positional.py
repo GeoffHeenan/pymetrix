@@ -61,11 +61,9 @@ def leading(fn: Callable[..., Any], given: int | None = None, extra: frozenset[s
 
 
 def leading_of(obj: Any) -> int | None:
-    """The leading count of a public function (None: it does not check, a plugin's or a method's)."""
+    """The leading count of a public function or method, ``self`` not counted (None: it does not check)."""
     spec = getattr(obj, "__api__", None)
     if spec is not None:
-        if spec.plugin != "pymetrix":
-            return None
         method = spec.kind != "function"
         lead = leading(spec.function, _LEADING.get(spec.id), extra=spec.positional, method=method)
         return lead - 1 if method else lead

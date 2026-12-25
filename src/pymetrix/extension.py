@@ -176,7 +176,11 @@ its own with ``maturity: ClassVar[str]`` (docs/design/beta-plan.md, decision 5).
 API pages, and a plugin's public functions carry one as its classes do. ``Provenance`` gains ``maturity``, the tier of
 the code that made a result (``{"tier": "experimental", "of": "pymetrix_finance.tail_dependence"}``): a recorded call
 writes it into its result's provenance, the least mature in the making, so a plugin's results carry it with nothing
-more to do.
+more to do. It also adds ``positional``: a public function takes its leading arguments by position (those without a
+default, and the data and span of a method) and the rest by keyword, warning ``DeprecationWarning`` for one of the
+rest by position until 0.2 makes them keyword-only (docs/design/beta-plan.md, decision 6). A recorded call
+(``@api``) is checked with nothing more to do; ``@positional()`` checks another function, and ``@positional(n)``
+gives either a longer lead, for a specification argument with a default (``copula(data, series, "t")``).
 
     @maturity("experimental")
     @api("finance:tail_dependence")
@@ -274,6 +278,7 @@ _PUBLIC = {
     "TimeVaryingSystem": ("pymetrix.statespace_tv", "TimeVaryingSystem"),  # 1.22: the time-varying state-space engine
     "conversion_for": ("pymetrix.aggregation", "_conversion_for"),  # 1.22: (conversion or None, low, target) -> (conversion, why)
     "maturity": ("pymetrix._maturity", "maturity"),  # 1.23: @maturity("beta"), a function's or recorded call's tier
+    "positional": ("pymetrix._positional", "positional"),  # 1.23: @positional(n), the arguments a function takes by position
     "solve_balancing": ("pymetrix.reconciliation", "solve_balancing"),  # a table balanced to row, column and linear totals, moved as little as a criterion says
     "BALANCING_CRITERIA": ("pymetrix.reconciliation", "BALANCING_CRITERIA"),  # the named criteria: "least-squares", "weighted"
     "seasonally_adjust": ("pymetrix.seasonal", "adjust_series"),  # (adjusted, seasonal) of one series, as Dataset.seasonal_adjust computes them
