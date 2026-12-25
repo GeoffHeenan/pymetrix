@@ -36,10 +36,12 @@ from ._api import api
 from .errors import NotFoundError, SpecificationError
 from .output import Table
 from typing import ClassVar
+from ._positional import positional
 
 __all__ = ["PCA", "FittedPCA", "FactorModel", "FittedFactorModel"]
 
 
+@positional()
 @dataclass(frozen=True)
 class PCA:
     """Principal components of a set of series: the weighted averages that explain most of their variance.
@@ -202,6 +204,7 @@ def promax(L: np.ndarray, m: int = 4) -> tuple[np.ndarray, np.ndarray]:
     return x @ U, T @ U
 
 
+@positional()
 @dataclass(frozen=True)
 class FactorModel:
     """Maximum-likelihood factor analysis: each series is a combination of ``factors`` common factors plus a part of

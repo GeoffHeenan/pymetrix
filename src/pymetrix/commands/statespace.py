@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
 
 from ..errors import SpecificationError
 from .registry import Command, Widget, command, migration
+from .._positional import positional
 
 if TYPE_CHECKING:
     from .session import Session
@@ -24,6 +25,7 @@ def _span(start: str, end: str) -> tuple[str | None, str | None] | None:
     return (start or None, end or None) if start or end else None
 
 
+@positional()
 @command(menu="Estimate/Unobserved components...")
 @dataclass(frozen=True)
 class FitUnobservedComponents(Command):
@@ -74,7 +76,7 @@ class FitUnobservedComponents(Command):
     def _spec(self) -> Any:
         from ..statespace import UnobservedComponents
 
-        return UnobservedComponents(self.series, self.trend, self.cycle, self.irregular)
+        return UnobservedComponents(self.series, trend=self.trend, cycle=self.cycle, irregular=self.irregular)
 
     def to_call(self) -> Any:
         from ..calls import make_call
@@ -91,6 +93,7 @@ class FitUnobservedComponents(Command):
         return self.to_call().to_code()
 
 
+@positional()
 @command(menu="Estimate/State space model...")
 @dataclass(frozen=True)
 class FitStateSpace(Command):
@@ -175,6 +178,7 @@ class FitStateSpace(Command):
         return self.to_call().to_code()
 
 
+@positional()
 @command(menu="Estimate/Exponential smoothing...")
 @dataclass(frozen=True)
 class FitExponentialSmoothing(Command):
@@ -219,7 +223,7 @@ class FitExponentialSmoothing(Command):
     def _spec(self) -> Any:
         from ..ets import ExponentialSmoothing
 
-        return ExponentialSmoothing(self.series, self.trend, self.damped, self.seasonal, self.error)
+        return ExponentialSmoothing(self.series, trend=self.trend, damped=self.damped, seasonal=self.seasonal, error=self.error)
 
     def to_call(self) -> Any:
         from ..calls import make_call
@@ -235,6 +239,7 @@ class FitExponentialSmoothing(Command):
         return self.to_call().to_code()
 
 
+@positional()
 @command(menu="Estimate/Bayesian model averaging...")
 @dataclass(frozen=True)
 class FitBMA(Command):
@@ -261,7 +266,7 @@ class FitBMA(Command):
     def _spec(self) -> Any:
         from ..bma import BMA
 
-        return BMA(self.outcome, tuple(_names(self.candidates)), tuple(_names(self.always)), self.g)
+        return BMA(self.outcome, tuple(_names(self.candidates)), always=tuple(_names(self.always)), g=self.g)
 
     def validate(self, session: Session) -> list[str]:
         try:
@@ -291,6 +296,7 @@ def _fit_bma_outcome(fields: dict[str, Any]) -> dict[str, Any]:  # schema 2: tar
     return fields
 
 
+@positional()
 @command(menu="Estimate/Threshold autoregression...")
 @dataclass(frozen=True)
 class FitThresholdAR(Command):
@@ -317,7 +323,7 @@ class FitThresholdAR(Command):
     def _spec(self) -> Any:
         from ..nonlinear import ThresholdAR
 
-        return ThresholdAR(self.series, self.lags, self.delay, self.trim)
+        return ThresholdAR(self.series, lags=self.lags, delay=self.delay, trim=self.trim)
 
     def to_call(self) -> Any:
         from ..calls import make_call
@@ -360,7 +366,7 @@ class FitSmoothTransitionAR(Command):
         from ..codec import Ref
         from ..smooth_transition import SmoothTransitionAR
 
-        spec = SmoothTransitionAR(self.series, self.lags, self.delay, self.transition)
+        spec = SmoothTransitionAR(self.series, lags=self.lags, delay=self.delay, transition=self.transition)
         return make_call("pymetrix:smooth_transition_ar.fit", spec, output=self.name, recorded_by=self.command_id,
                          data=Ref(self.data), span=_span(self.start, self.end))
 

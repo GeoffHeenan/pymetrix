@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
 from ..errors import SpecificationError
 from ..matrix_expr import ALLOWED_BUILTINS, GIVEN, MATRIX_EXPRESSION, ExpressionError, check_expression, evaluate, expression_names
 from .registry import Command, Widget, command
+from .._positional import positional
 
 if TYPE_CHECKING:
     from .session import Session
@@ -52,6 +53,7 @@ def _expression_call(expression: str, name: str, recorded_by: str) -> Any:
                      inputs={n: Ref(n) for n in _objects(expression)})
 
 
+@positional()
 @command(menu="Model/Matrix expression...", id="pymetrix:define_matrix")
 @dataclass(frozen=True)
 class DefineMatrix(Command):
@@ -110,6 +112,7 @@ def live_check(expression: str, name: str, session: Session) -> Any:
 SOURCES = ("coefficients", "covariance", "lag matrix", "error covariance", "series", "design")
 
 
+@positional(1)
 @command(menu="Model/Matrix from data or a result...", id="pymetrix:matrix_from")
 @dataclass(frozen=True)
 class MatrixFrom(Command):
@@ -322,6 +325,7 @@ def _names_list(text: str) -> list[str]:
     return [p.strip() for p in text.split(",")] if text.strip() else []
 
 
+@positional()
 @command(menu="Model/Enter matrix...", id="pymetrix:enter_matrix")
 @dataclass(frozen=True)
 class EnterMatrix(Command):

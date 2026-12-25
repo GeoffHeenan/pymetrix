@@ -72,6 +72,7 @@ def _search(y: np.ndarray, X: np.ndarray, q: dict[int, np.ndarray], trim: float)
     return best
 
 
+@positional()
 @dataclass(frozen=True)
 class ThresholdAR:
     """A two-regime self-exciting threshold autoregression (SETAR), by conditional least squares over the threshold
@@ -319,7 +320,7 @@ def terasvirta(data: Dataset, series: str, lags: int = 1, delay: int = 1, span: 
     the added terms."""
     from .stats.base import TestResult
 
-    spec = ThresholdAR(series, lags, delay)
+    spec = ThresholdAR(series, lags=lags, delay=delay)
     _, y, X, q, _ = spec._arrays(data, span)
     qd = q[delay]
     e = y - X @ np.linalg.lstsq(X, y, rcond=None)[0]

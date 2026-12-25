@@ -60,6 +60,7 @@ from .errors import NotFoundError, SpecificationError
 from .output import Table
 from typing import ClassVar
 from ._maturity import maturity
+from ._positional import positional
 
 __all__ = ["EstimateOf", "ForecastAt", "LongRunEffect", "ResponseAt", "SpecificationResults", "Windows", "coefficient",
            "forecast_at", "irf", "long_run", "specification_grid"]
@@ -78,6 +79,7 @@ _APPLIES = {"deterministic": ("equation", "var", "vecm"), "rank": ("vecm",), "id
 # --- what each fit is reduced to --------------------------------------------------------------------------
 
 
+@positional()
 @dataclass(frozen=True)
 class EstimateOf:
     """A coefficient of the fit, by the name its summary gives it (``"x"``; a VAR's ``"y: r[-1]"``)."""
@@ -90,6 +92,7 @@ class EstimateOf:
         return f"coefficient on {self.name}"
 
 
+@positional(2)
 @dataclass(frozen=True)
 class ResponseAt:
     """The impulse response of ``response`` to a shock to ``shock``: at ``horizon``, or the whole path to ``periods``
@@ -116,6 +119,7 @@ class ResponseAt:
         return self.horizon is None
 
 
+@positional(2)
 @dataclass(frozen=True)
 class LongRunEffect:
     """A long-run multiplier: an equation's sum of the coefficients on ``variable`` and its lags over one less the sum
@@ -131,6 +135,7 @@ class LongRunEffect:
         return f"long-run effect of {self.variable}" if not self.shock else f"long-run response of {self.variable} to {self.shock}"
 
 
+@positional()
 @dataclass(frozen=True)
 class ForecastAt:
     """The forecast of ``variable`` at the period ``at``, from ``start`` (the period after the fit's sample by default)."""
@@ -156,7 +161,7 @@ def irf(shock: str = "", response: str = "", horizon: int | None = None, periods
         draws: int = 0, seed: int = 0) -> ResponseAt:
     """The response of ``response`` to a shock to ``shock``: ``irf("r", "y", horizon=8)`` at horizon 8, ``irf("r", "y")`` the
     path (to ``periods``, 20 by default)."""
-    return ResponseAt(str(shock), str(response), None if horizon is None else int(horizon), periods, bool(cumulative), int(draws), int(seed))
+    return ResponseAt(str(shock), str(response), horizon=None if horizon is None else int(horizon), periods=periods, cumulative=bool(cumulative), draws=int(draws), seed=int(seed))
 
 
 def long_run(variable: str, shock: str = "") -> LongRunEffect:
@@ -166,7 +171,7 @@ def long_run(variable: str, shock: str = "") -> LongRunEffect:
 
 def forecast_at(variable: str, at: str, start: str | None = None, dynamic: bool = True) -> ForecastAt:
     """The forecast of ``variable`` at ``at``: see ``ForecastAt``."""
-    return ForecastAt(str(variable), str(at), start, dynamic)
+    return ForecastAt(str(variable), str(at), start=start, dynamic=dynamic)
 
 
 def _quantity(q: Any) -> Any:
@@ -187,6 +192,7 @@ def _quantity_label(q: Any) -> str:
 # --- sample windows ---------------------------------------------------------------------------------------
 
 
+@positional()
 @dataclass(frozen=True)
 class Windows:
     """Sample windows over the base's own sample: ``"rolling"`` windows of ``size`` periods, or ``"recursive"`` ones

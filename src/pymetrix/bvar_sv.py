@@ -35,6 +35,7 @@ from .metadata import labels_of
 from .output import Table
 from .tvpvar import KSC_MEANS, KSC_VARIANCES, KSC_WEIGHTS, ffbs
 from typing import ClassVar
+from ._positional import positional
 
 if TYPE_CHECKING:
     from .data import Dataset
@@ -62,6 +63,7 @@ def _design(Y: np.ndarray, p: int) -> tuple[np.ndarray, np.ndarray]:
     return Y[p:], X
 
 
+@positional()
 @dataclass(frozen=True, eq=False)
 class BVARSV:
     """A Bayesian VAR with stochastic volatility: constant coefficients, drifting shock volatilities."""

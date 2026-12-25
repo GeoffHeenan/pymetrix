@@ -31,7 +31,7 @@ REMOVAL = "0.2"
 _LEADING: dict[str, int] = {}  # a recorded call's ID -> its leading count, given by @positional (a method's without self)
 DATA = ("data", "low", "high")  # a method's data, by position even with a default (and a span right after it)
 FIRST = ("periods", "horizon", "when", "y", "lags", "name", "names", "sample", "variable", "variables", "regime", "kind", "ax")  # a method's first argument, by position
-_WRAPPERS = {str(Path(__file__).with_name(n)) for n in ("_api.py", "_positional.py")}  # frames the warning skips
+_PACKAGE = str(Path(__file__).parent / "_")[:-1]  # pymetrix's own frames, which the warning skips
 
 
 def _positional_names(fn: Callable[..., Any]) -> list[str]:
@@ -73,10 +73,11 @@ def leading_of(obj: Any) -> int | None:
 
 
 def _stacklevel() -> int:
-    """The caller of the outermost of pymetrix's wrappers (``@renamed_arguments`` outside ``@api``), as a stacklevel
-    counted from ``warn``'s caller (``check``)."""
+    """The first frame outside pymetrix (the user's line, or a plugin's), as a stacklevel counted from ``warn``'s caller
+    (``check``): past the wrappers (``@renamed_arguments`` outside ``@api``) and the code that passes arguments on
+    (``data.test("adf", "y", 4)`` builds the test in ``run_test``)."""
     frame, level = sys._getframe(1), 1
-    while frame is not None and frame.f_code.co_filename in _WRAPPERS:
+    while frame is not None and frame.f_code.co_filename.startswith(_PACKAGE):
         frame, level = frame.f_back, level + 1
     return level
 
@@ -100,6 +101,8 @@ def positional(n: int | None = None) -> Callable[[F], F]:
     more. On a recorded call (``@api``) it only sets the count, which ``@api`` checks; put it above ``@api``."""
 
     def decorate(fn: F) -> F:
+        if isinstance(fn, type):
+            return _positional_class(fn, n)  # type: ignore[return-value]
         spec = getattr(fn, "__api__", None)
         if spec is not None:
             if n is not None:
@@ -121,3 +124,27 @@ def positional(n: int | None = None) -> Callable[[F], F]:
         return wrapper  # type: ignore[return-value]
 
     return decorate
+
+
+def _positional_class(cls: type, n: int | None) -> type:
+    """A settings class (a dataclass, put ``@positional()`` above ``@dataclass``) takes its fields without a default by
+    position, or its first ``code_positional`` (those generated code writes by position: ``VAR(["c", "y"], ...)``), or
+    ``n``; it warns when given more."""
+    init = cls.__init__
+    names = _positional_names(init)  # self first
+    P = inspect.Parameter
+    required = sum(p.default is P.empty for p in list(inspect.signature(init).parameters.values())[1:len(names)])
+    lead = n if n is not None else max(required, int(getattr(cls, "code_positional", 0)))
+    cls.__leading__ = lead  # type: ignore[attr-defined]
+    if lead >= len(names) - 1:
+        return cls
+    shown = cls.__qualname__
+
+    @functools.wraps(init)
+    def __init__(self: Any, *args: Any, **kwargs: Any) -> None:
+        if len(args) > lead:
+            check(shown, names, lead + 1, len(args) + 1, method=True)
+        init(self, *args, **kwargs)
+
+    cls.__init__ = __init__  # type: ignore[misc]
+    return cls

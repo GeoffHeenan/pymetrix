@@ -51,6 +51,7 @@ from ._api import api
 from .errors import NotFoundError, NotSupportedError, PyMetrixError, SpecificationError
 from .output import Table
 from ._maturity import maturity
+from ._positional import positional
 
 if TYPE_CHECKING:
     from .data import Dataset
@@ -424,6 +425,7 @@ def disaggregation_metrics(estimate: Any, actual: Any, *, status: Any = None, in
 # pseudo-disaggregation
 
 
+@positional()
 @dataclass(frozen=True)
 class Scarcity:
     """What the methods are given in a scenario. ``years``: only the last ``years`` low-frequency values (and the

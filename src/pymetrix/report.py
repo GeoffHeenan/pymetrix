@@ -42,6 +42,7 @@ from .errors import NotFoundError, SpecificationError
 from .output import Table, _fmt
 from typing import ClassVar
 from ._maturity import maturity
+from ._positional import positional
 
 __all__ = ["Report", "ReportTemplate", "report_templates"]
 
@@ -127,6 +128,7 @@ class _Block:
     level: int = 1
 
 
+@positional()
 @dataclass
 class Report:
     """A document of headings, text, tables and figures, saved as .xlsx, .docx, .html or .md."""

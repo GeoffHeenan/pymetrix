@@ -17,6 +17,7 @@ from ..plugins import register
 
 
 from ..errors import ModelError  # noqa: E402,F401 (defined in pymetrix.errors; imported from here too)
+from .._positional import positional
 
 
 class PeriodSystem(Protocol):
@@ -94,6 +95,7 @@ def _check_convergence(test: str) -> None:
         raise ModelError(f"convergence is 'residual', 'step' or 'both', not {test!r}")
 
 
+@positional()
 @dataclass(frozen=True)
 class Newton:
     """Newton's method with the analytic Jacobian; solves all equations jointly.
@@ -221,6 +223,7 @@ def _armijo(system: PeriodSystem, x: np.ndarray, dx: np.ndarray, F: np.ndarray) 
     return None
 
 
+@positional()
 @dataclass(frozen=True)
 class GaussSeidel:
     """Update each equation's own variable in turn. Cannot handle target/free swaps.
@@ -284,6 +287,7 @@ def describe(solver: Any) -> str:
         return type(solver).__name__
 
 
+@positional()
 @dataclass(frozen=True, init=False)
 class Fallback:
     """Period-by-period solvers tried in order: a period the first cannot solve is solved again by the next, from the
@@ -357,6 +361,7 @@ def _last_worst(system: PeriodSystem) -> tuple[float, str]:
     return (float("nan") if residual is None else residual), equation or ""
 
 
+@positional()
 @dataclass(frozen=True)
 class PerfectForesight:
     """Models with expectations (leads such as x[+1]): every period solved at once (stacked-time Newton).
@@ -381,6 +386,7 @@ class PerfectForesight:
         raise ModelError("perfect foresight solves all periods together; use it through Model.solve")
 
 
+@positional()
 @dataclass(frozen=True)
 class FirstOrder:
     """Models with expectations, approximated to first order around the steady state (linearised and solved by QZ).

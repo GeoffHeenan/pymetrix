@@ -1731,10 +1731,10 @@ def test_any_table_of_numbers_becomes_a_heatmap(data, tmp_path):
         heatmap_figure(Table(["note"], [["x"], ["y"]]))
     s = Session()
     s.objects["fit"] = Equation("c ~ y").fit(data)
-    s.run(TableHeatmap("fit", "Covariance", label="covariance"))
+    s.run(TableHeatmap("fit", table="Covariance", label="covariance"))
     assert s.history[-1].code == "fit_heatmap = heatmap_figure(fit, label='covariance', view='Covariance', scale='auto', diagnostics=False)"
     assert s["fit_heatmap"].panels[0].layers[0].values.shape == (2, 2)
-    assert TableHeatmap("fit", "Nothing").validate(s)[0].startswith("no view 'Nothing'")
+    assert TableHeatmap("fit", table="Nothing").validate(s)[0].startswith("no view 'Nothing'")
     ns = {"fit": s["fit"]}
     exec("from pymetrix import *\n" + s.history[-1].code, ns)
     assert ns["fit_heatmap"].png() == s["fit_heatmap"].png()
@@ -1813,10 +1813,10 @@ def test_the_house_style_step_records_replays_and_reopens(data, tmp_path):
     try:
         s.run(PlotSeries("c", name="chart"))
         s.run(StyleFigure("chart", ylabel="house", name="chart"))
-        assert UseHouseStyle("nothing").validate(s) == ["no object named 'nothing'"]
+        assert UseHouseStyle(source="nothing").validate(s) == ["no object named 'nothing'"]
         s.objects["bare"] = data.plot("c")
-        assert UseHouseStyle("bare").validate(s) == ["bare has no recorded style to use: style it first (Edit… → Style)"]
-        s.run(UseHouseStyle("chart"))
+        assert UseHouseStyle(source="bare").validate(s) == ["bare has no recorded style to use: style it first (Edit… → Style)"]
+        s.run(UseHouseStyle(source="chart"))
         assert s.history[-1].code == "set_house_style(figure_of(chart))" and house_style() == s["chart"].style
         set_house_style(None)
         ns = {"chart": s["chart"]}

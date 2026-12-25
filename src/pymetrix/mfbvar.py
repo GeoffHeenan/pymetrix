@@ -47,6 +47,7 @@ from .bvar import Minnesota, _niw, _prior, _Setup
 from .errors import DataError, SpecificationError
 from .output import Table
 from typing import ClassVar
+from ._positional import positional
 
 if TYPE_CHECKING:
     from .data import Dataset
@@ -217,6 +218,7 @@ def _setup(Z: np.ndarray, p: int, prior: Minnesota, K: int, psi: np.ndarray | No
     return _Setup(Y, X, _scales(Z, p, prior.scale_lags) if psi is None else psi, ybar, mean, ["const"], p)
 
 
+@positional()
 @dataclass(frozen=True)
 class SteadyStatePrior:
     """Villani's (2009) steady-state prior for a mixed-frequency BVAR: the VAR in deviations from its steady state mu,
@@ -392,6 +394,7 @@ def _initial(panel: _Panel, quarterly: Sequence[str], low: Dataset | None, month
     return Z
 
 
+@positional()
 @dataclass(frozen=True)
 class MixedFrequencyBVAR:
     """A monthly VAR of ``monthly`` series and monthly versions of the ``quarterly`` ones, under a Minnesota prior,

@@ -224,9 +224,9 @@ def test_the_dialog_records_replays_and_reopens(tmp_path):
     s.run(FitEquation("x ~ x[-1]", start="1970Q2", end="2005Q4", name="ols"))
     s.run(RunBacktest("probit", "2006Q1", "2019Q3", horizon=2, name="bt"))
     s.run(RunBacktest("ols", "2006Q1", "2010Q4", horizon=1, name="bt_ols"))
-    assert EvaluateProbabilityForecasts("bt_ols").validate(s)  # not a probability backtest: said in the dialog
-    assert EvaluateProbabilityForecasts("nothing").validate(s)
-    step = EvaluateProbabilityForecasts("bt", "rec", horizon=2, threshold=0.4, name="scores")
+    assert EvaluateProbabilityForecasts(backtest="bt_ols").validate(s)  # not a probability backtest: said in the dialog
+    assert EvaluateProbabilityForecasts(backtest="nothing").validate(s)
+    step = EvaluateProbabilityForecasts(backtest="bt", variable="rec", horizon=2, threshold=0.4, name="scores")
     assert step.validate(s) == []
     s.run(step)
     assert s.history[-1].ok

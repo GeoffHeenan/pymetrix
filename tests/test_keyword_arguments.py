@@ -22,8 +22,33 @@ from pymetrix._positional import _positional_names, leading_of, positional
 ROOT = Path(__file__).resolve().parents[1]
 
 
+# Records pymetrix builds (results, recorded calls, estimates), not settings a user writes: they keep their fields by
+# position.
+RECORDS = {"TestResult", "Call", "PointEstimate", "Draws", "Parameter", "Solution", "JohansenResult", "MonteCarloResult",
+           "PathSensitivity", "BootstrapReport", "Constraints", "PlotData", "DisaggregationStudy"}
+
+
+def _settings_classes() -> dict[type, str]:
+    """pymetrix's tiered public dataclasses that are settings (``RECORDS`` aside): class -> where it is public."""
+    import dataclasses
+    import importlib
+
+    from pymetrix._maturity import category
+    from pymetrix._public import PUBLIC_MODULES
+
+    out: dict[type, str] = {}
+    for module in ("pymetrix", *PUBLIC_MODULES):
+        for n in getattr(importlib.import_module(module), "__all__", []):
+            c = getattr(importlib.import_module(module), n, None)
+            if (isinstance(c, type) and dataclasses.is_dataclass(c) and c.__module__.startswith("pymetrix.")
+                    and c.__name__ not in RECORDS and category(c) == "tiered"):
+                out.setdefault(c, f"{module}.{n}")
+    return out
+
+
 def _limits() -> dict[str, tuple[int, list[str]]]:
-    """Each top-level function that warns: name -> (its leading count, its positional parameters)."""
+    """Each top-level function, and each settings class, that warns: name -> (its leading count, its positional
+    parameters)."""
     out = {}
     for n in pm.__all__:
         f = getattr(pm, n, None) if n not in pm._MACRO else None
@@ -33,6 +58,10 @@ def _limits() -> dict[str, tuple[int, list[str]]]:
         names = _positional_names(f)
         if lead is not None and lead < len(names):
             out[n] = (lead, names)
+    for c in _settings_classes():
+        names = _positional_names(c.__init__)[1:]
+        if c.__dict__.get("__leading__", len(names)) < len(names):
+            out[c.__name__] = (c.__leading__, names)
     return out
 
 
@@ -151,9 +180,9 @@ def _ours(tree: ast.AST, path: Path, limits) -> set[str]:
     that defines the function."""
     in_package = path.is_relative_to(ROOT / "src" / "pymetrix")
     out = {a.asname or a.name for x in ast.walk(tree) if isinstance(x, ast.ImportFrom)
-           and ((x.module or "").startswith("pymetrix") or (x.level and in_package)) for a in x.names}
+           and ((x.module or "").split(".")[0] == "pymetrix" or (x.level and in_package)) for a in x.names}
     if in_package:
-        out |= {x.name for x in ast.walk(tree) if isinstance(x, ast.FunctionDef)} & set(limits)
+        out |= {x.name for x in ast.walk(tree) if isinstance(x, ast.FunctionDef | ast.ClassDef)} & set(limits)
     return out
 
 
@@ -193,6 +222,25 @@ def test_pymetrix_its_plugins_scripts_examples_and_docs_pass_the_rest_by_keyword
                 wrong += [f"help {group}/{entry.qualified}:{ln} {n}: {late}" for ln, n, late in
                           [*_calls(tree, limits, set(limits)), *_method_calls(tree, methods)]]
     assert not wrong, "pass these by keyword (or give the function @positional(n)):\n" + "\n".join(wrong)
+
+
+def test_a_settings_class_takes_its_required_fields_by_position():
+    assert (pm.Equation.__leading__, pm.ARMA.__leading__, pm.Minnesota.__leading__) == (1, 2, 0)
+    with pytest.warns(DeprecationWarning, match=r"pass draws by keyword: Bootstrap\(\) takes 1 argument by position "
+                                                r"\(kind\)") as caught:
+        boot = pm.Bootstrap("wild", 99)
+    assert Path(caught[0].filename).name == Path(__file__).name and boot.draws == 99
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", DeprecationWarning)
+        assert pm.ARMA(1, 1) == pm.ARMA(ar=1, ma=1)
+        pm.Equation("c ~ y", name="eq_c")
+
+
+def test_every_settings_class_has_its_own_lead():
+    """A new settings class gets ``@positional()`` above ``@dataclass`` (``@positional(n)`` for a longer lead); a new
+    field of an existing one goes after the others, and is best ``kw_only`` (``field(kw_only=True)``)."""
+    missing = sorted(where for c, where in _settings_classes().items() if "__leading__" not in c.__dict__)
+    assert not missing, "give these @positional() above @dataclass:\n" + "\n".join(missing)
 
 
 def test_generated_code_stays_within_the_lead():

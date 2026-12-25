@@ -37,6 +37,7 @@ from .stats.predictive import MATCHED, fit_skewt, skewt_cdf, skewt_pdf, skewt_qu
 from .nowcast import Bridge, FittedBridge
 from .output import Table
 from typing import ClassVar
+from ._positional import positional
 
 if TYPE_CHECKING:
     from .data import Dataset
@@ -115,6 +116,7 @@ class _MonthsBridge(Bridge):
         return Dataset.from_frame(frame, variables=dict(low.variables))
 
 
+@positional()
 @dataclass(frozen=True)
 class QuantileBridge:
     """Quantile regressions of a quarterly series on monthly indicators, for quantile nowcasts and growth at risk.
@@ -151,7 +153,7 @@ class QuantileBridge:
         from .estimation.quantile import Quantile
 
         if self.form == "bridge":
-            return Bridge(self.formula, self.how, self.fill_lags, Quantile(q=q), self.mask)
+            return Bridge(self.formula, how=self.how, fill_lags=self.fill_lags, method=Quantile(q=q), mask=self.mask)
         formula, indicators = self._months_formula(high)
         return _MonthsBridge(formula, self.how, self.fill_lags, Quantile(q=q), self.mask, indicators=indicators)
 

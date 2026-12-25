@@ -167,6 +167,7 @@ def __getattr__(name: str) -> Any:
         return _wrapper()
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
+@positional()
 @dataclass(frozen=True)
 class BART:
     """Bayesian additive regression trees: a sum of many small trees, each kept weak by its prior, with a posterior from Markov chain Monte Carlo.

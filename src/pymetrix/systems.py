@@ -60,6 +60,7 @@ from .forms import Widget
 from .metadata import Provenance
 from .output import Table
 from .plugins import register
+from ._positional import positional
 
 if TYPE_CHECKING:
     from .data import Dataset
@@ -87,6 +88,7 @@ class _SystemMethod:
     max_iter: Annotated[int, Widget("number", min=1, max=10_000, advanced=True, help="most iterations")] = 500
 
 
+@positional()
 @dataclass(frozen=True)
 class SystemOLS(_SystemMethod):
     """Each equation by least squares, but jointly, so that parameters can be shared or restricted across
@@ -97,6 +99,7 @@ class SystemOLS(_SystemMethod):
     topics: ClassVar[tuple[str, ...]] = ("systems", "least-squares")
 
 
+@positional()
 @dataclass(frozen=True)
 class TwoSLS(_SystemMethod):
     """Each equation by two-stage least squares with the system's instruments, jointly (shared parameters
@@ -108,6 +111,7 @@ class TwoSLS(_SystemMethod):
     instrumented: ClassVar[bool] = True
 
 
+@positional()
 @dataclass(frozen=True)
 class SUR(_SystemMethod):
     """Seemingly unrelated regressions (Zellner): generalised least squares allowing for errors correlated
@@ -120,6 +124,7 @@ class SUR(_SystemMethod):
     weighted: ClassVar[bool] = True
 
 
+@positional()
 @dataclass(frozen=True)
 class ThreeSLS(_SystemMethod):
     """Three-stage least squares (Zellner and Theil): SUR on equations whose regressors are endogenous,
@@ -133,6 +138,7 @@ class ThreeSLS(_SystemMethod):
     instrumented: ClassVar[bool] = True
 
 
+@positional()
 @dataclass(frozen=True)
 class FIML(_SystemMethod):
     """Full-information maximum likelihood: the whole simultaneous system, identities included, by maximum
@@ -157,6 +163,7 @@ for _name, _cls in (("ols", SystemOLS), ("2sls", TwoSLS), ("sur", SUR), ("3sls",
 _REF = re.compile(r"\b([A-Za-z_]\w*)\.([A-Za-z_]\w*)\b")
 
 
+@positional()
 @dataclass(frozen=True, eq=False)
 class System:
     """Equations estimated together. ``equations`` is a list (named by their targets) or a mapping of names."""

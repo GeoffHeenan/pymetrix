@@ -166,8 +166,8 @@ class FitSARIMA(_Fit):
         from ..arima import SARIMA
         from ..stats.equation_tests import _split_top_level
 
-        return SARIMA(self.series, _triple(self.order, "order"), _triple(self.seasonal_order, "seasonal order"), _season(self.period),
-                      _names(self.exog), self.trend, _backend_options(self.backend_options), _split_top_level(self.interventions))
+        return SARIMA(self.series, _triple(self.order, "order"), seasonal_order=_triple(self.seasonal_order, "seasonal order"), period=_season(self.period),
+                      exog=_names(self.exog), trend=self.trend, backend_options=_backend_options(self.backend_options), interventions=_split_top_level(self.interventions))
 
 
 @command(menu="Estimate/Theta method...")
@@ -201,7 +201,7 @@ class FitTheta(_Fit):
     def _spec(self) -> Any:
         from ..arima import Theta
 
-        return Theta(self.series, self.deseasonalize, _season(self.period), self.method, _backend_options(self.backend_options))
+        return Theta(self.series, deseasonalize=self.deseasonalize, period=_season(self.period), method=self.method, backend_options=_backend_options(self.backend_options))
 
 
 @command(menu="Estimate/STL forecasting...")
@@ -238,5 +238,5 @@ class FitSTLForecast(_Fit):
     def _spec(self) -> Any:
         from ..arima import STLForecast
 
-        return STLForecast(self.series, self.model, _triple(self.order, "order"), self.trend, self.damped, _season(self.period),
-                           _backend_options(self.backend_options))
+        return STLForecast(self.series, model=self.model, order=_triple(self.order, "order"), trend=self.trend, damped=self.damped, period=_season(self.period),
+                           backend_options=_backend_options(self.backend_options))

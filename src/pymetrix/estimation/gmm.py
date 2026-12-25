@@ -49,6 +49,7 @@ if TYPE_CHECKING:
     from .fitted import FittedEquation
 
 
+@positional()
 @dataclass(frozen=True)
 class GMM:
     """Generalised method of moments: the equation's residual is orthogonal to the instruments (Hansen 1982).
@@ -363,6 +364,7 @@ def _S_moments(kind: str, g: np.ndarray, lags: int | None, center: bool, positio
     return S
 
 
+@positional()
 @dataclass(frozen=True)
 class MomentGMM:
     """GMM on moment conditions written as a Python function: ``moments(params, frame)`` returns each period's (or

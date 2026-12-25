@@ -33,6 +33,7 @@ from .errors import SpecificationError
 from .forms import Widget
 from .output import Table
 from ._random import generator as make_rng
+from ._positional import positional
 
 if TYPE_CHECKING:
     from .data import Dataset
@@ -56,6 +57,7 @@ def _concentrated(y: np.ndarray, X: np.ndarray, s: np.ndarray, gamma: float, c: 
     return float(e @ e), b
 
 
+@positional()
 @dataclass(frozen=True)
 class SmoothTransitionAR:
     """A two-regime smooth-transition autoregression (LSTAR or ESTAR), by nonlinear least squares."""
@@ -84,7 +86,7 @@ class SmoothTransitionAR:
     def _arrays(self, data: Dataset, span: Any) -> tuple[pd.Index, np.ndarray, np.ndarray, dict[int, np.ndarray]]:
         from .nonlinear import ThresholdAR
 
-        index, y, X, q, _ = ThresholdAR(self.series, self.lags, self.delay)._arrays(data, span)  # the same sample rules
+        index, y, X, q, _ = ThresholdAR(self.series, lags=self.lags, delay=self.delay)._arrays(data, span)  # the same sample rules
         return index, y, X, q
 
     @api("pymetrix:smooth_transition_ar.fit")

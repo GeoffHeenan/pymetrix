@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Annotated, Any, ClassVar
 
 from ..errors import SpecificationError
 from .registry import Command, Widget, command, existing_series, migration
+from .._positional import positional
 
 if TYPE_CHECKING:
     from .session import Session
@@ -22,6 +23,7 @@ def _key(parts: list[str]) -> Any:
     return parts[0] if len(parts) == 1 else tuple(parts)
 
 
+@positional()
 @command(menu=None)
 @dataclass(frozen=True)
 class EditData(Command):
@@ -52,6 +54,7 @@ class EditData(Command):
         return self.to_call().to_code()
 
 
+@positional()
 @command(menu=None)
 @dataclass(frozen=True)
 class RenameSeries(Command):
@@ -77,6 +80,7 @@ class RenameSeries(Command):
         return self.to_call().to_code()
 
 
+@positional()
 @command(menu=None)
 @dataclass(frozen=True)
 class DropSeries(Command):
@@ -102,6 +106,7 @@ class DropSeries(Command):
         return self.to_call().to_code()
 
 
+@positional()
 @command(menu=None)
 @dataclass(frozen=True)
 class FreezeSeries(Command):
@@ -127,6 +132,7 @@ class FreezeSeries(Command):
         return self.to_call().to_code()
 
 
+@positional()
 @command(menu=None)
 @dataclass(frozen=True)
 class SeriesInfo(Command):
@@ -153,6 +159,7 @@ class SeriesInfo(Command):
         return self.to_call().to_code()
 
 
+@positional()
 @command(menu="Data/Calculate series...")
 @dataclass(frozen=True)
 class GenerateSeries(Command):

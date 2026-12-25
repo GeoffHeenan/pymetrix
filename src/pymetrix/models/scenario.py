@@ -7,11 +7,13 @@ from dataclasses import dataclass, field
 
 import pandas as pd
 from typing import ClassVar
+from .._positional import positional
 
 
 Path = pd.Series | float
 
 
+@positional()
 @dataclass(frozen=True, eq=False)
 class Scenario:
     """How a simulation departs from the data. ``hold`` and ``free`` exogenize and endogenize: by default each held

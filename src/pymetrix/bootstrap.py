@@ -44,6 +44,7 @@ import numpy as np
 
 from ._random import generator as make_rng
 from .errors import DataError, SpecificationError
+from ._positional import positional
 
 __all__ = ["Bootstrap", "BootstrapError", "BootstrapReport", "CoefficientBootstrap", "Regression", "block_indices",
            "bootstrap_equation", "default_block_length", "interval", "QuantileProblem", "quantile_draws", "kilian_bias", "recursive_var", "regression_bands",
@@ -59,6 +60,7 @@ class BootstrapError(DataError):  # so a PyMetrixError and a ValueError, as befo
     """No bootstrap draw could be used: every re-estimation failed."""
 
 
+@positional()
 @dataclass(frozen=True)
 class Bootstrap:
     """How the bands' draws are made: ``kind`` residual, wild, block, parametric or pairs; ``draws`` replications

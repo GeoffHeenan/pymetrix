@@ -57,6 +57,7 @@ from .expr import BinOp, parse_expression
 from .forms import Widget
 from .output import Table
 from .plugins import register
+from ._positional import positional
 
 if TYPE_CHECKING:
     from .data import Dataset
@@ -82,6 +83,7 @@ def _term(text: str, lag: int = 0) -> str:
     return f"({node})" if loose else str(node)
 
 
+@positional()
 @dataclass(frozen=True)
 class LocalProjection:
     """Impulse responses by local projection: one regression of the response at each horizon on the shock.

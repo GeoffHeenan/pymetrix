@@ -49,6 +49,7 @@ from .forms import Widget
 from .output import Table
 from .results import BackendResult
 from ._maturity import maturity
+from ._positional import positional
 
 if TYPE_CHECKING:
     from .data import Dataset
@@ -115,6 +116,7 @@ def intervention_frame(items: Sequence[str], periods: pd.PeriodIndex) -> pd.Data
     return pd.DataFrame({t: _values(_parse_intervention(t), periods) for t in items}, index=periods)
 
 
+@positional()
 @dataclass(frozen=True)
 class Transfer:
     """One input of a transfer function: omega(L) / delta(L) L^delay applied to ``input``, an intervention
@@ -165,8 +167,11 @@ def _as_transfer(item: Any) -> Transfer:
         return Transfer(item)
     if isinstance(item, dict):
         return Transfer(**item)
-    if isinstance(item, (tuple, list)):
-        return Transfer(*item)
+    if isinstance(item, (tuple, list)):  # ("x", 1, 1, 0): input, num, den, delay
+        names = ("input", "num", "den", "delay")
+        if len(item) > len(names):
+            raise SpecificationError(f"an input as a tuple is (input, num, den, delay), not {item!r}")
+        return Transfer(**dict(zip(names, item, strict=False)))
     raise SpecificationError(f"an input is a Transfer(...) or an intervention or series as text, not {item!r}")
 
 
@@ -192,6 +197,7 @@ def _filter(u: np.ndarray, delta: np.ndarray) -> np.ndarray:
     return lfilter([1.0], np.r_[1.0, -np.asarray(delta, float)], u) if len(delta) else np.asarray(u, float)
 
 
+@positional()
 @dataclass(frozen=True)
 class TransferFunction:
     """Rational transfer functions omega(L) / delta(L) of interventions or input series, with ARIMA disturbances,
@@ -227,7 +233,7 @@ class TransferFunction:
     def _sarima(self) -> Any:
         from .arima import SARIMA
 
-        return SARIMA(self.series, self.order, self.seasonal_order, self.period, trend=self.trend)
+        return SARIMA(self.series, self.order, seasonal_order=self.seasonal_order, period=self.period, trend=self.trend)
 
     def describe(self) -> str:
         parts = [f"{t.input}" + (f" (num {t.num}, den {t.den}" + (f", delay {t.delay})" if t.delay else ")") if t.num or t.den or t.delay else "")

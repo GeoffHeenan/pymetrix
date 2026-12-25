@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
 
 from .registry import Command, Widget, command
+from .._positional import positional
 
 if TYPE_CHECKING:
     from .session import Session
@@ -30,6 +31,7 @@ class _OnData(Command):
         return [] if isinstance(session.objects.get(self.data), Dataset) else [f"no dataset named {self.data!r}"]
 
 
+@positional()
 @command(menu="Data/Pivot table...")
 @dataclass(frozen=True)
 class PivotTable(_OnData):
@@ -95,6 +97,7 @@ class PivotTable(_OnData):
         return self.to_call().to_code()
 
 
+@positional()
 @command(menu="Data/Panel to wide...")
 @dataclass(frozen=True)
 class ToWide(_OnData):
@@ -127,6 +130,7 @@ class ToWide(_OnData):
         return self.to_call().to_code()
 
 
+@positional()
 @command(menu="Data/Add series from another dataset...")
 @dataclass(frozen=True)
 class AddSeriesFrom(_OnData):
@@ -172,6 +176,7 @@ class AddSeriesFrom(_OnData):
         return self.to_call().to_code()
 
 
+@positional()
 @command(menu="Data/Wide to panel...")
 @dataclass(frozen=True)
 class ToLong(_OnData):
@@ -224,6 +229,7 @@ class ToLong(_OnData):
         return self.to_call().to_code()
 
 
+@positional()
 @command(menu="Data/One entity or period...")
 @dataclass(frozen=True)
 class Slice(_OnData):
@@ -264,6 +270,7 @@ class Slice(_OnData):
         return self.to_call().to_code()
 
 
+@positional()
 @command(menu="Data/Balance panel...")
 @dataclass(frozen=True)
 class BalancePanel(_OnData):
@@ -301,6 +308,7 @@ class BalancePanel(_OnData):
         return self.to_call().to_code()
 
 
+@positional()
 @command(menu="Data/Panel statistics...")
 @dataclass(frozen=True)
 class PanelStatistics(_OnData):

@@ -154,6 +154,7 @@ def _backend_provenance(data: Dataset, variables: Sequence[str], index: pd.Index
     return with_effective_sample(prov, data, index[taken:], span=span, variables=variables, presample=index[:taken])
 
 
+@positional()
 @dataclass(frozen=True, eq=False)
 class VECM:
     """Vector error-correction model (statsmodels), with the cointegrating rank chosen by Johansen tests or given.

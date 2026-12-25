@@ -182,6 +182,7 @@ def select_predictors(low: Dataset, high: Dataset, variable: str, candidates: Se
     return pd.DataFrame(rows).set_index("series")
 
 
+@positional()
 @dataclass(frozen=True)
 class TargetedPredictors:
     """Choose the indicators for ``variable`` (Bai and Ng's targeted predictors), then nowcast it with a factor model

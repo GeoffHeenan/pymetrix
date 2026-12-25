@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
 
 from .registry import Command, Widget, command
+from .._positional import positional
 
 if TYPE_CHECKING:
     from .session import Session
@@ -31,6 +32,7 @@ def _missing(session: Session, *names: str) -> list[str]:
     return [f"no object named {n!r}" for n in names if n and n not in session.objects]
 
 
+@positional()
 @command(menu="Model/Shock decomposition...")
 @dataclass(frozen=True)
 class ShockDecomposition(Command):
@@ -91,6 +93,7 @@ class ShockDecomposition(Command):
 
 
 
+@positional()
 @command(menu="Model/Import FRB/US XML file...")
 @dataclass(frozen=True)
 class ImportFRBUS(Command):
@@ -131,6 +134,7 @@ class ImportFRBUS(Command):
         return self.to_call().to_code()
 
 
+@positional()
 @command(menu="Model/Import EViews state-space object...", id="pymetrix:import_eviews_sspace")
 @dataclass(frozen=True)
 class ImportEViewsStateSpace(Command):
@@ -179,6 +183,7 @@ class ImportEViewsStateSpace(Command):
         return self.to_call().to_code()
 
 
+@positional()
 @command(menu="Model/Add factors...")
 @dataclass(frozen=True)
 class AddFactors(Command):

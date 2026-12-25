@@ -413,7 +413,8 @@ longer lead where a specification argument has a default. pymetrix's own callers
 the rest by keyword, and tests/test_keyword_arguments.py keeps them so. Second batch, methods: `@api` checks
 pymetrix's recorded methods too (what the method works on, its data and span; `@positional(n)` on eight); the docs
 and help examples are scanned for them, and a run of 158 test files with the warning as an error found the callers.
-Left: settings classes' fields, `kw_only` for new settings, and the plugins' own functions.*
+Settings classes: `@positional()` above `@dataclass` on 291 (required fields, or `code_positional`, or `n`), checked
+for every tiered settings class; new fields `kw_only` (docs/adding-features.md). Left: the plugins' own functions.*
 
 **Phase 3: pinning the surface (0.1.0a34).**
 

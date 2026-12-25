@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
 
 from ..errors import SpecificationError
 from .registry import Command, Widget, command, renamed_fields
+from .._positional import positional
 
 if TYPE_CHECKING:
     from .session import Session
@@ -90,6 +91,7 @@ def round_label(entry: Mapping[str, Any]) -> str:
     return " · ".join(parts)
 
 
+@positional()
 @command(menu="Forecast/Make round...")
 @dataclass(frozen=True)
 class MakeRound(Command):
@@ -265,6 +267,7 @@ class MakeRound(Command):
         return f"{self.name} = ForecastRound.from_forecast({', '.join(args)})"
 
 
+@positional()
 @command(menu="Forecast/Adjust round...")
 @dataclass(frozen=True)
 class AdjustRound(Command):
@@ -320,6 +323,7 @@ def _numbers_or_cells(text: str, what: str) -> Any:
     return values[0] if len(values) == 1 else values
 
 
+@positional()
 @command(menu="Forecast/Fan chart...")
 @dataclass(frozen=True)
 class MakeFanChart(Command):
@@ -430,6 +434,7 @@ class MakeFanChart(Command):
         return self.to_call().to_code()
 
 
+@positional()
 @command(menu="Forecast/Save round...")
 @dataclass(frozen=True)
 class SaveRound(Command):
@@ -467,6 +472,7 @@ class SaveRound(Command):
         return self.to_call().to_code()
 
 
+@positional()
 @command(menu="Forecast/Compare rounds...")
 @dataclass(frozen=True)
 class CompareRounds(Command):
@@ -537,6 +543,7 @@ class CompareRounds(Command):
         return self.to_call().to_code()
 
 
+@positional()
 @command(menu="Forecast/Revisions to a round...")
 @dataclass(frozen=True)
 class RoundRevisions(Command):
@@ -576,6 +583,7 @@ class RoundRevisions(Command):
         return self.to_call().to_code()
 
 
+@positional()
 @command(menu="Forecast/Score round...")
 @dataclass(frozen=True)
 class ScoreRound(Command):
@@ -613,6 +621,7 @@ class ScoreRound(Command):
         return self.to_call().to_code()
 
 
+@positional()
 @command(menu="Forecast/Backtest...")
 @dataclass(frozen=True)
 class RunBacktest(Command):
@@ -709,6 +718,7 @@ class RunBacktest(Command):
         return self.to_call().to_code()
 
 
+@positional()
 @command(menu="Forecast/Plot forecasts and outturns...")
 @dataclass(frozen=True)
 class PlotBacktests(Command):
@@ -834,6 +844,7 @@ def _outturn_problems(session: Session, name: str) -> list[str]:
     return [] if isinstance(session.objects[name], Dataset) else [f"outturn: {name} is not a dataset"]
 
 
+@positional()
 @command(menu="Forecast/Combine forecasts...")
 @dataclass(frozen=True)
 class CombineForecasts(Command):
@@ -933,6 +944,7 @@ def _split_settings(settings: str) -> tuple[dict[str, Any], dict[str, list[Any]]
     return fixed, {k: v for k, v in kw.items() if isinstance(v, list)}
 
 
+@positional()
 @command(menu="Forecast/Learner race...", id="pymetrix:learner_race")
 @dataclass(frozen=True)
 class RaceLearners(Command):
@@ -1139,6 +1151,7 @@ class RaceLearners(Command):
         return self.to_call().to_code()
 
 
+@positional()
 @command(menu="Forecast/Compare backtests...")
 @dataclass(frozen=True)
 class CompareBacktests(Command):
@@ -1202,6 +1215,7 @@ class CompareBacktests(Command):
         return self.to_call().to_code()
 
 
+@positional()
 @command(menu="Forecast/Compare many forecasts...")
 @dataclass(frozen=True)
 class CompareManyForecasts(Command):

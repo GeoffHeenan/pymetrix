@@ -70,6 +70,7 @@ from .metadata import Param, Provenance
 from .output import Table
 from .plugins import register
 from ._random import generator as make_rng
+from ._positional import positional
 
 if TYPE_CHECKING:
     from .data import Dataset
@@ -1583,6 +1584,7 @@ _TRENDS = {
 }
 
 
+@positional()
 @dataclass(frozen=True)
 class UnobservedComponents:
     """A series as trend + cycle + irregular, estimated by maximum likelihood with the Kalman filter.

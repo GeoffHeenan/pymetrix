@@ -392,7 +392,7 @@ def _targeted():
     from pymetrix import TargetedPredictors
 
     monthly, quarterly = _monthly_quarterly()
-    return TargetedPredictors("gy", ("gr", "pmi"), threshold=0.0, model="bridge").fit(quarterly.select(span=("2010Q1", "2018Q4")), monthly)
+    return TargetedPredictors("gy", candidates=("gr", "pmi"), threshold=0.0, model="bridge").fit(quarterly.select(span=("2010Q1", "2018Q4")), monthly)
 
 
 def _mfbvar():

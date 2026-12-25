@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
 
 from .registry import Command, Widget, command
+from .._positional import positional
 
 if TYPE_CHECKING:
     from .session import Session
@@ -104,6 +105,7 @@ def _block_errors(text: str, names: list[str]) -> list[str]:
     return errors
 
 
+@positional()
 @command(menu="Estimate/Bridge equation...")
 @dataclass(frozen=True)
 class FitBridge(Command):
@@ -159,8 +161,8 @@ class FitBridge(Command):
 
         extra = {"fill": self.fill} if self.fill != "ar" else {}
         if _mask(self.mask):
-            return Bridge(self.formula, self.how, self.fill_lags, mask=_mask(self.mask), **extra)
-        return Bridge(self.formula, self.how, self.fill_lags, **extra)
+            return Bridge(self.formula, how=self.how, fill_lags=self.fill_lags, mask=_mask(self.mask), **extra)
+        return Bridge(self.formula, how=self.how, fill_lags=self.fill_lags, **extra)
 
     def validate(self, session: Session) -> list[str]:
         return _datasets(session, self.low, self.high) + _mask_errors(self.mask)
@@ -180,6 +182,7 @@ class FitBridge(Command):
         return self.to_call().to_code()
 
 
+@positional()
 @command(menu="Estimate/Dynamic factor model (nowcasting)...")
 @dataclass(frozen=True)
 class FitDynamicFactor(Command):
@@ -274,7 +277,7 @@ class FitDynamicFactor(Command):
             more["idiosyncratic_ar1"] = False
         if self.max_iter != 500:
             more["max_iter"] = int(self.max_iter)
-        return DynamicFactor(tuple(_names(self.monthly)), tuple(_names(self.quarterly)), factors, self.factor_order, **more)
+        return DynamicFactor(tuple(_names(self.monthly)), quarterly=tuple(_names(self.quarterly)), factors=factors, factor_order=self.factor_order, **more)
 
     def validate(self, session: Session) -> list[str]:
         errors = _datasets(session, self.high, self.low)
@@ -373,6 +376,7 @@ def _calendar_errors(session: Session, name: str) -> list[str]:
     return [] if isinstance(session.objects[name], ReleaseCalendar) else [f"{name} is not a release calendar"]
 
 
+@positional()
 @command(menu="Data/Ragged edge...")
 @dataclass(frozen=True)
 class RaggedEdge(Command):
@@ -418,6 +422,7 @@ class RaggedEdge(Command):
         return self.to_call().to_code()
 
 
+@positional()
 @command(menu="Data/Data as known on a day...")
 @dataclass(frozen=True)
 class DataAsOf(Command):
@@ -474,6 +479,7 @@ class DataAsOf(Command):
         return self.to_call().to_code()
 
 
+@positional()
 @command(menu="Data/Fill the ragged edge...")
 @dataclass(frozen=True)
 class FillEdge(Command):
@@ -545,6 +551,7 @@ class FillEdge(Command):
         return self.to_call().to_code()
 
 
+@positional()
 @command(menu="Data/Realign the ragged edge...")
 @dataclass(frozen=True)
 class RealignEdge(Command):
@@ -585,6 +592,7 @@ def _weights(text: str) -> dict[str, float] | None:
     return out or None
 
 
+@positional()
 @command(menu="Estimate/Combine nowcasts...")
 @dataclass(frozen=True)
 class CombineNowcasts(Command):

@@ -44,6 +44,7 @@ from .design import LinearDesign, linear_design, provenance
 from .fitted import FittedEquation
 from .numdiff import ml_covariance
 from .params import point
+from .._positional import positional
 
 if TYPE_CHECKING:
     from ..data import Dataset
@@ -59,6 +60,7 @@ def _lags(spec: int | Sequence[int], what: str) -> tuple[int, ...]:
     return lags
 
 
+@positional(2)
 @dataclass(frozen=True)
 class ARMA:
     """ARMA errors: ``ar`` and ``ma`` are orders, or lists of lags such as ``[1, 4]``."""
@@ -79,6 +81,7 @@ class ARMA:
 Dist = Literal["normal", "t", "skewt", "ged"]
 
 
+@positional(2)
 @dataclass(frozen=True)
 class GARCH:
     """Conditional variance: ``arch`` lags of squared errors, ``garch`` lags of the variance,

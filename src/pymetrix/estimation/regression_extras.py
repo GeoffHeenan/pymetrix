@@ -28,6 +28,7 @@ from ..errors import SpecificationError
 from ..forms import Widget
 from ..plugins import register
 from .._maturity import maturity
+from .._positional import positional
 
 if TYPE_CHECKING:
     from ..data import Dataset
@@ -108,6 +109,7 @@ def _transform(y: np.ndarray, X: np.ndarray, rho: float, keep_first: bool) -> tu
     return ys, Xs
 
 
+@positional()
 @dataclass(frozen=True)
 class CochraneOrcutt:
     """Least squares with AR(1) errors by Cochrane and Orcutt: rho from the residuals, the equation quasi-differenced
@@ -160,6 +162,7 @@ class CochraneOrcutt:
         return _ar1(self, eq, data, span, where, weights, missing, keep_first=False)
 
 
+@positional()
 @dataclass(frozen=True)
 class PraisWinsten:
     """Least squares with AR(1) errors by Prais and Winsten: as Cochrane-Orcutt, but the first observation kept,
@@ -195,6 +198,7 @@ class PraisWinsten:
 # multiplicative heteroskedasticity
 
 
+@positional()
 @dataclass(frozen=True)
 class MultiplicativeHeteroskedasticity:
     """Harvey's (1976) multiplicative heteroskedasticity by maximum likelihood.
@@ -281,6 +285,7 @@ class MultiplicativeHeteroskedasticity:
 # stochastic frontier
 
 
+@positional()
 @dataclass(frozen=True)
 class StochasticFrontier:
     """The normal-half-normal stochastic frontier by maximum likelihood (Aigner, Lovell and Schmidt 1977).

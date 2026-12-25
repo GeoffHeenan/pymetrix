@@ -79,6 +79,7 @@ from ._api import api
 from .errors import SpecificationError
 from .output import Table
 from typing import ClassVar
+from ._positional import positional
 
 if TYPE_CHECKING:
     from .data import Dataset
@@ -429,6 +430,7 @@ def _correlation(spec: ComponentBridge, fits: Mapping[str, Any]) -> tuple[pd.Dat
 # the specification
 
 
+@positional()
 @dataclass(frozen=True)
 class ComponentBridge:
     """An aggregate nowcast built from its components' nowcasts, aggregated as the national accounts do (GDPNow style).

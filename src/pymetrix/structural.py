@@ -33,12 +33,14 @@ from ._random import generator as make_rng
 from .errors import SpecificationError
 from .output import Table
 from typing import ClassVar
+from ._positional import positional
 
 __all__ = ["AB", "StructuralEstimate"]
 
 FREE = "*"
 
 
+@positional()
 @dataclass(frozen=True)
 class AB:
     """Identification by restrictions on A and B (A u = B e); ``"*"`` marks a free entry, numbers are fixed. A is the

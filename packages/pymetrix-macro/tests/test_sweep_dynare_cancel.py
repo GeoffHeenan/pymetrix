@@ -334,7 +334,7 @@ def _nowcast_session():
     q = Dataset.example("sample_macro").derive(gy="400*dlog(y)")
     m = Dataset.example("sample_monthly").derive(gr="1200*dlog(retail)")
     s = session_with(quarterly=q, monthly=m)
-    s.run(FitBridge("gy ~ gr + pmi", "quarterly", "monthly"))
+    s.run(FitBridge("gy ~ gr + pmi", "quarterly", high="monthly"))
     return s
 
 

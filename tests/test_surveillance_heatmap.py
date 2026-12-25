@@ -208,7 +208,7 @@ def test_mixed_frequencies_on_one_calendar():
     for when in ("2011-04-30", "2011-07-31", "2011-08-31"):  # the column for a month holds what as_of that month's end knows
         known = quarterly.as_of(when, calendar=calendar).frame["gy"].dropna()
         assert dated[pd.Period(when[:7], "M")] == known.iloc[-1]
-    spec = SurveillanceSpec(["ip", "gy"], "level", fill="latest")
+    spec = SurveillanceSpec(["ip", "gy"], normalise="level", fill="latest")
     assert spec.draw([monthly, quarterly], calendar=calendar).raw.loc["gy"].equals(dated)
     assert spec.draw([monthly, quarterly], calendar=calendar).provenance.method["release calendar"]
     with pytest.raises(PyMetrixError, match="fill='latest'"):
@@ -287,7 +287,7 @@ def test_saved_figure_keeps_the_new_options(tmp_path):
 
 def test_the_spec_redraws_on_newer_data():
     data = _monthly()
-    spec = SurveillanceSpec(NAMES, "pctrank", window=36, groups={"a": ["ip", "retail"], "b": ["pmi", "unemp", "spread"]}, last=24)
+    spec = SurveillanceSpec(NAMES, normalise="pctrank", window=36, groups={"a": ["ip", "retail"], "b": ["pmi", "unemp", "spread"]}, last=24)
     first = spec.draw(data.select(span=(None, "2018-12")))
     newer = spec.draw(data)
     assert str(first.values.columns[-1]) == "2018-12" and str(newer.values.columns[-1]) == "2019-12"

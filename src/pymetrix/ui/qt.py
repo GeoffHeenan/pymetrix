@@ -4489,7 +4489,7 @@ def main_window(session: Session) -> Any:
         def select(names: list[str]) -> None:
             taken = set(current().objects)
             label = next(f"selection{k or ''}" for k in range(len(taken) + 2) if f"selection{k or ''}" not in taken)
-            run_dialog(SelectSeries, initial=SelectSeries(", ".join(names), data=dataset, name=label))
+            run_dialog(SelectSeries, initial=SelectSeries(series=", ".join(names), data=dataset, name=label))
 
         def generate(names: list[str]) -> None:
             run_dialog(GenerateSeries, initial=GenerateSeries("{x}_g", "", data=dataset, for_each=" ".join(names)))
@@ -4782,7 +4782,7 @@ def main_window(session: Session) -> Any:
 
         session = current()
         try:
-            session.run(TableHeatmap(name, tab, scale="auto"))  # each column its own scale where the units differ
+            session.run(TableHeatmap(name, table=tab, scale="auto"))  # each column its own scale where the units differ
         except Exception as exc:
             Qt.QMessageBox.critical(window, *titled("Could not make the heatmap", str(exc)))
             return
@@ -4849,7 +4849,7 @@ def main_window(session: Session) -> Any:
         else:
             if action == "restyle":
                 step, props = args
-                command: Any = ChangeStyle(name, tab, step=str(step), properties=", ".join(f"{k}={v!r}" for k, v in props.items()),
+                command: Any = ChangeStyle(name, tab=tab, step=str(step), properties=", ".join(f"{k}={v!r}" for k, v in props.items()),
                                            name=target)
             else:
                 (step,) = args
@@ -4921,7 +4921,7 @@ def main_window(session: Session) -> Any:
             if dialog.change is not None and dialog.change in order:
                 run_dialog(ChangeStyle, initial=ChangeStyle.for_step(target, figure, order.index(dialog.change), tab, is_figure))
         elif kind == "house":
-            run_dialog(UseHouseStyle, initial=UseHouseStyle(name, tab))
+            run_dialog(UseHouseStyle, initial=UseHouseStyle(source=name, tab=tab))
         elif kind == "save":
             run_dialog(SaveFigure, initial=SaveFigure.for_figure(name, figure, tab, is_figure=is_figure))
         elif kind == "copy":

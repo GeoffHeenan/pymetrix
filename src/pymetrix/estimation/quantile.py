@@ -36,6 +36,7 @@ from ..adapters.base import AdapterSpec, BackendOptions, check_backend_options, 
 from ..forms import Widget
 from ..errors import ModelError
 from .._maturity import maturity
+from .._positional import positional
 
 if TYPE_CHECKING:
     from ..data import Dataset
@@ -178,6 +179,7 @@ def quantile_vcov(y: np.ndarray, X: np.ndarray, beta: np.ndarray, q: float, vcov
     return (1.0 / fhat0) ** 2 * q * (1 - q) * xtxi
 
 
+@positional()
 @dataclass(frozen=True)
 class Quantile:
     """Quantile regression at quantile ``q`` (0.5: median regression).

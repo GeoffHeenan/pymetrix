@@ -31,6 +31,7 @@ from .base import Test, TestResult, register
 from .equation_tests import _ols_parts
 from .._random import generator as make_rng
 from .._maturity import maturity
+from .._positional import positional
 
 if TYPE_CHECKING:
     from ..figures import Figure
@@ -105,6 +106,7 @@ def sup_f_path(y: np.ndarray, X: np.ndarray, trim: float) -> tuple[np.ndarray, n
     return cands, F
 
 
+@positional()
 @register
 @dataclass(frozen=True)
 class QuandtAndrews(Test):

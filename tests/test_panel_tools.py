@@ -115,7 +115,7 @@ def test_dialogs_record_and_replay(panel, tmp_path):
     assert s.choices(entity, {"data": "data"}) == ["", "AUS", "NZL", "WSM"]  # optional: blank first, nothing picked unasked
     s.run(PivotTable(rows="region", columns="t", values="y", agg="mean, count", margins=True))
     s.run(ToWide(series="y"))
-    s.run(ToLong("wide", entity="country", name="back"))
+    s.run(ToLong(data="wide", entity="country", name="back"))
     s.run(Slice(entity="WSM", name="one"))
     s.run(BalancePanel(keep="entities"))
     s.run(PanelStatistics(show="variation", series="y"))

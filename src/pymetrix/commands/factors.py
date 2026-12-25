@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
 
 from .registry import Command, Widget, command
+from .._positional import positional
 
 if TYPE_CHECKING:
     from .session import Session
@@ -34,6 +35,7 @@ def _checks(session: Session, data: str, variables: str, at_least: int) -> list[
     return errors
 
 
+@positional()
 @command(menu="Estimate/Principal components...")
 @dataclass(frozen=True)
 class FitPCA(Command):
@@ -64,7 +66,7 @@ class FitPCA(Command):
     def _spec(self) -> Any:
         from ..factors import PCA
 
-        return PCA(tuple(_names(self.variables)), None if not self.n else self.n, self.standardize)
+        return PCA(tuple(_names(self.variables)), n=None if not self.n else self.n, standardize=self.standardize)
 
     def validate(self, session: Session) -> list[str]:
         errors = _checks(session, self.data, self.variables, 2)
@@ -86,6 +88,7 @@ class FitPCA(Command):
         return self.to_call().to_code()
 
 
+@positional()
 @command(menu="Estimate/Factor analysis...")
 @dataclass(frozen=True)
 class FitFactorModel(Command):

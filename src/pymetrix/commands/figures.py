@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
 
 from .._api import percent_complement
 from .registry import Command, Widget, command, renamed_fields
+from .._positional import positional
 
 if TYPE_CHECKING:
     from .session import Session
@@ -42,6 +43,7 @@ def _figure_chain(source: str, tab: str, calls: list[tuple[str, tuple[Any, ...],
     return call
 
 
+@positional()
 @command(menu="Data/Plot series...")
 @dataclass(frozen=True)
 class PlotSeries(Command):
@@ -224,6 +226,7 @@ class PlotSeries(Command):
         return self.to_call().to_code()
 
 
+@positional()
 @command(menu=None)  # opened by a figure's Edit… button
 @dataclass(frozen=True)
 class FigureOptions(Command):
@@ -395,6 +398,7 @@ def _number(text: str) -> Any:
     return int(value) if value.is_integer() and "." not in text else value
 
 
+@positional()
 @command(menu=None)  # opened by a figure's Edit… > Style…
 @dataclass(frozen=True)
 class StyleFigure(Command):
@@ -554,6 +558,7 @@ def _part(text: str) -> tuple[str, Any, str]:
     return kind.rstrip(")"), None, label
 
 
+@positional()
 @command(menu=None)  # opened by a figure's Edit… > All properties…
 @dataclass(frozen=True)
 class SetProperties(Command):
@@ -630,6 +635,7 @@ def _position(text: str) -> Any:
         return text
 
 
+@positional()
 @command(menu=None)  # opened by a figure's Add a note (click where it goes) or Edit… > Add a note…
 @dataclass(frozen=True)
 class AnnotateFigure(Command):
@@ -793,6 +799,7 @@ class AnnotateFigure(Command):
         return self.to_call().to_code()
 
 
+@positional()
 @command(menu=None)  # opened by a figure's Edit… > Mark a change… (or two clicks on the figure)
 @dataclass(frozen=True)
 class MarkChange(Command):
@@ -871,6 +878,7 @@ class MarkChange(Command):
         return self.to_call().to_code()
 
 
+@positional()
 @command(menu=None)  # opened by a figure's Edit… > matplotlib method…
 @dataclass(frozen=True)
 class CallAxesMethod(Command):
@@ -950,6 +958,7 @@ def _steps(text: str) -> list[int]:
     return out
 
 
+@positional()
 @command(menu=None)  # opened by a figure's Edit… > Recorded styles…
 @dataclass(frozen=True)
 class ArrangeStyles(Command):
@@ -1018,6 +1027,7 @@ class ArrangeStyles(Command):
         return f"{self._target()} = figure_of({self.source}{tab}).{method}({inner})"
 
 
+@positional()
 @command(menu=None)  # opened by Recorded styles… > Change…
 @dataclass(frozen=True)
 class ChangeStyle(Command):
@@ -1087,6 +1097,7 @@ class ChangeStyle(Command):
         return self.to_call().to_code()
 
 
+@positional()
 @command(menu=None)  # opened by a figure's Edit… > Apply style from…
 @dataclass(frozen=True)
 class CopyStyle(Command):
@@ -1150,6 +1161,7 @@ class CopyStyle(Command):
         return self.to_call().to_code()
 
 
+@positional()
 @command(menu=None)  # opened by a figure's Save…
 @dataclass(frozen=True)
 class SaveFigure(Command):
@@ -1227,6 +1239,7 @@ class SaveFigure(Command):
         return self.to_call().to_code()
 
 
+@positional()
 @command(menu="Estimate/Coefficient plot...")
 @dataclass(frozen=True)
 class CoefficientPlot(Command):
@@ -1310,6 +1323,7 @@ _alpha_of_level.formula = "1 - {old}/100"  # type: ignore[attr-defined]
 renamed_fields("pymetrix:coefficient_plot", 1, level=("alpha", _alpha_of_level))
 
 
+@positional()
 @command(menu=None)  # opened by a table's Heatmap button
 @dataclass(frozen=True)
 class TableHeatmap(Command):
@@ -1364,6 +1378,7 @@ class TableHeatmap(Command):
         return self.to_call().to_code()
 
 
+@positional()
 @command(menu=None)  # opened by Edit → Preferences… (Charts), which records it in each new session
 @dataclass(frozen=True)
 class FigureDefaults(Command):
@@ -1394,6 +1409,7 @@ class FigureDefaults(Command):
         return self.to_call().to_code()
 
 
+@positional()
 @command(menu=None)  # opened by a figure's Edit… > Use as house style…
 @dataclass(frozen=True)
 class UseHouseStyle(Command):

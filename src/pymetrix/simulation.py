@@ -35,6 +35,7 @@ from .errors import SpecificationError
 from .output import Table
 from ._random import generator as make_rng, get_random_generator, seed_sequence
 from typing import ClassVar
+from ._positional import positional
 
 __all__ = ["MonteCarlo", "MonteCarloResult"]
 
@@ -86,6 +87,7 @@ def _replicate(dgp: Callable[[np.random.Generator], Any], estimator: Callable[[A
     return out
 
 
+@positional()
 @dataclass(frozen=True, eq=False)
 class MonteCarlo:
     """A Monte Carlo experiment: ``reps`` datasets from ``dgp`` (a function of a numpy Generator), each given to

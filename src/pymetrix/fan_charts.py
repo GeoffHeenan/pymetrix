@@ -162,6 +162,7 @@ def two_piece_crps(y: Any, mode: Any, sigma1: Any, sigma2: Any) -> np.ndarray:
     return to_y - 0.5 * spread
 
 
+@positional()
 @dataclass(frozen=True)
 class TwoPieceNormal:
     """The two-piece (split) normal distribution with mode ``mode`` and standard deviations ``sigma1`` below it and

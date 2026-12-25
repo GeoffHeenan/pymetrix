@@ -57,6 +57,7 @@ class Block:
     simultaneous: bool
 
 
+@positional()
 @dataclass(frozen=True, eq=False)
 class Model:
     maturity: ClassVar[str] = "beta"

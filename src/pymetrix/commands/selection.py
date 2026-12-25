@@ -14,6 +14,7 @@ from ..errors import SpecificationError
 from ..forms import parse_options
 from ..plugins import registry
 from .registry import Command, Widget, command, existing_series
+from .._positional import positional
 
 if TYPE_CHECKING:
     from .session import Session
@@ -62,6 +63,7 @@ class _Loop:
         return make_call("pymetrix:dataset.series", Ref(self.data), patterns=tuple(_names(self.series)))  # type: ignore[attr-defined]
 
 
+@positional()
 @command(menu="Data/Select series...")
 @dataclass(frozen=True)
 class SelectSeries(Command):
@@ -107,6 +109,7 @@ class SelectSeries(Command):
         return self.to_call().to_code()
 
 
+@positional()
 @command(menu=None)  # Data → Derived series for each… until 0.1.0a30: Data → Calculate series… with a Selection; kept so steps replay
 @dataclass(frozen=True)
 class DeriveEach(_Loop, Command):
@@ -155,6 +158,7 @@ class DeriveEach(_Loop, Command):
         return f"{self.data} = {self.data}.{verb}(**{self._selection_code()}.formulas({self.name!r}, {self.formula!r}))"
 
 
+@positional()
 @command(menu="Estimate/Equation for each selected series...")
 @dataclass(frozen=True)
 class FitEach(_Loop, Command):
@@ -221,6 +225,7 @@ class FitEach(_Loop, Command):
         return self.to_call().to_code()
 
 
+@positional()
 @command(menu="Test/Test each selected series...")
 @dataclass(frozen=True)
 class TestEach(_Loop, Command):

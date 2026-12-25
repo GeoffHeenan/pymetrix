@@ -224,9 +224,9 @@ def test_iv_and_gmm_refuse_the_same_instruments(weak, instruments):
         Equation("y ~ w + x").fit(_data(weak), method=IV(["x"], instruments))
     if "duplicate" in instruments:
         with pytest.raises(SpecificationError, match="collinear"):
-            Equation("y ~ w + x").fit(_data(weak), method=GMM(["w", *instruments]))
+            Equation("y ~ w + x").fit(_data(weak), method=GMM(instruments=["w", *instruments]))
     else:  # GMM lists every instrument, included ones too: w named twice is one moment, and J has 0 df
-        fit = Equation("y ~ w + x").fit(_data(weak), method=GMM(["w", *instruments]))
+        fit = Equation("y ~ w + x").fit(_data(weak), method=GMM(instruments=["w", *instruments]))
         assert fit.extra["instruments"].columns.tolist() == ["const", "w", "z"]
         assert fit.stats["J_df"] == 0
 

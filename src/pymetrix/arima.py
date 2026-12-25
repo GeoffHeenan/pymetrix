@@ -40,6 +40,7 @@ from .forms import Widget
 from .output import Table
 from .plugins import register
 from .results import BackendResult
+from ._positional import positional
 
 if TYPE_CHECKING:
     from .data import Dataset
@@ -166,6 +167,7 @@ def _param_label(name: str) -> str:
 
 # -- seasonal ARIMA ---------------------------------------------------------------------------------------------------
 
+@positional(2)
 @dataclass(frozen=True)
 class SARIMA:
     """Seasonal ARIMA(p, d, q)(P, D, Q)s with optional regressors, by exact maximum likelihood (statsmodels' SARIMAX).
@@ -383,6 +385,7 @@ class FittedSARIMA(BackendResult):
 
 # -- the theta method -------------------------------------------------------------------------------------------------
 
+@positional()
 @dataclass(frozen=True)
 class Theta:
     """The theta method: simple exponential smoothing plus half the slope of a linear trend (statsmodels' ThetaModel),
@@ -516,6 +519,7 @@ class FittedTheta(BackendResult):
 
 # -- STL forecasting --------------------------------------------------------------------------------------------------
 
+@positional()
 @dataclass(frozen=True)
 class STLForecast:
     """STL, then a model of the seasonally adjusted series: its forecasts plus the last year's seasonal component

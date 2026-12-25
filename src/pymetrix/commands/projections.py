@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
 
 from .._api import complement
 from .registry import Command, Widget, command, renamed_fields
+from .._positional import positional
 
 if TYPE_CHECKING:
     from .session import Session
@@ -16,6 +17,7 @@ def _names(text: str) -> list[str]:
     return [s.strip() for s in text.split(",") if s.strip()]
 
 
+@positional()
 @command(menu="Estimate/Local projections...")
 @dataclass(frozen=True)
 class FitLocalProjection(Command):
@@ -116,8 +118,8 @@ class FitLocalProjection(Command):
     def _spec(self) -> Any:
         from ..projections import LocalProjection
 
-        return LocalProjection(self.response, self.shock, self.horizons, self.lags, _names(self.controls), _names(self.contemporaneous),
-                               self.long_difference, self.cov, self.state or None, self.scale, _names(self.instruments))
+        return LocalProjection(self.response, self.shock, horizons=self.horizons, lags=self.lags, controls=_names(self.controls), contemporaneous=_names(self.contemporaneous),
+                               long_difference=self.long_difference, cov=self.cov, state=self.state or None, scale=self.scale, instruments=_names(self.instruments))
 
     def _bootstrap(self) -> Any:
         """The Bootstrap group as a ``Bootstrap(...)``; None for the analytic bands (as before)."""

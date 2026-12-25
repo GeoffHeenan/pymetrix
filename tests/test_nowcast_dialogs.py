@@ -78,11 +78,11 @@ def test_targeted_predictors(data, tmp_path):
     run = FitTargetedPredictors("gy", "quarterly", "monthly", candidates="gr, gip, gemp, pmi", model="bridge", threshold=1.0)
     assert run.validate(s) == []
     check_project(s, run, tmp_path)
-    direct = TargetedPredictors("gy", ("gr", "gip", "gemp", "pmi"), threshold=1.0, model="bridge").fit(q, m)
+    direct = TargetedPredictors("gy", candidates=("gr", "gip", "gemp", "pmi"), threshold=1.0, model="bridge").fit(q, m)
     assert s["targeted"].kept == direct.kept
     _same(_replayed(run, quarterly=q, monthly=m), direct)
     lars = FitTargetedPredictors("gy", "quarterly", "monthly", candidates="gr, gip, gemp, pmi", rule="lars", keep=2, model="bridge")
-    assert s.run(lars).kept == TargetedPredictors("gy", ("gr", "gip", "gemp", "pmi"), rule="lars", keep=2, model="bridge").fit(q, m).kept
+    assert s.run(lars).kept == TargetedPredictors("gy", candidates=("gr", "gip", "gemp", "pmi"), rule="lars", keep=2, model="bridge").fit(q, m).kept
     assert FitTargetedPredictors("gdp", "quarterly", "monthly").validate(s) == ["no series 'gdp' in quarterly"]
     assert FitTargetedPredictors("gy", "quarterly", "monthly", candidates="zz").validate(s) == ["no series 'zz' in monthly"]
 
@@ -98,7 +98,7 @@ def test_mixed_frequency_bvar(data, tmp_path):
                              "draws=40, burn=20, seed=3).fit(quarterly, monthly)")
     from pymetrix import Minnesota
 
-    direct = MixedFrequencyBVAR(("gr", "pmi"), ("gy",), lags=2, prior=Minnesota(tightness=0.3, own_mean=0.0), draws=40, burn=20, seed=3).fit(q2, m2)
+    direct = MixedFrequencyBVAR(("gr", "pmi"), quarterly=("gy",), lags=2, prior=Minnesota(tightness=0.3, own_mean=0.0), draws=40, burn=20, seed=3).fit(q2, m2)
     pd.testing.assert_series_equal(s["mfbvar"].nowcast(), direct.nowcast())
     _same(_replayed(run, quarterly=q2, monthly=m2), direct)
     assert FitMixedFrequencyBVAR("gr", "gy", "monthly").validate(s) == ["choose the quarterly data for the quarterly series"]

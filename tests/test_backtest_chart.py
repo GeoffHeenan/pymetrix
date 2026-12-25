@@ -105,9 +105,9 @@ def test_the_dialog_records_a_step_that_replays(data, tmp_path):
     s.run(FitEquation("c ~ c[-1] + y[-1]", name="wy"))
     for name in ("ar", "wy"):
         s.run(RunBacktest(name, *ORIGINS, horizon=2, name=f"bt_{name}"))
-    assert PlotBacktests("bt_ar", "nothing").validate(s)  # said in the dialog
-    assert PlotBacktests("", "c").validate(s) and PlotBacktests("data", "c").validate(s)
-    command = PlotBacktests("bt_ar, bt_wy", "c", horizon=2, name="chart")
+    assert PlotBacktests("bt_ar", variable="nothing").validate(s)  # said in the dialog
+    assert PlotBacktests("", variable="c").validate(s) and PlotBacktests("data", variable="c").validate(s)
+    command = PlotBacktests("bt_ar, bt_wy", variable="c", horizon=2, name="chart")
     assert command.validate(s) == []
     s.run(command)
     assert s.history[-1].ok and [layer.label for layer in s["chart"].panels[0].layers] == ["outturn", "bt_ar", "bt_wy"]
@@ -134,7 +134,7 @@ def test_the_dialog_round_trip_offscreen(data):
     s.objects["data"] = data
     s.run(FitEquation("c ~ c[-1]", name="ar"))
     s.run(RunBacktest("ar", *ORIGINS, horizon=2, name="bt_ar"))
-    step = PlotBacktests("bt_ar", "c", horizon=2, title="AR", name="chart")
+    step = PlotBacktests("bt_ar", variable="c", horizon=2, title="AR", name="chart")
     dialog = command_dialog(PlotBacktests, s, initial=step)
     try:
         assert dialog.code_text() == step.to_code()

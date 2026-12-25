@@ -19,6 +19,7 @@ from ..stats import available_tests
 from .._api import complement
 from .registry import Command, MigrationError, Widget, command, existing_series, migration, renamed_fields
 from .session import Session
+from .._positional import positional
 
 
 def _names(text: str) -> list[str]:
@@ -147,6 +148,7 @@ class _LargeParquet:
         return "large Parquet files"
 
 
+@positional()
 @command(menu="File/Load data...")
 @dataclass(frozen=True)
 class LoadData(Command):
@@ -267,6 +269,7 @@ class LoadData(Command):
         return self.to_call().to_code()
 
 
+@positional(1)
 @command(menu="File/Load example data...")
 @dataclass(frozen=True)
 class LoadExample(Command):
@@ -342,6 +345,7 @@ class NewDataset(Command):
         return self.to_call().to_code()
 
 
+@positional()
 @command(menu="File/Open result...")
 @dataclass(frozen=True)
 class OpenResult(Command):
@@ -380,6 +384,7 @@ class OpenResult(Command):
         return f"{self.name} = load_result({self.path!r})"
 
 
+@positional()
 @command(menu="Data/Add results to dataset...")
 @dataclass(frozen=True)
 class AddToDataset(Command):
@@ -431,6 +436,7 @@ class AddToDataset(Command):
         return f"{self.data} = {self.data}.with_series({self._name()}={result_code(self.source, self.item)})"
 
 
+@positional()
 @command(menu="Model/Define equation...")
 @dataclass(frozen=True)
 class DefineEquation(Command):
@@ -503,6 +509,7 @@ def _message(exc: Exception) -> str:
     return str(exc.args[0]) if exc.args else str(exc)
 
 
+@positional()
 @command(menu="Estimate/Equation...")
 @dataclass(frozen=True)
 class FitEquation(Command):
@@ -712,7 +719,7 @@ class FitEquation(Command):
 
             return Tobit(left=limit(self.censor_left), right=limit(self.censor_right))
         return {"negative binomial": NegativeBinomial, "ordered logit": OrderedLogit, "ordered probit": OrderedProbit,
-                "multinomial logit": Multinomial, "ordered cloglog": OrderedCLogLog}.get(self.family, lambda: ZeroInflatedPoisson(self.inflate.strip()) if
+                "multinomial logit": Multinomial, "ordered cloglog": OrderedCLogLog}.get(self.family, lambda: ZeroInflatedPoisson(inflate=self.inflate.strip()) if
                                                       self.family == "zero-inflated poisson" else None)()
 
     def _equation(self) -> tuple[Equation, str]:
@@ -825,6 +832,7 @@ class BootstrapIntervals(Command):
         return self.to_call().to_code()
 
 
+@positional()
 @command(menu="Test/Correlogram...")
 @dataclass(frozen=True)
 class Correlogram(Command):
@@ -1115,6 +1123,7 @@ class CrossCorrelogram(Command):
         return self.to_call().to_code()
 
 
+@positional()
 @command(menu="Data/Filter...")
 @dataclass(frozen=True)
 class Filter(Command):
@@ -1196,6 +1205,7 @@ class Filter(Command):
         return self.to_call().to_code()
 
 
+@positional()
 @command(menu=None)  # Data → Create derived series… until 0.1.0a30: Data → Calculate series… with Keep updated; kept so steps replay
 @dataclass(frozen=True)
 class DeriveSeries(Command):
@@ -1237,6 +1247,7 @@ class DeriveSeries(Command):
         return self.to_call().to_code()
 
 
+@positional()
 @command(menu="Estimate/ARMA order selection...")
 @dataclass(frozen=True)
 class SelectOrder(Command):
@@ -1281,6 +1292,7 @@ class SelectOrder(Command):
         return self.to_call().to_code()
 
 
+@positional()
 @command(menu="Estimate/Rolling or recursive...")
 @dataclass(frozen=True)
 class FitRolling(Command):
@@ -1356,6 +1368,7 @@ def _var_spec(variables: str, lags: str, max_lags: int, exog: str, trend: str, b
     return spec, _code(spec).replace("VAR(variables=", "VAR(", 1)
 
 
+@positional()
 @command(menu="Estimate/VAR...")
 @dataclass(frozen=True)
 class FitVAR(Command):
@@ -1749,7 +1762,7 @@ class FitTVPVAR(Command):
         from ..tvpvar import TVPVAR
 
         names = [v.strip() for v in self.variables.split(",") if v.strip()]
-        return make_call("pymetrix:tvp_var.fit", TVPVAR(names, self.lags), output=self.name, recorded_by=self.command_id, data=Ref(self.data),
+        return make_call("pymetrix:tvp_var.fit", TVPVAR(names, lags=self.lags), output=self.name, recorded_by=self.command_id, data=Ref(self.data),
                          draws=self.draws, burn=self.burn, training=self.training, seed=self.seed,
                          **{k: getattr(self, k) for k, d in (("kq", 0.01), ("ks", 0.1), ("kw", 0.01), ("thin", 1)) if getattr(self, k) != d})
 
@@ -1760,6 +1773,7 @@ class FitTVPVAR(Command):
         return self.to_call().to_code()
 
 
+@positional()
 @command(menu="Estimate/Factor-augmented VAR...")
 @dataclass(frozen=True)
 class FitFAVAR(Command):
@@ -1812,6 +1826,7 @@ class FitFAVAR(Command):
         return self.to_call().to_code()
 
 
+@positional()
 @command(menu="Estimate/Equation lag search...")
 @dataclass(frozen=True)
 class EquationLagSearch(Command):
@@ -1863,6 +1878,7 @@ class EquationLagSearch(Command):
         return self.to_call().to_code()
 
 
+@positional()
 @command(menu="Estimate/VAR lag selection...")
 @dataclass(frozen=True)
 class VARLagOrder(Command):
@@ -2109,6 +2125,7 @@ def _structural_call(session: Session, cmd: Any, method: str, **arguments: Any) 
     return method_call(cls, method, receiver, **output, **arguments)
 
 
+@positional()
 @command(menu="Estimate/Impulse responses...")
 @dataclass(frozen=True)
 class ImpulseResponse(Command):
@@ -2369,6 +2386,7 @@ def _sign_problems(cmd: Any) -> list[str]:
     return []
 
 
+@positional()
 @command(menu="Estimate/Variance decomposition...")
 @dataclass(frozen=True)
 class VarianceDecomposition(Command):
@@ -2514,6 +2532,7 @@ class VarianceDecomposition(Command):
         return f"{self.name} = {target}.fevd({self.periods}{', generalised=True' if self.generalised else ''}{_option_code(self._options())})"
 
 
+@positional()
 @command(menu="Estimate/Historical decomposition...")
 @dataclass(frozen=True)
 class HistoricalDecomposition(Command):
@@ -2678,6 +2697,7 @@ def _vecm_spec(variables: str, deterministic: str, exog: str, exog_coint: str, s
     return spec, _code(spec).replace("VECM(variables=", "VECM(", 1)
 
 
+@positional()
 @command(menu="Estimate/VECM...")
 @dataclass(frozen=True)
 class FitVECM(Command):
@@ -2754,6 +2774,7 @@ class FitVECM(Command):
         return self.to_call().to_code()
 
 
+@positional()
 @command(menu=None)  # Estimate → VECM lag selection… until 0.1.0a30: VAR lag selection…, Model: VECM
 @dataclass(frozen=True)
 class VECMLagOrder(Command):
@@ -2796,6 +2817,7 @@ class VECMLagOrder(Command):
         return self.to_call().to_code()
 
 
+@positional()
 @command(menu="Test/Hausman (compare two fits)...")
 @dataclass(frozen=True)
 class Hausman(Command):
@@ -2901,6 +2923,7 @@ def _coint_bandwidth_rule(fields: dict[str, Any]) -> dict[str, Any]:  # schema 2
     return fields
 
 
+@positional()
 @command(menu="Test/Johansen cointegration...")
 @dataclass(frozen=True)
 class Johansen(Command):
@@ -3206,6 +3229,7 @@ def _with_data_caution(session: Session, name: str, fit: str, data: str, result:
 _BOOTSTRAPPED = ("residual", "wild", "block", "parametric", "pairs")  # the kinds that bootstrap: their settings show
 
 
+@positional()
 @command(menu="Forecast/Conditional forecast...")
 @dataclass(frozen=True)
 class ConditionalForecast(Command):
@@ -3471,6 +3495,7 @@ def _simulation_problems(cmd: Any, session: Session, method: str) -> list[str]:
             for k in _simulation(cmd) if k not in taken]
 
 
+@positional()
 @command(menu="Model/Solve model...")
 @dataclass(frozen=True)
 class SolveModel(Command):
@@ -3743,6 +3768,7 @@ def _solve_model_hold(fields: dict[str, Any]) -> dict[str, Any]:  # schema 2: ta
     return fields
 
 
+@positional()
 @command(menu="Model/Forecast from estimated model...", id="pymetrix:forecast_model")
 @dataclass(frozen=True)
 class ForecastModel(Command):
@@ -3900,6 +3926,7 @@ def _forecast_model_hold(fields: dict[str, Any]) -> dict[str, Any]:  # schema 2:
     return fields
 
 
+@positional()
 @command(menu="Model/Check model...")
 @dataclass(frozen=True)
 class CheckModel(Command):
@@ -4116,6 +4143,7 @@ def _priors(text: str) -> dict[str, Any]:
 _parse_options = parse_options
 
 
+@positional()
 @command(menu="Test/Run test...")
 @dataclass(frozen=True)
 class RunTest(Command):

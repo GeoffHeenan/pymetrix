@@ -512,14 +512,14 @@ def test_the_forecast_dialogs_are_steps_whose_code_replays(macro, backtests):
     eq, var, bvar = backtests
     session = Session()
     session.objects.update({"data": macro, "ols": eq, "var": var, "bvar": bvar})
-    steps = [CombineForecasts("ols, var, bvar", "inverse_mse", name="combo"),
-             CombineForecasts("ols, var, bvar", "equal", name="anchored", anchor="ols", anchor_history=6),
-             CombineForecasts("ols, var, bvar", "equal", name="guarded", guard_loss=2.0, guard_spread=3.0),
-             CompareBacktests("ols", "var", "c", 1, "giacomini-white", name="gw"),
-             CompareBacktests("ols", "var", "c", 2, "diebold-mariano", "crps", name="dm"),
-             CompareBacktests("ols", "var", "c", 1, "encompassing", name="enc")]
+    steps = [CombineForecasts("ols, var, bvar", method="inverse_mse", name="combo"),
+             CombineForecasts("ols, var, bvar", method="equal", name="anchored", anchor="ols", anchor_history=6),
+             CombineForecasts("ols, var, bvar", method="equal", name="guarded", guard_loss=2.0, guard_spread=3.0),
+             CompareBacktests("ols", "var", "c", horizon=1, test="giacomini-white", name="gw"),
+             CompareBacktests("ols", "var", "c", horizon=2, test="diebold-mariano", loss="crps", name="dm"),
+             CompareBacktests("ols", "var", "c", horizon=1, test="encompassing", name="enc")]
     if __import__("importlib.util").util.find_spec("arch"):
-        steps.append(CompareManyForecasts("ols, var, bvar", "c", 1, "crps", name="mcs"))
+        steps.append(CompareManyForecasts("ols, var, bvar", "c", horizon=1, loss="crps", name="mcs"))
     for step in steps:
         session.run(step)
     namespace = dict(session.namespace) | {"ols": eq, "var": var, "bvar": bvar}
@@ -531,7 +531,7 @@ def test_the_forecast_dialogs_are_steps_whose_code_replays(macro, backtests):
         assert namespace[name].statistic == pytest.approx(session[name].statistic), name
     if "mcs" in session.objects:
         assert namespace["mcs"].rows == session["mcs"].rows
-    assert CombineForecasts("ols", "equal").validate(session) == ["name at least 2 backtests, separated by commas"]
+    assert CombineForecasts("ols", method="equal").validate(session) == ["name at least 2 backtests, separated by commas"]
     assert CombineForecasts("ols, var", anchor="bvar").validate(session) == ["the anchor bvar is not one of the backtests combined"]
     assert CombineForecasts("ols, var, bvar", guard_loss=0.5).validate(session) == [
         "the loss guard is at least 1 (or 0 for none): the member with the smallest error is never left out"]

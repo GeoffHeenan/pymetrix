@@ -38,6 +38,7 @@ from .forms import Widget
 from .output import Table
 from .plugins import register
 from .results import BackendResult
+from ._positional import positional
 
 if TYPE_CHECKING:
     from .data import Dataset
@@ -48,6 +49,7 @@ _NAMES = {"smoothing_level": "alpha (level)", "smoothing_trend": "beta (trend)",
           "damping_trend": "phi (damping)"}
 
 
+@positional()
 @dataclass(frozen=True)
 class ExponentialSmoothing:
     """Exponential smoothing (ETS), estimated by maximum likelihood (statsmodels' ETSModel).

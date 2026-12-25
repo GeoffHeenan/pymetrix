@@ -38,6 +38,7 @@ from .forms import Widget
 from .metadata import Provenance, labels_of
 from .output import Figure, Table
 from .plugins import register
+from ._positional import positional
 
 if TYPE_CHECKING:
     from .data import Dataset
@@ -49,6 +50,7 @@ Criterion = Literal["aic", "bic", "hq", "fpe"]
 # identification schemes
 
 
+@positional()
 @dataclass(frozen=True)
 class Cholesky:
     """Recursive identification; ``order`` lists the variables from most to least exogenous
@@ -59,12 +61,14 @@ class Cholesky:
     order: Sequence[str] = ()
 
 
+@positional()
 @dataclass(frozen=True)
 class LongRun:
     """Blanchard-Quah: the long-run effects of the shocks are lower triangular."""
     maturity: ClassVar[str] = "stable"
 
 
+@positional()
 @dataclass(frozen=True)
 class SignRestrictions:
     """Set identification by the signs of responses (Uhlig 2005; Rubio-Ramírez, Waggoner and Zha 2010).
@@ -179,6 +183,7 @@ def _exog_names(spec: Any) -> list[str]:
     return sorted(set().union(*(parse_expression(e).variables() for e in getattr(spec, "exog", ()) or ()))) if getattr(spec, "exog", ()) else []
 
 
+@positional()
 @dataclass(frozen=True, eq=False)
 class VAR:
     """Vector autoregression, estimated equation by equation by least squares.
@@ -340,6 +345,7 @@ class _Estimate:
     free: np.ndarray | None = None  # under restrictions: which coefficients are estimated (kz, K)
 
 
+@positional()
 @dataclass(frozen=True)
 class Restricted:
     """Zero restrictions on a VAR's coefficients, estimated by feasible GLS (seemingly unrelated regressions,

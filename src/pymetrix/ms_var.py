@@ -98,6 +98,7 @@ def _design(Y: np.ndarray, p: int) -> tuple[np.ndarray, np.ndarray]:
     return Y[p:], np.column_stack([Y[p - l:T - l] for l in range(1, p + 1)])
 
 
+@positional()
 @dataclass(frozen=True, eq=False)
 class MSVAR:
     """A Markov-switching VAR."""

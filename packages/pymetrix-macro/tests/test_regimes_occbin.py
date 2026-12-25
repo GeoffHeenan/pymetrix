@@ -178,9 +178,9 @@ def test_the_solve_dialog_takes_regimes_with_perfect_foresight():
     from pymetrix.commands.builtin import DefineEquation, SolveModel
 
     s = Session()
-    s.run(DefineEquation("y ~ y[+1] - s*(i - pi[+1]) + ey", "s", name="eq_is"))
-    s.run(DefineEquation("pi ~ b*pi[+1] + k*y + epi", "b, k", name="eq_pc"))
-    s.run(DefineEquation("i ~ r*i[-1] + (1-r)*(phi*pi + 0.5*y) + ei", "r, phi", name="eq_tr"))
+    s.run(DefineEquation("y ~ y[+1] - s*(i - pi[+1]) + ey", params="s", name="eq_is"))
+    s.run(DefineEquation("pi ~ b*pi[+1] + k*y + epi", params="b, k", name="eq_pc"))
+    s.run(DefineEquation("i ~ r*i[-1] + (1-r)*(phi*pi + 0.5*y) + ei", params="r, phi", name="eq_tr"))
     s.objects["data"] = _pf_data(_quarters(80), {})
     cmd = SolveModel("eq_is, eq_pc, eq_tr", "2000Q2", "2019Q4", solver="perfect_foresight", solver_settings="terminal='steady_state'",
                      params="s=1, b=0.99, k=0.1, r=0.8, phi=1.5", regimes="2001Q1..2001Q4: r=1, phi=0; 2003Q1: phi=2")

@@ -60,10 +60,10 @@ def _bridge_family(name):
     return {
         "bridge": Bridge("g ~ x + z"),
         "quantile bridge": QuantileBridge("g ~ x + z"),
-        "targeted bridge": TargetedPredictors("g", ("x", "z"), threshold=0, lags=0, model="bridge"),
+        "targeted bridge": TargetedPredictors("g", candidates=("x", "z"), threshold=0, lags=0, model="bridge"),
         "component bridge": ComponentBridge({"g": Bridge("g ~ x"), "h": Bridge("h ~ z")}, {"g": "g_level", "h": "h_level"}),
-        "dynamic factor": DynamicFactor(("x", "z"), ("g",), factor_order=1, max_iter=25),
-        "mixed-frequency BVAR": MixedFrequencyBVAR(("x", "z"), ("g",), lags=1, draws=6, burn=3, seed=7),
+        "dynamic factor": DynamicFactor(("x", "z"), quarterly=("g",), factor_order=1, max_iter=25),
+        "mixed-frequency BVAR": MixedFrequencyBVAR(("x", "z"), quarterly=("g",), lags=1, draws=6, burn=3, seed=7),
     }[name]
 
 

@@ -12,6 +12,7 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.special import expit, ndtr
 from typing import ClassVar
+from .._positional import positional
 
 
 @dataclass(frozen=True)
@@ -20,6 +21,7 @@ class Gaussian:
         return eta
 
 
+@positional()
 @dataclass(frozen=True)
 class Logit:
     maturity: ClassVar[str] = "stable"
@@ -27,6 +29,7 @@ class Logit:
         return expit(eta)
 
 
+@positional()
 @dataclass(frozen=True)
 class Probit:
     maturity: ClassVar[str] = "stable"
@@ -34,6 +37,7 @@ class Probit:
         return ndtr(eta)
 
 
+@positional()
 @dataclass(frozen=True)
 class Poisson:
     maturity: ClassVar[str] = "stable"
@@ -41,6 +45,7 @@ class Poisson:
         return np.exp(eta)
 
 
+@positional()
 @dataclass(frozen=True)
 class NegativeBinomial:
     """Counts with more variance than the Poisson allows: NB2, Var(y) = mu + alpha mu^2."""
@@ -50,6 +55,7 @@ class NegativeBinomial:
         return np.exp(eta)
 
 
+@positional()
 @dataclass(frozen=True)
 class ZeroInflatedPoisson:
     """Counts with extra zeros: a structural zero with probability logistic(inflate terms), else a Poisson count.
@@ -59,18 +65,21 @@ class ZeroInflatedPoisson:
     inflate: str = ""
 
 
+@positional()
 @dataclass(frozen=True)
 class OrderedLogit:
     """Ordered outcomes (ratings, grades): P(y <= j) = logistic(cut_j - x b), with cut points in place of a constant."""
     maturity: ClassVar[str] = "stable"
 
 
+@positional()
 @dataclass(frozen=True)
 class OrderedProbit:
     """Ordered outcomes: P(y <= j) = Phi(cut_j - x b)."""
     maturity: ClassVar[str] = "stable"
 
 
+@positional()
 @dataclass(frozen=True)
 class Tobit:
     """A regression censored at ``left`` and/or ``right`` (None: no limit): values at a limit stand for any beyond it."""
@@ -80,6 +89,7 @@ class Tobit:
     right: float | None = None
 
 
+@positional()
 @dataclass(frozen=True)
 class Multinomial:
     """Unordered outcomes (multinomial logit): coefficients for each outcome against the ``base`` (default: the first)."""
@@ -91,6 +101,7 @@ class Multinomial:
 Family = Gaussian | Logit | Probit | Poisson | NegativeBinomial | ZeroInflatedPoisson | OrderedLogit | OrderedProbit | Tobit | Multinomial
 
 
+@positional()
 @dataclass(frozen=True)
 class CLogLog:
     """0/1 outcomes with the complementary log-log link: P(y = 1) = 1 - exp(-exp(x b)), asymmetric where the logit and
@@ -102,6 +113,7 @@ class CLogLog:
         return -np.expm1(-np.exp(eta))
 
 
+@positional()
 @dataclass(frozen=True)
 class OrderedCLogLog:
     """Ordered outcomes with extreme-value errors: P(y <= j) = 1 - exp(-exp(cut_j - x b)), the complementary log-log

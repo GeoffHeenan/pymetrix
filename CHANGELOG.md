@@ -49,8 +49,13 @@
   `data.ragged_edge("2025-02-15")`, `fig.axhline(2)`), its data (`data`, or `low, high`) and a `span` that follows
   it (`var.fit(data, ("2000Q1", "2019Q4"))`), and where it says so with `@positional(n)` a specification argument
   (`data.plot(["c", "y"], "bar")`, `model.solve(data, span, scenario)`, `ms_var.irf(regime, periods)`); arguments
-  that go to `*args` (`data.series("c", "y")`) are not counted. Settings classes and the plugins' own functions
-  follow in the next alpha. No result changes.
+  that go to `*args` (`data.series("c", "y")`) are not counted. Settings classes too (291 of them: estimators,
+  priors, filters, tests, dialogs' settings): each takes its fields without a default by position, and with
+  `@positional(n)` a few more (`ARMA(1, 1)`, `Bounds(0, 2)`, `SARIMA("y", (1, 1, 0))`, `Heckman("inlf ~ educ")`,
+  `LoadExample("macro")`), so `Bootstrap("wild", 99)` warns and `Bootstrap("wild", draws=99)` does not; results and
+  records pymetrix builds (`TestResult`, `Call`, `PointEstimate`...) keep their fields by position. The warning points
+  at the first line outside pymetrix, so `data.test("adf", "y", 4)` warns at yours. The plugins' own functions follow
+  in the next alpha. No result changes.
 
 - **`PlannedError` is deprecated, to be removed in 0.2.** pymetrix has not raised it since 0.1.0a30 (a request it
   cannot meet is a `SpecificationError` naming what it takes). Raising it or subclassing it now warns

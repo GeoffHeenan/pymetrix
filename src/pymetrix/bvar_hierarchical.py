@@ -49,6 +49,7 @@ from pymetrix._lazy import stats
 from ._random import generator as make_rng
 from .errors import SpecificationError
 from .forms import Widget
+from ._positional import positional
 
 if TYPE_CHECKING:
     from .bvar import _Setup
@@ -56,6 +57,7 @@ if TYPE_CHECKING:
 __all__ = ["GLP", "chib_log_ml", "gamma_shape_scale", "glp_log_ml"]
 
 
+@positional()
 @dataclass(frozen=True)
 class GLP:
     """The hierarchical Minnesota prior of Giannone, Lenza and Primiceri (2015): hyperpriors on the tightness, the
