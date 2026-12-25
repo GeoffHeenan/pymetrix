@@ -101,6 +101,7 @@ def random_generator(name: str) -> Iterator[str]:
         set_random_generator(previous)
 
 
+# public as pymetrix.extension.random_number_generator (supported: keep its parameters)
 def generator(seed: Any = None, name: str | None = None) -> np.random.Generator:
     """A NumPy ``Generator`` from ``seed`` (an integer, a sequence of them, a ``SeedSequence`` or None), with the bit
     generator chosen by ``set_random_generator`` (or ``name``). A Generator is returned as it is. With the default
@@ -115,6 +116,7 @@ def generator(seed: Any = None, name: str | None = None) -> np.random.Generator:
     return np.random.Generator(GENERATORS[key](seed))
 
 
+# public as pymetrix.extension.seed_sequence (provisional: may change in a minor version)
 def seed_sequence(seed: Any = None) -> np.random.SeedSequence:
     """The ``SeedSequence`` that independent streams (chains, particle blocks, replications) are spawned from; each
     child becomes a Generator through ``generator(child)``, so the chosen bit generator applies to every stream."""

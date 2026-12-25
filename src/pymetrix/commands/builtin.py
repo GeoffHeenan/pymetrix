@@ -22,11 +22,13 @@ from .session import Session
 from .._positional import positional
 
 
+# public as pymetrix.extension.dialog_names (provisional: may change in a minor version)
 def _names(text: str) -> list[str]:
     """Names typed in a dialog, separated by commas: ``a, b`` -> ["a", "b"] (empty ones dropped)."""
     return [s.strip() for s in text.split(",") if s.strip()]
 
 
+# public as pymetrix.extension.dialog_span (provisional: may change in a minor version)
 def _span(start: str, end: str) -> tuple[str | None, str | None] | None:
     """An empty box means no limit on that side (None), not a period called ""."""
     return (start or None, end or None) if start or end else None
@@ -4043,6 +4045,7 @@ def _paths(text: str) -> dict[str, Any]:
     return out
 
 
+# public as pymetrix.extension.dialog_values (provisional: may change in a minor version)
 def _calibration(text: str) -> dict[str, float]:
     """Parameter values typed in a dialog: ``b=0.99, k=0.1`` -> {"b": 0.99, "k": 0.1}; anything else refused."""
     args, kw = parse_options(text)
@@ -4051,6 +4054,7 @@ def _calibration(text: str) -> dict[str, float]:
     return {k: float(v) for k, v in kw.items()}
 
 
+# public as pymetrix.extension.dialog_model_fields (provisional: may change in a minor version)
 def _model_fields(equations: str, params: str, over: str = "", links: str = "") -> Any:
     """The model a dialog solves, checks or calibrates, naming its equations: ``Model([fc, fi], params=...)``; with
     ``over``, solved for each entity of a panel, and with ``links``, jointly."""
@@ -4064,6 +4068,7 @@ def _model_fields(equations: str, params: str, over: str = "", links: str = "") 
     return Fields(Model, fields)
 
 
+# public as pymetrix.extension.dialog_assignments (provisional: may change in a minor version)
 def _assignments(text: str) -> dict[str, str]:
     """``growth = 400*dlog(gdp); infl = 400*dlog(cpi)``: names and expressions, separated by semicolons."""
     out = {}
@@ -4091,6 +4096,7 @@ def _links(text: str) -> tuple[Any, ...]:
     return tuple(out)
 
 
+# public as pymetrix.extension.dialog_regime_problems (provisional: may change in a minor version)
 def _regime_problems(text: str) -> list[str]:
     """What is wrong with regimes typed as text (``2009Q1: phi_pi=1.2; 2025Q1..2026Q4: rho=1``), if anything."""
     from ..errors import PluginUnavailable
@@ -4109,6 +4115,7 @@ def _regime_problems(text: str) -> list[str]:
     return []
 
 
+# public as pymetrix.extension.dialog_bounds (provisional: may change in a minor version)
 def _bounds(text: str) -> dict[str, tuple[float, float]]:
     """``kappa=(0.01, 5); rho=(0, 0.99)`` -> {"kappa": (0.01, 5.0), "rho": (0.0, 0.99)}."""
     import re
@@ -4126,6 +4133,7 @@ def _bounds(text: str) -> dict[str, tuple[float, float]]:
     return out
 
 
+# public as pymetrix.extension.dialog_prior_specs (provisional: may change in a minor version)
 def _prior_specs(text: str) -> dict[str, tuple[str, list[float]]]:
     """Priors typed in a dialog, as (distribution, arguments) by parameter (``pymetrix.estimation.priors.specs``)."""
     from ..estimation.priors import specs
@@ -4133,6 +4141,7 @@ def _prior_specs(text: str) -> dict[str, tuple[str, list[float]]]:
     return specs(text)
 
 
+# public as pymetrix.extension.dialog_priors (provisional: may change in a minor version)
 def _priors(text: str) -> dict[str, Any]:
     """Priors typed in a dialog, as prior objects by parameter (``pymetrix.estimation.priors.parse``)."""
     from ..estimation.priors import parse

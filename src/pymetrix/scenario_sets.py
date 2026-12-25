@@ -36,6 +36,7 @@ __all__ = ["ScenarioSet", "compare_solutions", "scenarios"]
 
 # --- running jobs, in this process or several -----------------------------------------------------------
 
+# public as pymetrix.extension.run_scenarios (provisional: may change in a minor version)
 def _run_all(job: Callable[..., Any], args: list[tuple], workers: int | None) -> list[tuple[Any, str | None]]:
     """(result, error) for each job's arguments; in ``workers`` processes when more than one (``pymetrix._processes``:
     Cancel starts no further run and stops those running)."""
@@ -68,6 +69,7 @@ def _run_all(job: Callable[..., Any], args: list[tuple], workers: int | None) ->
     return out
 
 
+# public as pymetrix.extension.scenario_guarded (provisional: may change in a minor version)
 def _guarded(job: Callable[..., Any], *args: Any) -> tuple[Any, str | None]:
     """A job run, its error kept as text: (result, None), or (None, "Error: message") when it failed."""
     try:

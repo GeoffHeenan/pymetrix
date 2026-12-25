@@ -541,6 +541,7 @@ class KalmanOutput:
         return float(np.sum(self.loglike_t[self.burn:]))
 
 
+# public as pymetrix.extension.RICCATI_TOL (provisional: may change in a minor version)
 _RICCATI_TOL = 1e-12  # relative change in the predicted state variance below which it has converged
 
 
@@ -1311,6 +1312,7 @@ def _loglike(model: StateSpace, y: np.ndarray, m: SystemMatrices, diffuse_terms:
     return loglike(y, m, model.initial, diffuse_terms=diffuse_terms), 0
 
 
+# public as pymetrix.extension.at_optimum (provisional: may change in a minor version)
 def _at_optimum(objective: Any, x: np.ndarray, bounds: list[tuple[float, float]], tol: float = 1e-3) -> bool:
     """True if no free direction improves the objective: the projected gradient is small
     (a parameter at a bound may have a gradient pointing out of bounds)."""

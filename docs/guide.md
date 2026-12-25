@@ -7352,6 +7352,8 @@ names that stay put as pymetrix changes:
 - (API 1.23) `@positional(n)`: the arguments a public function takes by position (default: those without a default);
   passing one of the rest by position warns `DeprecationWarning` until 0.2 makes them keyword-only. Recorded calls
   (`@api`) are checked without it, their methods taking what they work on, their data and span by position
+- (API 1.23) `SUPPORTED` and `PROVISIONAL`: the names a plugin can rely on within major 1, and those (a core feature's
+  internals, for one first-party plugin) that may change in a minor version of pymetrix
 
 Its other imports come from the stable modules,
 `pymetrix.extension.STABLE`: `pymetrix` itself, `errors`, `data`, `output`, `figures`, `estimation`, `statespace`,

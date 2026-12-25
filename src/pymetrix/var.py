@@ -318,6 +318,7 @@ class LagSelection:
 # estimation core (NumPy only, so bootstraps are fast)
 
 
+# public as pymetrix.extension.VARArrays (provisional: may change in a minor version)
 @dataclass(frozen=True, eq=False)
 class _Arrays:
     """A VAR's data as arrays: current values, lags, deterministic terms and exogenous variables."""
@@ -330,6 +331,7 @@ class _Arrays:
     variables: tuple[str, ...]
 
 
+# public as pymetrix.extension.VAREstimate (provisional: may change in a minor version)
 @dataclass(frozen=True, eq=False)
 class _Estimate:
     """A VAR's least-squares estimates: coefficients, residuals, their covariances, criteria and log likelihood."""
@@ -520,11 +522,13 @@ def _estimate(a: _Arrays, p: int, Y: np.ndarray | None = None, L: np.ndarray | N
     return _Estimate(B, U, sigma, sigma_ml, ZZinv, criteria, float(loglike))
 
 
+# public as pymetrix.extension.var_lag_matrices (provisional: may change in a minor version)
 def _lag_matrices(B: np.ndarray, d: int, K: int, p: int) -> np.ndarray:
     """``A[l]`` (K x K) with ``A[l][i, j]`` = effect of variable j at lag l + 1 in equation i."""
     return np.stack([B[d + l * K : d + (l + 1) * K, :].T for l in range(p)])
 
 
+# public as pymetrix.extension.var_ma (provisional: may change in a minor version)
 def _ma(A: np.ndarray, horizons: int) -> np.ndarray:
     """The moving-average (impulse-response) coefficients of VAR coefficients ``A`` (lags, K, K), horizons 0 to ``horizons``."""
     p, K, _ = A.shape

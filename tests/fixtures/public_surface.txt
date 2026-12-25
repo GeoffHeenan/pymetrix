@@ -2841,6 +2841,7 @@ pymetrix.extension.MenuLayout class (top, entries=(), label='')
 pymetrix.extension.ModelLayer class (package)
 pymetrix.extension.ModelLayer.module method (self, name)
 pymetrix.extension.POLICY_RULES tuple
+pymetrix.extension.PROVISIONAL frozenset
 pymetrix.extension.ParquetScan class (path, bytes, rows, row_groups, files, columns=(), axes=(), partitioning=(), notes=())
 pymetrix.extension.ParquetScan.large property
 pymetrix.extension.ParquetScan.table method (self)
@@ -2851,6 +2852,7 @@ pymetrix.extension.Ref class (name)
 pymetrix.extension.ReportNote class (name, heading, note)
 pymetrix.extension.ReportTemplate class (name, description, sections, provenance=True, version=1)
 pymetrix.extension.STABLE tuple
+pymetrix.extension.SUPPORTED frozenset
 pymetrix.extension.SessionEvent class (kind, session, records=(), code='', path='', during='work', detail=..., time=..., actor=...)
 pymetrix.extension.SessionObserver class (name, handle, records=True)
 pymetrix.extension.Simulations class (values, names, periods, info=..., errors=None, error_names=())

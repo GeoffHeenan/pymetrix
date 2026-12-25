@@ -486,6 +486,82 @@ def write_pin() -> list[str]:
     return changed
 
 
+
+# -- the extension API's pin, per minor version (tests/test_extension_api.py) --------------------------------------
+
+EXTENSION_PIN = ROOT / "tests" / "fixtures" / "extension_api.json"
+
+
+def _parameters(obj: Any) -> list[str] | str:
+    """A callable's parameters as the extension pin keeps them: ``name`` (required), ``name=`` (with a default),
+    ``*name``, ``**name``, and ``*`` before keyword-only ones; ``"value"`` for anything not callable."""
+    if not callable(obj) or (isinstance(obj, type) and issubclass(obj, (BaseException, enum.Enum))):
+        return "value" if not callable(obj) else "class"
+    try:
+        sig = inspect.signature(obj)
+    except (TypeError, ValueError):
+        return "class" if isinstance(obj, type) else "callable"
+    out: list[str] = []
+    for p in sig.parameters.values():
+        if p.kind is p.KEYWORD_ONLY and "*" not in out and not any(x.startswith("*") for x in out):
+            out.append("*")
+        if p.kind is p.VAR_POSITIONAL:
+            out.append(f"*{p.name}")
+        elif p.kind is p.VAR_KEYWORD:
+            out.append(f"**{p.name}")
+        else:
+            out.append(p.name + ("" if p.default is p.empty else "="))
+    return out
+
+
+def extension_pin() -> dict[str, Any]:
+    """The extension API as the pin keeps it for its current minor version: each supported name with its parameters,
+    and the provisional names."""
+    import pymetrix.extension as ext
+
+    return {"supported": {n: _parameters(getattr(ext, n)) for n in sorted(ext.SUPPORTED)},
+            "provisional": sorted(ext.PROVISIONAL)}
+
+
+def write_extension_pin() -> str:
+    """Write the current minor version's entry (the others stay as they were); returns the version."""
+    from pymetrix.plugins import API
+
+    pins = json.loads(EXTENSION_PIN.read_text(encoding="utf-8")) if EXTENSION_PIN.exists() else {}
+    pins[API] = extension_pin()
+    EXTENSION_PIN.write_text(json.dumps(pins, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    return API
+
+
+def compatible(old: list[str] | str, new: list[str] | str) -> str:
+    """Why ``new`` parameters break a call written for ``old`` ones ("" when they do not): an argument removed,
+    moved or made required, or a new one without a default."""
+    if isinstance(old, str) or isinstance(new, str):
+        return "" if old == new or (old == "class" and new != "value") else f"was {old}, now {new}"
+    def by_position(params: list[str]) -> list[str]:
+        out = []
+        for p in params:
+            if p.startswith("*"):
+                break
+            out.append(p.rstrip("="))
+        return out
+
+    names_old = {p.lstrip("*").rstrip("=") for p in old if p != "*"}
+    names_new = {p.lstrip("*").rstrip("="): p for p in new if p != "*"}
+    gone = sorted(n for n in names_old if n not in names_new)
+    if gone:
+        return f"{', '.join(gone)} removed"
+    if by_position(new)[:len(by_position(old))] != by_position(old):
+        return "the arguments by position moved"
+    required_old = {p for p in old if not p.endswith("=") and not p.startswith("*")}
+    added = sorted(p for n, p in names_new.items() if n not in names_old and not p.endswith("=") and not p.startswith("*"))
+    if added:
+        return f"{', '.join(added)} added without a default"
+    made_required = sorted(n for n in names_old if f"{n}=" in old and n in names_new and n not in required_old
+                           and not names_new[n].endswith("=") and not names_new[n].startswith("*"))
+    return f"{', '.join(made_required)} lost its default" if made_required else ""
+
+
 def _jsonable(value: Any) -> Any:
     if isinstance(value, dict):
         return {k: _jsonable(v) for k, v in value.items()}
@@ -498,6 +574,7 @@ if __name__ == "__main__":
     if "--pin" in sys.argv[1:]:  # after a deliberate change to the surface: rewrite the pin (tests/test_public_surface.py)
         for name in write_pin():
             print(f"changed or removed: {name} (give it a CHANGELOG entry)")
+        print(f"extension API {write_extension_pin()} pinned")
         sys.exit(0)
     inv = inventory()
     if "--json" in sys.argv[1:]:

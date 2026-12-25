@@ -30,7 +30,10 @@ what is kept stable already, what may change, and how to protect a course or a p
   are checked against an independent implementation), *beta* or *experimental* (working but thinly checked, and
   likely to change).
 - **The extension API** for plugins is versioned. A plugin states the pymetrix it needs, and additions are numbered
-  (1.1, 1.2, ...) so a plugin can tell what the installed pymetrix offers.
+  (1.1, 1.2, ...) so a plugin can tell what the installed pymetrix offers. Its supported names
+  (`pymetrix.extension.SUPPORTED`) only gain within major 1; its provisional ones (`PROVISIONAL`, a core feature's
+  internals for one first-party plugin) may change in a minor version. A plugin declares
+  `pymetrix>=<the release it needs>,<0.2`, as `new_plugin` writes it, since 0.2 may break.
 
 ## Protecting a course or a project
 

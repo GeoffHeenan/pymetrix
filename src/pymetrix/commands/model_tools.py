@@ -20,6 +20,7 @@ def _names(text: str) -> list[str]:
     return [s.strip() for s in text.split(",") if s.strip()]
 
 
+# public as pymetrix.extension.dialog_model (provisional: may change in a minor version)
 def _model(equations: str, params: str) -> Any:
     """The model of the equations a dialog names, with parameter values typed in it (``Model([fc, fi], params=...)``)."""
     from .builtin import _model_fields
@@ -27,6 +28,7 @@ def _model(equations: str, params: str) -> Any:
     return _model_fields(equations, params)
 
 
+# public as pymetrix.extension.dialog_missing (provisional: may change in a minor version)
 def _missing(session: Session, *names: str) -> list[str]:
     """A dialog's problems: "no object named ..." for each name given that the session does not have."""
     return [f"no object named {n!r}" for n in names if n and n not in session.objects]

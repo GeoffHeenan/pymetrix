@@ -86,6 +86,14 @@
   Python 3.11 to 3.14). `python scripts/public_surface.py --pin` rewrites it after a deliberate change; a name it
   removes or changes is listed in `tests/fixtures/public_surface_changes.json`, and the test fails until that
   release's CHANGELOG section names it.
+- **The extension API's names are supported or provisional** (extension API 1.23; docs/design/beta-plan.md, decision
+  12 and item 10). `pymetrix.extension.SUPPORTED` (142 names) only gain within major 1: nothing removed, renamed or
+  changed so that a call written for an earlier minor version breaks. `PROVISIONAL` (69: the EViews reader's
+  expression helpers, and the dialog, plan, MCMC and model internals pymetrix-macro takes from the core) may change in
+  a minor version of pymetrix, with a CHANGELOG entry; only the first-party plugins should use them.
+  `tests/test_extension_api.py` pins each minor version's names and parameters (`tests/fixtures/extension_api.json`),
+  and each private definition behind a public alias says so where it is defined. The first-party plugins declare
+  `pymetrix>=0.1.0a31,<0.2`, as `new_plugin` now writes it.
 
 ## 0.1.0a31: at risk, a race of learners, temporal disaggregation with constraints, vintages and more data (22 December 2026)
 

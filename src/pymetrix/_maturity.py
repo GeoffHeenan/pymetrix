@@ -42,6 +42,7 @@ INTERFACE_MODULES = ("pymetrix.data", "pymetrix.output", "pymetrix.figures", "py
 __all__ = ["INTERFACE_MODULES", "MATURITY", "TIERS", "category", "maturity", "tier_of"]
 
 
+# public as pymetrix.extension.maturity (supported: keep its parameters)
 def maturity(tier: str) -> Callable[[F], F]:
     """``@maturity("beta")``: a function's (or recorded call's) maturity tier, as a class declares its own with
     ``maturity: ClassVar[str]``. Sets ``fn.maturity`` and adds a line with the tier to the docstring; returns the

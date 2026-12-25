@@ -43,6 +43,7 @@ __all__ = ["SIZES", "QQ", "Band", "Bars", "Contour", "Ecdf", "Estimates", "Fan",
 PALETTE = OKABE_ITO  # the colours results give their layers; a theme maps them to its own palette
 
 
+# public as pymetrix.extension.described_name (provisional: may change in a minor version)
 def _described_name(name: str, *sources: Any) -> tuple[str, str]:
     """A series' name as a chart shows it, and its units: "Log of GDP (ly)" and "log of currency units" where the
     first of ``sources`` (datasets, or mappings of name to a ``Variable`` or to {"label", "units"}) that describes it
@@ -80,6 +81,7 @@ def _wrapped(text: str, width: int) -> str:
     return "\n".join(textwrap.wrap(text, width, break_long_words=False, break_on_hyphens=False)) if len(text) > width else text
 
 
+# public as pymetrix.extension.title_chars (provisional: may change in a minor version)
 def _title_chars(columns: int) -> int:
     """About how many characters of a panel's title fit on a line, with ``columns`` panels across a figure at the
     app's size (about 7.3 inches wide), less the room its value labels take."""
@@ -112,6 +114,7 @@ def _fit_name(name: str, sources: Any, chars: int) -> tuple[str, bool]:
     return f"{_shortened(label, max(chars - len(name) - 3, 8))} ({name})", True
 
 
+# public as pymetrix.extension.fitted_title (provisional: may change in a minor version)
 def _fitted_title(name: str, sources: Any, units: str, chars: int) -> tuple[str, bool]:
     """A panel's title for one series, "Log of GDP (ly), log of currency units", on one line where it fits in ``chars``
     characters; else the name, then its units, each on a line of its own and shortened to fit, so a long label runs
@@ -125,6 +128,7 @@ def _fitted_title(name: str, sources: Any, units: str, chars: int) -> tuple[str,
     return f"{shown},\n{short}", cut or short != units
 
 
+# public as pymetrix.extension.in_full (provisional: may change in a minor version)
 def _in_full(names: Sequence[str], sources: Any, units: bool = True) -> str:
     """A footnote giving in full the series a chart had to shorten: "In full: ly, Real gross domestic product,
     seasonally adjusted (log of billions of chained 2017 dollars); ..." ("" for none)."""
@@ -137,6 +141,7 @@ def _in_full(names: Sequence[str], sources: Any, units: bool = True) -> str:
     return ("In full: " + "; ".join(parts) + ".") if parts else ""
 
 
+# public as pymetrix.extension.figure_notes (provisional: may change in a minor version)
 def _notes(*notes: str) -> str:
     """A figure's footnote from its notes (those given), on lines that fit across the figure."""
     return "\n".join(_wrapped(n, FOOTNOTE_CHARS) for n in notes if n)

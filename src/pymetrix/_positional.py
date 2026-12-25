@@ -94,6 +94,7 @@ def check(name: str, names: list[str], lead: int, given: int, method: bool = Fal
                   DeprecationWarning, stacklevel=_stacklevel())
 
 
+# public as pymetrix.extension.positional (supported: keep its parameters)
 def positional(n: int | None = None) -> Callable[[F], F]:
     """``fn`` takes its first ``n`` arguments by position (default: those without a default), and warns when given
     more. On a recorded call (``@api``) it only sets the count, which ``@api`` checks; put it above ``@api``."""

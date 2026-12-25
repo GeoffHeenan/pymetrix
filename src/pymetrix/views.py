@@ -33,6 +33,7 @@ __all__ = ["Section", "figure_of", "provenance_table", "register_view", "section
 Section = tuple[str, Any]  # (title, Table or Figure)
 
 
+# public as pymetrix.extension.figure_views (supported: keep its parameters)
 def _figure(make: Any) -> list[Section]:
     """A "Graph" tab, if the object can be drawn (and matplotlib is installed)."""
     import importlib.util
@@ -45,6 +46,7 @@ def _figure(make: Any) -> list[Section]:
         return []
 
 
+# public as pymetrix.extension.frame_table (supported: keep its parameters)
 def _frame_table(frame: Any, title: str = "", notes: Any = ()) -> Table:
     import pandas as pd
 
@@ -582,6 +584,7 @@ def _bootstrap_view(obj: Any) -> list[Section]:
     return [("Bootstrap", report.table())] if report is not None and hasattr(report, "table") else []
 
 
+# public as pymetrix.extension.provenance_view (provisional: may change in a minor version)
 def _provenance(obj: Any) -> list[Section]:
     """A result's Provenance view (how it was made), or none when it records none."""
     prov = getattr(obj, "provenance", None)
@@ -700,6 +703,7 @@ def summary_text(obj: Any) -> str:
     return str(first) if first is not None else repr(obj)
 
 
+# public as pymetrix.extension.views_frame (supported: keep its parameters)
 def _views_to_frame(self: Any, view: str | None = None) -> Any:
     """One of the object's views as a DataFrame: the first table by default, or a view by name (the tabs of its
     window; case does not matter). ``views.titles(obj)`` lists them."""

@@ -227,7 +227,8 @@ Each plugin in `packages/` (pymetrix-assistant, -eviews, -finance, -fiscal, -gui
 PyPI, released when it changes, by the same `release` workflow:
 
 1. Set its version in `packages/<plugin>/src/<module>/_version.py`. **Floors follow the latest release.** While
-   pymetrix is an alpha, every plugin needs the latest pymetrix release (`pymetrix>=<this checkout's version>`):
+   pymetrix is an alpha, every plugin needs the latest pymetrix release (`pymetrix>=<this checkout's version>,<0.2`,
+   the ceiling the next minor version, which may break):
    the release commit raises every plugin's floor along with `src/pymetrix/_version.py`
    (`tests/test_packaging.py` checks they agree), so a plugin is released after the pymetrix it was tested with is on
    PyPI. The plugin-floors job (scope `release`, `scripts/check_plugin_floors.py`) installs each plugin's wheel with

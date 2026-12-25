@@ -151,6 +151,7 @@ def _aggregation_rows(aggregation: Any, high: Dataset) -> tuple[np.ndarray, list
 _CONVERSION_OF = {"flow": "sum", "count": "sum", "stock": "last", "rate": "average", "index": "average", "ratio": "average"}
 
 
+# public as pymetrix.extension.conversion_for (provisional: may change in a minor version)
 def _conversion_for(conversion: str | None, low: Any, target: str) -> tuple[str, str | None]:
     """The conversion to use, and why when it was not given: the target's measure (as ``Dataset.to_freq``
     aggregates), or a sum when it has none."""

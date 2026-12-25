@@ -432,7 +432,11 @@ checked by `@api`; `positional` is in the extension API (1.23). Left: `@position
 
 *Item 9, on `research/road-to-beta`: `tests/test_public_surface.py` and `tests/fixtures/public_surface.txt` (every
 public name and public method with its parameters, the same on Python 3.11 to 3.14, plugins installed or not);
-`scripts/public_surface.py --pin` rewrites it and lists what it removes or changes, which the CHANGELOG must name.*
+`scripts/public_surface.py --pin` rewrites it and lists what it removes or changes, which the CHANGELOG must name.
+Item 10: `pymetrix.extension.SUPPORTED` (142) and `PROVISIONAL` (69: aliases of a private attribute that at most one
+first-party plugin uses, and pymetrix-macro's helpers from private modules); `tests/test_extension_api.py` pins each
+minor version from 1.23 (`tests/fixtures/extension_api.json`), checks the 91 private definitions name their alias, and
+the plugins' `pymetrix>=0.1.0a31,<0.2`.*
 
 **Phase 4: the support window and the beta (0.1.0a35, then 0.1.0b1).**
 

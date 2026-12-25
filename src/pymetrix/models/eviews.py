@@ -195,6 +195,7 @@ RESERVED = frozenset({"abs", "acos", "and", "ar", "asin", "c", "con", "cnorm", "
                       "sqr", "then"})
 
 
+# public as pymetrix.extension.EViewsExpressionError (provisional: may change in a minor version)
 class _Refused(SpecificationError):
     """Text the reader refuses: why, and where (an offset in the document, and how many characters)."""
 
@@ -203,6 +204,7 @@ class _Refused(SpecificationError):
         self.message, self.at, self.length = message, at, length
 
 
+# public as pymetrix.extension.EViewsNumber (provisional: may change in a minor version)
 @dataclass(frozen=True)
 class _Num:
     """A number as written (``text``), at offset ``at``."""
@@ -211,6 +213,7 @@ class _Num:
     at: int
 
 
+# public as pymetrix.extension.EViewsName (provisional: may change in a minor version)
 @dataclass(frozen=True)
 class _Ser:  # a series (or a scalar), at a lag
     """A series or scalar ``name`` (lower case) at ``lag`` (negative: a lag, positive: a lead), spanning ``length``
@@ -222,6 +225,7 @@ class _Ser:  # a series (or a scalar), at a lag
     length: int
 
 
+# public as pymetrix.extension.EViewsCoefficient (provisional: may change in a minor version)
 @dataclass(frozen=True)
 class _Coef:
     """A coefficient ``vector(index)``, such as ``c(2)``."""
@@ -232,6 +236,7 @@ class _Coef:
     length: int
 
 
+# public as pymetrix.extension.EViewsCall (provisional: may change in a minor version)
 @dataclass(frozen=True)
 class _Call:
     """A function call: ``fn`` as written in lower case (``"dlog"``, ``"@pch"``) and its argument nodes."""
@@ -242,6 +247,7 @@ class _Call:
     length: int
 
 
+# public as pymetrix.extension.EViewsNegative (provisional: may change in a minor version)
 @dataclass(frozen=True)
 class _Neg:
     """A minus sign before ``x``."""
@@ -250,6 +256,7 @@ class _Neg:
     at: int
 
 
+# public as pymetrix.extension.EViewsBinary (provisional: may change in a minor version)
 @dataclass(frozen=True)
 class _Bin:
     """``left op right``: an arithmetic operator (``+ - * / ^``) or a comparison (``< > <= >= <> =``)."""
@@ -260,6 +267,7 @@ class _Bin:
     at: int
 
 
+# public as pymetrix.extension.EViewsBrackets (provisional: may change in a minor version)
 @dataclass(frozen=True)
 class _Par:
     """``x`` in brackets, as written."""
@@ -544,6 +552,7 @@ def _trend_at(name: str, date: tuple[int, str, int]) -> int | None:
     return date[0] * f + date[2] - 1 - base
 
 
+# public as pymetrix.extension.parse_eviews_expression (provisional: may change in a minor version)
 def _parse(text: str, base: int, vectors: set[str], comparison: bool = False) -> Any:
     """One EViews expression as a tree of nodes whose offsets are ``base`` plus the text's own; ``vectors`` are the
     coefficient vectors (``{"c"}`` at least); ``comparison`` lets the whole be a comparison. ``_Refused`` where it does
@@ -565,6 +574,7 @@ def convert_expression(text: str, scalars: tuple[str, ...] = (), vectors: tuple[
         raise ModelError(f"column {exc.at + 1}: {exc.message}") from None
 
 
+# public as pymetrix.extension.render_eviews_expression (provisional: may change in a minor version)
 def _render(node: Any, scalars: tuple[str, ...] = (), frequency: str | None = None, *, data: bool = False,
             seeds: Callable[[], int] | None = None) -> str:
     """A parsed expression (``_parse``) as pymetrix's text, as ``convert_expression`` writes it; ``_Refused`` (with
@@ -574,6 +584,7 @@ def _render(node: Any, scalars: tuple[str, ...] = (), frequency: str | None = No
     return _Render({s.lower() for s in scalars}, _per_year(frequency), data, seeds)(node)
 
 
+# public as pymetrix.extension.walk_eviews_expression (provisional: may change in a minor version)
 def _walk(node: Any) -> list[Any]:
     """A tree's nodes, the root first, then each child's in order."""
     out = [node]
@@ -819,6 +830,7 @@ class _Read:
     ignored: list[str] = field(default_factory=list)
 
 
+# public as pymetrix.extension.eviews_blank_comments (provisional: may change in a minor version)
 def _blank(text: str) -> str:
     """Comments (``'`` to the end of the line, outside double quotes) replaced by spaces: positions stay."""
     out = []
@@ -834,6 +846,7 @@ def _blank(text: str) -> str:
     return "\n".join(out)
 
 
+# public as pymetrix.extension.eviews_statements (provisional: may change in a minor version)
 def _statements(clean: str) -> list[tuple[str, int]]:
     """Each statement and its offset; a line ending in `` _`` continues on the next (same length: offsets stay)."""
     out: list[tuple[str, int]] = []

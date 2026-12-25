@@ -763,6 +763,7 @@ def missing_inputs(model: Model, data: Dataset, span: Any, scenario: Scenario | 
     return frame
 
 
+# public as pymetrix.extension.model_path (provisional: may change in a minor version)
 def _path(value: Any, periods: pd.PeriodIndex) -> np.ndarray:
     """A value given for a span's periods (a number, a {period: value} mapping or a series) as an array, NaN where not given."""
     if value is None:
@@ -1136,6 +1137,7 @@ def _solution(model: Model, data: Dataset, sc: Scenario, solver: Any, prep: _Pre
                     convergence=convergence)
 
 
+# public as pymetrix.extension.prepare_model (provisional: may change in a minor version)
 def _prepare(model: Model, data: Dataset, span: tuple[Any, Any], sc: Scenario, lenient: bool = False) -> _Prepared:
     """The simulation set up; ``lenient``: a fixed or held variable without values is left so (for ``missing_inputs``)."""
     if sc.hold_sd or sc.free_sd or sc.ranges:

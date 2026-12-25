@@ -91,6 +91,7 @@ class Simulations:
         return pd.DataFrame(self.errors[:, :, j].T, index=self.periods, columns=pd.RangeIndex(self.errors.shape[0], name="draw"))
 
 
+# public as pymetrix.extension.stochastic_rng (provisional: may change in a minor version)
 def _rng(seed: int | None) -> np.random.Generator:
     """The random generator a stochastic simulation draws with, from its seed."""
     return make_rng(seed)
@@ -143,6 +144,7 @@ def first_order(sol: Any, base: Any, draws: int, shock_sd: Mapping[str, float] |
 # backward-looking models: errors as add factors, all draws solved together
 
 
+# public as pymetrix.extension.stochastic_fitted (provisional: may change in a minor version)
 def _fitted(model: Any) -> dict[str, Any]:
     """The model's fitted equations, by equation name."""
     from ..estimation import FittedEquation
@@ -150,6 +152,7 @@ def _fitted(model: Any) -> dict[str, Any]:
     return {item.equation.label: item for item in model.equations if isinstance(item, FittedEquation)}
 
 
+# public as pymetrix.extension.stochastic_garch (provisional: may change in a minor version)
 def _garch(fit: Any) -> bool:
     """Whether a fitted equation has a GARCH variance."""
     return getattr(fit.equation, "variance", None) is not None
@@ -188,6 +191,7 @@ def _weighted(fit: Any, frame: pd.DataFrame | None, periods: pd.PeriodIndex | No
     return est, sim
 
 
+# public as pymetrix.extension.stochastic_errors (provisional: may change in a minor version)
 def _errors(model: Any, names: list[str], periods: int, draws: int, kind: str, shock_sd: Mapping[str, float] | None,
             rng: np.random.Generator, frame: pd.DataFrame | None = None,
             span: pd.PeriodIndex | None = None) -> tuple[np.ndarray, dict[str, Any], list[str]]:

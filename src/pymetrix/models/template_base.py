@@ -153,6 +153,7 @@ class Template:
         return f"<Template {self.name}: {len(self.model.endogenous)} equations, shocks {', '.join(self.shocks)}>"
 
 
+# public as pymetrix.extension.regimes_within (provisional: may change in a minor version)
 def _within(regimes: Any, data: Any, span: Any) -> tuple[tuple[Any, ...], tuple[Any, ...]]:
     """The regimes that start by the sample's last period (estimated with), and those after it (for forecasts)."""
     import pandas as pd
