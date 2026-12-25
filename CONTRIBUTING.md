@@ -71,6 +71,10 @@ Windows (Python 3.11) and every Python on Linux run once per release (docs/relea
      changes: for a command, raise its `schema_version` with a migration that writes the old
      default into older steps; for a method, test or filter, say so in CHANGELOG.md; then
      refresh the snapshot (`python tests/test_defaults_guard.py`).
+   - **The public surface is pinned.** `tests/test_public_surface.py` compares every public name and
+     public method, with its parameters, to `tests/fixtures/public_surface.txt`. After a change you mean,
+     run `python scripts/public_surface.py --pin`; a name it removes or changes needs a CHANGELOG entry
+     in the Unreleased section (the test checks), and a new argument goes after the others, by keyword.
    - **Record what was used.** Where a method chooses something itself (a lag, a bandwidth, a
      smoothing parameter), put the value used in `provenance.resolved`, next to the request.
 6. **Complete result types.** A new result type has `provenance`, `summary()`, a view, a gallery

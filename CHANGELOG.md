@@ -80,6 +80,12 @@
   and examples to public modules, except the few still listed for the next alpha. The API pages of the documentation
   site are built from the same list, so the modules users are taught are documented there too (`pymetrix.models`'
   `Block` and `ModelEquation` gain docstrings for it).
+- **The public surface is pinned** (docs/design/beta-plan.md, item 9). `tests/test_public_surface.py` compares each
+  public name (the top level and each public module's `__all__`) and each public method of a public class, with its
+  parameters' names, kinds and simple defaults, to `tests/fixtures/public_surface.txt` (4,716 lines, the same on
+  Python 3.11 to 3.14). `python scripts/public_surface.py --pin` rewrites it after a deliberate change; a name it
+  removes or changes is listed in `tests/fixtures/public_surface_changes.json`, and the test fails until that
+  release's CHANGELOG section names it.
 
 ## 0.1.0a31: at risk, a race of learners, temporal disaggregation with constraints, vintages and more data (22 December 2026)
 

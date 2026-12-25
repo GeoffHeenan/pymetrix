@@ -2,6 +2,7 @@
 
     python scripts/public_surface.py            # a Markdown summary
     python scripts/public_surface.py --json     # everything, as JSON
+    python scripts/public_surface.py --pin      # rewrite the pin of names and signatures (tests/test_public_surface.py)
 
 What it measures:
 
@@ -25,12 +26,14 @@ What it measures:
 
 It imports pymetrix (and whatever plugins are installed, for the commands and settings), so run it in the development
 environment. The first-party plugins' imports and the changelog are read from the files, installed or not. It changes
-nothing. The beta can grow it into a test that pins the public surface (docs/design/beta-plan.md).
+nothing, but ``--pin``, which rewrites the pin of names and signatures that tests/test_public_surface.py compares
+(docs/design/beta-plan.md, item 9).
 """
 
 from __future__ import annotations
 
 import ast
+import enum
 import importlib
 import inspect
 import json
@@ -355,6 +358,134 @@ def markdown(inv: dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
+# -- the pin: names and signatures, which tests/test_public_surface.py compares --------------------------------------
+
+PIN = ROOT / "tests" / "fixtures" / "public_surface.txt"
+PIN_CHANGES = ROOT / "tests" / "fixtures" / "public_surface_changes.json"
+_SIMPLE = (type(None), bool, int, float, str)
+
+
+def _default(value: Any) -> str:
+    """A default as the pin writes it: literals as themselves, anything else as ``...`` (its repr can carry an
+    address, or change with the library that makes it)."""
+    if isinstance(value, _SIMPLE) or (isinstance(value, tuple) and all(isinstance(v, _SIMPLE) for v in value)):
+        return repr(value)
+    return "..."
+
+
+def _signature(obj: Any) -> str:
+    """Parameters by name, kind and default, without annotations (which carry help text and print differently from one
+    Python to the next)."""
+    try:
+        sig = inspect.signature(obj)
+    except (TypeError, ValueError):
+        return "(?)"
+    parts: list[str] = []
+    marked = False
+    for p in sig.parameters.values():
+        if p.kind is p.KEYWORD_ONLY and not marked:
+            parts.append("*")
+            marked = True
+        if p.kind is p.VAR_POSITIONAL:
+            marked = True
+            parts.append(f"*{p.name}")
+        elif p.kind is p.VAR_KEYWORD:
+            parts.append(f"**{p.name}")
+        else:
+            parts.append(p.name if p.default is p.empty else f"{p.name}={_default(p.default)}")
+        if p.kind is p.POSITIONAL_ONLY and (p is list(sig.parameters.values())[-1] or
+                                            list(sig.parameters.values())[list(sig.parameters).index(p.name) + 1].kind
+                                            is not p.POSITIONAL_ONLY):
+            parts.append("/")
+    return f"({', '.join(parts)})"
+
+
+def _members(cls: type) -> list[tuple[str, str, Any]]:
+    """A class's public methods and properties, its own and those it inherits from pymetrix's classes, as written in
+    their bodies: not the generic verbs pymetrix attaches to result types (``to_frame``, ``coefficients``,
+    pymetrix.views and pymetrix.results), which a plugin's views can attach to a core class too."""
+    out: dict[str, tuple[str, Any]] = {}
+    for klass in reversed(cls.__mro__):
+        if not (getattr(klass, "__module__", "") or "").startswith("pymetrix"):
+            continue
+        for name, value in vars(klass).items():
+            if name.startswith("_"):
+                continue
+            fn = value.fget if isinstance(value, property) else getattr(value, "__func__", value)
+            if not (getattr(inspect.unwrap(fn), "__qualname__", "") or "").startswith(f"{klass.__qualname__}."):
+                continue  # attached from outside the class body
+            if isinstance(value, property):
+                out[name] = ("property", None)
+            elif isinstance(value, classmethod):
+                out[name] = ("classmethod", value.__func__)
+            elif isinstance(value, staticmethod):
+                out[name] = ("staticmethod", value.__func__)
+            elif inspect.isfunction(value):
+                out[name] = ("method", value)
+    return [(name, kind, fn) for name, (kind, fn) in sorted(out.items())]
+
+
+def pin_lines() -> list[str]:
+    """One line per public name (``pymetrix`` and each public module's ``__all__``) and per public method of a public
+    class: ``name kind signature``. A class's members are listed once, where it is first public."""
+    import pymetrix
+    from pymetrix._public import PUBLIC_MODULES
+
+    lazy = {n for group in (pymetrix._MACRO, pymetrix._SEASONAL, pymetrix._FINANCE) for n in group}
+    lines: list[str] = []
+    seen: set[int] = set()
+    for module_name in ("pymetrix", *PUBLIC_MODULES):
+        module = importlib.import_module(module_name)
+        for name in sorted(set(getattr(module, "__all__", ())) - (lazy if module_name == "pymetrix" else set())):
+            obj = getattr(module, name, None)
+            where = f"{module_name}.{name}"
+            home = obj.__name__ if inspect.ismodule(obj) else str(getattr(obj, "__module__", "") or "")
+            if obj is None or home.startswith("pymetrix_"):
+                continue  # a plugin's, handed on when it is installed: its own surface
+            if home and home != "pymetrix" and not home.startswith("pymetrix.") and not isinstance(obj, _SIMPLE):
+                lines.append(f"{where} other")  # another library's (a type alias): by name only, as its type's name
+                # changes from one Python to the next (UnionType, Union)
+                continue
+            if inspect.ismodule(obj):
+                lines.append(f"{where} module")
+            elif isinstance(obj, type) and issubclass(obj, (BaseException, enum.Enum)):
+                lines.append(f"{where} {'exception' if issubclass(obj, BaseException) else 'enum'}")  # by name only:
+                # their signatures differ from one Python to the next
+            elif isinstance(obj, type):
+                lines.append(f"{where} class {_signature(obj)}")
+                if id(obj) in seen:
+                    continue
+                seen.add(id(obj))
+                for member, kind, fn in _members(obj):
+                    lines.append(f"{where}.{member} {kind}" + ("" if fn is None else f" {_signature(fn)}"))
+            elif callable(obj):
+                lines.append(f"{where} function {_signature(obj)}")
+            else:
+                lines.append(f"{where} {type(obj).__name__}")
+    return lines
+
+
+def pin_changes(old: list[str], new: list[str]) -> list[str]:
+    """The names removed, or whose kind or signature changed, from ``old`` to ``new`` (additions need no entry)."""
+    before = {line.split(" ", 1)[0]: line for line in old}
+    after = {line.split(" ", 1)[0]: line for line in new}
+    return sorted(name for name, line in before.items() if after.get(name) != line)
+
+
+def write_pin() -> list[str]:
+    """Write the pin, and add the names it removes or changes to the changes file under "Unreleased" (each needs a
+    CHANGELOG entry in that release's section; the release moves them under its version, as it does the CHANGELOG's)."""
+    new = pin_lines()
+    old = PIN.read_text(encoding="utf-8").splitlines() if PIN.exists() else []
+    changed = pin_changes(old, new) if old else []
+    log = json.loads(PIN_CHANGES.read_text(encoding="utf-8")) if PIN_CHANGES.exists() else {}
+    if changed:
+        log["Unreleased"] = sorted(set(log.get("Unreleased", [])) | set(changed))
+    PIN.write_text("\n".join(new) + "\n", encoding="utf-8")
+    PIN_CHANGES.write_text(json.dumps(log, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    return changed
+
+
 def _jsonable(value: Any) -> Any:
     if isinstance(value, dict):
         return {k: _jsonable(v) for k, v in value.items()}
@@ -364,6 +495,10 @@ def _jsonable(value: Any) -> Any:
 
 
 if __name__ == "__main__":
+    if "--pin" in sys.argv[1:]:  # after a deliberate change to the surface: rewrite the pin (tests/test_public_surface.py)
+        for name in write_pin():
+            print(f"changed or removed: {name} (give it a CHANGELOG entry)")
+        sys.exit(0)
     inv = inventory()
     if "--json" in sys.argv[1:]:
         print(json.dumps(_jsonable(inv), indent=1))

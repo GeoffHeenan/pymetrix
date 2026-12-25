@@ -153,7 +153,8 @@ the gate in the same commit and say why in the CHANGELOG.
 2. **Green.** CI (scope `linux`) on the commit to be released is green on every job, and the release gates pass
    (`python -m pytest -m release_gate --run-slow`; see Release gates above).
 3. **Version and notes.** Bump `src/pymetrix/_version.py` (the single source; `pyproject.toml` reads it), move the
-   CHANGELOG's "Unreleased" entries under a heading for the new version with the date, and regenerate the API
+   CHANGELOG's "Unreleased" entries under a heading for the new version with the date (and, in
+   `tests/fixtures/public_surface_changes.json`, the "Unreleased" list under the version), and regenerate the API
    reference (`python scripts/make_api_reference.py`) and the defaults snapshot (`python tests/test_defaults_guard.py`); raise
    every plugin's floor to the new version (`pymetrix>=<version>` in `packages/*/pyproject.toml`; see Releasing a
    plugin) and remove the plugins it covers from `PENDING` in `scripts/check_plugin_floors.py`.

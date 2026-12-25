@@ -430,6 +430,10 @@ checked by `@api`; `positional` is in the extension API (1.23). Left: `@position
     Deprecated section, and a test checks the layout of the newest release.
 12. A project fixture per release, opened and compared in CI.
 
+*Item 9, on `research/road-to-beta`: `tests/test_public_surface.py` and `tests/fixtures/public_surface.txt` (every
+public name and public method with its parameters, the same on Python 3.11 to 3.14, plugins installed or not);
+`scripts/public_surface.py --pin` rewrites it and lists what it removes or changes, which the CHANGELOG must name.*
+
 **Phase 4: the support window and the beta (0.1.0a35, then 0.1.0b1).**
 
 13. Python 3.14 in CI and the classifiers.
