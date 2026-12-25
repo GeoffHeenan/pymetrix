@@ -59,7 +59,7 @@ def test_the_store_saves_compares_and_evaluates_rounds(data, round_2022, tmp_pat
     back = store.load("2022Q4 round")
     assert back.adjustments[0]["reason"] == "port strike" and np.allclose(back.base["ly"], round_2022.path("ly"))
     assert back.paths.index.freqstr == round_2022.paths.index.freqstr
-    revisions = store.compare("2022Q4 round", "2023Q2 round", ["ly"]).to_frame()
+    revisions = store.compare("2022Q4 round", "2023Q2 round", variables=["ly"]).to_frame()
     assert revisions.loc["2023Q3", "ly revision"] == pytest.approx(revisions.loc["2023Q3", "ly (2023Q2 round)"] - revisions.loc["2023Q3", "ly (2022Q4 round)"])
     assert list(store.history("ly").columns) == ["2022Q4 round", "2023Q2 round"]
     accuracy = store.accuracy("ly", data).to_frame()

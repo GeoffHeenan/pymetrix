@@ -616,7 +616,7 @@ class VintageArchive(Mapping[str, VintageTable]):
         dates = self.release_dates
         if not dates:
             raise VintageError("the vintage file has no releases")
-        return self.as_of(dates[-1], series)
+        return self.as_of(dates[-1], series=series)
 
     def at_origins(self, origins: tuple[Any, Any] | Sequence[Any], days: int = 0, series: Any = None) -> dict[pd.Period, Dataset]:
         """For ``backtest(..., vintages=)``: each origin period (a (first, last) range, or a list of periods) to the
@@ -627,7 +627,7 @@ class VintageArchive(Mapping[str, VintageTable]):
             periods = list(pd.period_range(pd.Period(str(origins[0]), freq=freq), pd.Period(str(origins[1]), freq=freq), freq=freq))
         else:
             periods = [pd.Period(str(o), freq=freq) for o in origins]
-        return {p: self.as_of(p.end_time.normalize() + pd.Timedelta(days=int(days)), names) for p in periods}
+        return {p: self.as_of(p.end_time.normalize() + pd.Timedelta(days=int(days)), series=names) for p in periods}
 
     def to_frame(self, view: str | None = None) -> pd.DataFrame:
         """Every observation kept, long: series, period, release date and value (each value as first published on

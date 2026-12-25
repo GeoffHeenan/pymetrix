@@ -307,7 +307,8 @@ class FittedModel:
         vintage request and release dates, and the tunes with their sources (``meta.extra["lineage"]``)."""
         if span is None:
             span = self.span if data is None else None
-        out = self.system.filter(self.data if data is None else data, span, tunes, tune_sd, shocks, se, tune_source)
+        out = self.system.filter(self.data if data is None else data, span, tunes=tunes, tune_sd=tune_sd, shocks=shocks, se=se,
+                                 tune_source=tune_source)
         return _labelled(out, getattr(self.model, "labels", None) or {})
 
     @api("pymetrix:fitted_model.contributions")
@@ -315,8 +316,8 @@ class FittedModel:
         """How much each observed series (and each tune) contributed to the smoothed estimates of the model's
         variables, and with ``horizon`` to the forecast from the end of the data (a ``Decomposition``): what moved
         the output gap, the GDP release or inflation? ``data``: newer data, filtered with the estimated model."""
-        return self.system.contributions(self.data if data is None else data, self.span if data is None else None, tunes, horizon,
-                                         tune_sd, tune_source)
+        return self.system.contributions(self.data if data is None else data, self.span if data is None else None, tunes=tunes,
+                                         horizon=horizon, tune_sd=tune_sd, tune_source=tune_source)
 
     def moments(self, lags: int = 4, regime: str | None = None) -> Any:
         """Theoretical moments at the estimates, with the estimated shock sizes (``Moments``). A model estimated with

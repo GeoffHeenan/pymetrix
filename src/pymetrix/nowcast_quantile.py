@@ -210,7 +210,7 @@ class FittedQuantileBridge:
     def nowcast_quantiles(self, low: Dataset, high: Dataset, through: Any = None) -> QuantileNowcast:
         """Each quarter after the target's last figure through the indicators' latest quarter (or ``through``): its
         predicted quantiles (rearranged where they cross) and the skewed t matched to them."""
-        predicted = pd.DataFrame({q: f.nowcast(low, high, through) for q, f in self.fits.items()})
+        predicted = pd.DataFrame({q: f.nowcast(low, high, through=through) for q, f in self.fits.items()})
         values = np.sort(predicted.to_numpy(float), axis=1)
         frame = pd.DataFrame(values, index=predicted.index, columns=list(self.spec.quantiles))
         idx = [self.spec.quantiles.index(m) for m in MATCHED]
@@ -231,7 +231,7 @@ class FittedQuantileBridge:
     @api("pymetrix:fitted_quantile_bridge.nowcast")
     def nowcast(self, low: Dataset, high: Dataset, through: Any = None) -> pd.Series:
         """The median nowcast (the 0.5 quantile regression if estimated, else the skewed t's median)."""
-        return self.nowcast_quantiles(low, high, through).median
+        return self.nowcast_quantiles(low, high, through=through).median
 
     def summary(self) -> Table:
         frame = self.params

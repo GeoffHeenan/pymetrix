@@ -7,7 +7,12 @@ warns (``DeprecationWarning``: "pass horizon by keyword"); 0.2 makes them keywor
 The leading arguments are those without a default, and those a recorded call's generated code gives by position
 (``@api(positional=...)``), unless ``@positional(n)`` says how many: a specification argument that has a default
 (``choice_logit(data, choice, regressors)``, ``demo(name)``). The check is made by ``@api`` for pymetrix's recorded
-functions, and by ``@positional`` for its other public functions.
+functions and methods, and by ``@positional`` for its other public functions.
+
+A method (a recorded call's ``fit``, ``forecast``, ``irf``...) leads with more, as users are taught to call it: its data
+when that has a default (``DATA``), with a ``span`` right after it (``fit(data, span)``), and a first argument that
+names what it works on (``FIRST``: ``irf(20)``, ``Dataset.example("mroz")``, ``data.describe(["c", "y"])``,
+``fig.set("lc", ylabel="logs")``).
 """
 
 from __future__ import annotations
@@ -23,7 +28,9 @@ from typing import Any, TypeVar
 F = TypeVar("F", bound=Callable[..., Any])
 
 REMOVAL = "0.2"
-_LEADING: dict[str, int] = {}  # a recorded call's ID -> its leading count, given by @positional
+_LEADING: dict[str, int] = {}  # a recorded call's ID -> its leading count, given by @positional (a method's without self)
+DATA = ("data", "low", "high")  # a method's data, by position even with a default (and a span right after it)
+FIRST = ("periods", "horizon", "when", "y", "lags", "name", "names", "sample", "variable", "variables", "regime", "kind", "ax")  # a method's first argument, by position
 _WRAPPERS = {str(Path(__file__).with_name(n)) for n in ("_api.py", "_positional.py")}  # frames the warning skips
 
 
@@ -32,23 +39,36 @@ def _positional_names(fn: Callable[..., Any]) -> list[str]:
     return [p.name for p in inspect.signature(fn).parameters.values() if p.kind in (P.POSITIONAL_ONLY, P.POSITIONAL_OR_KEYWORD)]
 
 
-def leading(fn: Callable[..., Any], given: int | None = None, extra: frozenset[str] = frozenset()) -> int:
-    """How many of ``fn``'s arguments may be given by position: ``given``, else those without a default and those in
-    ``extra`` (a recorded call's ``positional``)."""
+def leading(fn: Callable[..., Any], given: int | None = None, extra: frozenset[str] = frozenset(),
+            method: bool = False) -> int:
+    """How many of ``fn``'s arguments may be given by position, ``self`` or ``cls`` included for a ``method``:
+    ``given`` (a method's without ``self``), else those without a default and those in ``extra`` (a recorded call's
+    ``positional``), and for a method its data, span and first argument (``DATA``, ``FIRST``)."""
     if given is not None:
-        return given
+        return given + (1 if method else 0)
     P = inspect.Parameter
     params = [p for p in inspect.signature(fn).parameters.values() if p.kind in (P.POSITIONAL_ONLY, P.POSITIONAL_OR_KEYWORD)]
-    return sum(1 for p in params if p.default is P.empty or p.name in extra)
+    lead = sum(1 for p in params if p.default is P.empty or p.name in extra)
+    if method:
+        names = [p.name for p in params]
+        if lead == 1 and len(names) > 1 and names[1] in FIRST:
+            lead += 1
+        while lead < len(names) and names[lead] in DATA:
+            lead += 1
+        if lead < len(names) and names[lead] == "span" and lead > 1 and names[lead - 1] in DATA:
+            lead += 1
+    return lead
 
 
 def leading_of(obj: Any) -> int | None:
     """The leading count of a public function (None: it does not check, a plugin's or a method's)."""
     spec = getattr(obj, "__api__", None)
     if spec is not None:
-        if spec.kind != "function" or spec.plugin != "pymetrix":
+        if spec.plugin != "pymetrix":
             return None
-        return _LEADING.get(spec.id, leading(spec.function, extra=spec.positional))
+        method = spec.kind != "function"
+        lead = leading(spec.function, _LEADING.get(spec.id), extra=spec.positional, method=method)
+        return lead - 1 if method else lead
     return getattr(obj, "__leading__", None)
 
 
@@ -61,10 +81,14 @@ def _stacklevel() -> int:
     return level
 
 
-def check(name: str, names: list[str], lead: int, given: int) -> None:
-    """Warn when more than ``lead`` of ``names`` (a function's positional parameters) were given by position."""
+def check(name: str, names: list[str], lead: int, given: int, method: bool = False) -> None:
+    """Warn when more than ``lead`` of ``names`` (a function's positional parameters) were given by position; a
+    ``method``'s first (``self``) is not named or counted. Arguments past ``names`` go to ``*args``, which stays."""
+    given = min(given, len(names))
     if given <= lead:
         return
+    if method:
+        names, lead, given = names[1:], lead - 1, given - 1
     late = names[lead:given]
     warnings.warn(f"pass {', '.join(late)} by keyword: {name}() takes {lead} argument{'s' if lead != 1 else ''} by "
                   f"position ({', '.join(names[:lead]) or 'none'}), and from pymetrix {REMOVAL} the rest are keyword-only",

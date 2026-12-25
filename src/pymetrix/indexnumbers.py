@@ -1237,10 +1237,10 @@ def series_call(fn: str, series: Sequence[pd.Series], constants: Sequence[Any], 
 
     def one(parts: Sequence[pd.Series]) -> pd.Series:
         if fn == "rebase":
-            return rebase(parts[0], constants[0], *(float(c) for c in constants[1:]))
+            return rebase(parts[0], constants[0], **({"value": float(constants[1])} if len(constants) > 1 else {}))
         if fn == "deflate":
             base = constants[0] if constants else None
-            return deflate(parts[0], parts[1], base, *(float(c) for c in constants[1:]))
+            return deflate(parts[0], parts[1], base=base, **({"value": float(constants[1])} if len(constants) > 1 else {}))
         if fn == "implicit_deflator":
             return implicit_deflator(parts[0], parts[1], *(float(c) for c in constants))
         options: dict[str, Any] = {}

@@ -672,7 +672,7 @@ class FittedComponentBridge:
         from ._api import check_coverage
 
         check_coverage(coverage)
-        return self.nowcast_components(low, high, through, coverage).density()
+        return self.nowcast_components(low, high, through=through, coverage=coverage).density()
 
     def table(self) -> pd.DataFrame:
         """Each component: its model, its level series (and deflator) and the standard deviation of its in-sample errors."""

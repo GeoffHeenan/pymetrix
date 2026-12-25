@@ -277,7 +277,7 @@ def test_backtest_tests_and_comparisons(backtests):
                + var.errors.query("variable == 'c' and horizon == 1")["log score"].to_numpy()).mean()))
     assert eq.compare(var, "c", 1, test="giacomini-white").df == 2
     assert eq.compare(var, "c", 1, test="clark-west").name == "Clark-West"
-    assert eq.encompasses(var, "c", 1).name == "Encompassing (HLN)"
+    assert eq.encompasses(var, "c", horizon=1).name == "Encompassing (HLN)"
     table = var.evaluation()
     assert table.columns[1] == "efficiency (MZ)" and len(table.rows) == 4 and "PIT (Berkowitz)" in table.columns
     assert var.plot_pit(horizon=1).panels[0].title.startswith("c, h=1")

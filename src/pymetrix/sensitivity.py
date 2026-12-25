@@ -490,7 +490,7 @@ def _fit(v: _Variant, data: Any) -> Any:
     if v.kind == "vecm":
         spec = v.spec
         if isinstance(spec.lags, str):
-            spec = replace(spec, lags=int(spec.select_order(data, v.max_lags, v.span).best[spec.lags]))
+            spec = replace(spec, lags=int(spec.select_order(data, max_lags=v.max_lags, span=v.span).best[spec.lags]))
         fit = spec.fit(data, span=v.span)
         return fit.identify(v.identification) if v.identification is not None else fit
     return v.spec.fit(data, span=v.span)

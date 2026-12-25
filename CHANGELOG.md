@@ -44,8 +44,13 @@
   Passing a later argument by position still works and warns `DeprecationWarning` at your line ("pass horizon by
   keyword: diebold_mariano() takes 2 arguments by position (e1, e2), and from pymetrix 0.2 the rest are
   keyword-only"). pymetrix's own code, its plugins, scripts, examples, docs and help examples pass them by keyword
-  (121 calls rewritten), and tests/test_keyword_arguments.py keeps them so. Methods, settings classes and the
-  plugins' own functions follow in the next alpha. No result changes.
+  (121 calls rewritten), and tests/test_keyword_arguments.py keeps them so. pymetrix's recorded methods do the
+  same: after `self`, a method takes what it works on when nothing else is required (`fit.irf(8)`,
+  `data.ragged_edge("2025-02-15")`, `fig.axhline(2)`), its data (`data`, or `low, high`) and a `span` that follows
+  it (`var.fit(data, ("2000Q1", "2019Q4"))`), and where it says so with `@positional(n)` a specification argument
+  (`data.plot(["c", "y"], "bar")`, `model.solve(data, span, scenario)`, `ms_var.irf(regime, periods)`); arguments
+  that go to `*args` (`data.series("c", "y")`) are not counted. Settings classes and the plugins' own functions
+  follow in the next alpha. No result changes.
 
 - **`PlannedError` is deprecated, to be removed in 0.2.** pymetrix has not raised it since 0.1.0a30 (a request it
   cannot meet is a `SpecificationError` naming what it takes). Raising it or subclassing it now warns

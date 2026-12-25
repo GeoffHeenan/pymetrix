@@ -244,7 +244,7 @@ class EvaluateProbabilityForecasts(Command):
         if problems:
             return problems
         try:
-            session[self.backtest].probability_evaluation(self.variable or None, self.horizon, self.threshold, self.bins)
+            session[self.backtest].probability_evaluation(self.variable or None, horizon=self.horizon, threshold=self.threshold, bins=self.bins)
         except Exception as exc:  # noqa: BLE001 - said in the dialog: not a probability backtest, no such horizon
             return [str(exc)]
         return []

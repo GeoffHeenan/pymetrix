@@ -266,7 +266,7 @@ class VAR:
         if method is not None and not isinstance(method, (OLS, Bayes, Restricted)):
             raise SpecificationError(f"a VAR is not estimated by {type(method).__name__}: give method=OLS(), Bayes(...) "
                                      "or Restricted(...), or leave it empty")
-        p = self.select_order(data, self.max_lags, span).best[self.lags] if isinstance(self.lags, str) else self.lags
+        p = self.select_order(data, max_lags=self.max_lags, span=span).best[self.lags] if isinstance(self.lags, str) else self.lags
         if p < 1:
             raise SpecificationError("the selected lag length is 0; a VAR needs at least one lag (set lags= explicitly)")
         arrays = _arrays(self, data, span, p)

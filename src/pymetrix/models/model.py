@@ -13,6 +13,7 @@ import numpy as np
 import pandas as pd
 
 from .._api import api
+from .._positional import positional
 from .._serial import to_jsonable
 from .._capture import data_fingerprint
 from .._version import __version__
@@ -203,6 +204,7 @@ class Model:
 
         return check_model(self, data, span, shocks, steady, guess, scenario, growth)
 
+    @positional(3)
     @api()
     def missing_inputs(self, data: Dataset, span: tuple[Any, Any], scenario: Scenario | None = None) -> pd.DataFrame:
         """The inputs each equation lacks in each period of ``span``, before solving: a table with one row per period,
@@ -337,6 +339,7 @@ class Model:
             eqs.append(replace(e, text=_logs(e.text, targets)))  # parameters, priors and names kept
         return Model(eqs, roles=self.roles, over=self.over, params=self.params)
 
+    @positional(1)
     @api()
     def linearize(self, at: Any = None, shocks: Sequence[str] = (), exogenous: Mapping[str, float] | None = None,
                   guess: Mapping[str, float] | None = None) -> Any:
@@ -460,6 +463,7 @@ class Model:
             out[e.name] = series[np.isfinite(series.to_numpy())]
         return out
 
+    @positional(3)
     @api()
     def solve(
         self,
@@ -699,8 +703,8 @@ def _solve_entities(model: Model, data: Dataset, span: Any, scenario: Any, solve
             own = base.with_parameters(entity_params[key]) if entity_params and key in entity_params else base
             own_scenario = scenario.get(key) if isinstance(scenario, Mapping) else scenario
             try:
-                solutions[key] = own.solve(data.entity(key, by=over), span, own_scenario, solver, draws,
-                                           None if seed is None else seed + i, errors, shock_sd, coefficients,
+                solutions[key] = own.solve(data.entity(key, by=over), span, own_scenario, solver=solver, draws=draws,
+                                           seed=None if seed is None else seed + i, errors=errors, shock_sd=shock_sd, coefficients=coefficients,
                                            **({"ordering": ordering} if ordering != "joint" else {}))
             except (ModelError, SpecificationError) as exc:
                 raise ModelError(f"{over} {key}: {exc}") from exc

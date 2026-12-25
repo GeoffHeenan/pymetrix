@@ -90,7 +90,7 @@ def test_result_figures(data):
     assert uc.plot("filtered").panels[0].title == "trend (filtered)"
     filtered = data.filter("ly", HP())
     assert [p.title for p in filter_figure(filtered, "ly").panels] == ["ly and its trend", "Cycle"]
-    corr = correlogram_figure(data.correlogram("ly", 8))
+    corr = correlogram_figure(data.correlogram("ly", lags=8))
     rules = [layer.y for layer in _layers(corr, Rule)]
     assert len(corr.panels) == 2 and any(r > 0 for r in rules) and any(r < 0 for r in rules)
     rolling = Equation("c ~ y").fit_rolling(data, 40)

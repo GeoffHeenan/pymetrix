@@ -75,7 +75,26 @@ def test_the_count_and_the_default():
         warnings.simplefilter("error", DeprecationWarning)
         assert f(1, 2, c=3) == g(1, 2, 3) == 8
     assert leading_of(pm.choice_logit) == 3 and leading_of(pm.at_risk) is not None  # @positional above @api
-    assert leading_of(pm.VAR.fit) is None  # methods are not checked yet
+
+
+def test_a_methods_lead_is_its_data_span_and_what_it_works_on():
+    from pymetrix.data.dataset import Dataset
+    from pymetrix.var import FittedVAR
+
+    # self is not counted: fit(data, span), irf(periods), example(name), plot(names, kind) by @positional(2)
+    assert (leading_of(pm.VAR.fit), leading_of(FittedVAR.irf), leading_of(Dataset.example)) == (2, 1, 1)
+    assert (leading_of(Dataset.plot), leading_of(Dataset.validate)) == (2, 0)
+    data = pm.Dataset.example("sample_macro")
+    with pytest.warns(DeprecationWarning, match=r"pass strict by keyword: Dataset\.validate\(\) takes 0 arguments by "
+                                                r"position \(none\)") as caught:
+        data.validate(True)
+    assert Path(caught[0].filename).name == Path(__file__).name
+    fit = pm.VAR(["c", "i"], lags=2).fit(data, ("2000Q1", "2019Q4"))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", DeprecationWarning)
+        fit.irf(8)
+        data.plot(["c", "i"], "line")
+        data.series("c", "i")  # *patterns: past the named arguments, nothing is late
 
 
 def _calls(tree: ast.AST, limits, ours: set[str]):
@@ -93,6 +112,40 @@ def _calls(tree: ast.AST, limits, ours: set[str]):
             yield node.lineno, name, limits[name][1][limits[name][0]:len(node.args)]
 
 
+def _method_limits() -> dict[str, tuple[int, int]]:
+    """pymetrix's recorded methods by name: name -> (the longest lead of a method of that name, the most positional
+    parameters one has), self not counted. A call is flagged only when no method of its name takes it by position."""
+    from pymetrix._api import API_CALLS
+
+    out: dict[str, tuple[int, int]] = {}
+    for spec in API_CALLS.values():
+        if spec.kind == "function" or spec.plugin != "pymetrix":
+            continue
+        lead, most = leading_of(_Spec(spec)), len(_positional_names(spec.function)) - 1
+        old = out.get(spec.function.__name__, (0, 0))
+        out[spec.function.__name__] = (max(old[0], lead), max(old[1], most))
+    return {n: v for n, v in out.items() if v[0] < v[1]}
+
+
+class _Spec:
+    """Something carrying a recorded call's spec, as a recorded function does (``leading_of`` reads ``__api__``)."""
+
+    def __init__(self, spec):
+        self.__api__ = spec
+
+
+def _method_calls(tree: ast.AST, methods):
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute) or node.func.attr not in methods:
+            continue
+        if any(isinstance(a, ast.Starred) for a in node.args) or (isinstance(node.func.value, ast.Name)
+                                                                    and node.func.value.id in ("pm", "pymetrix")):
+            continue
+        lead, most = methods[node.func.attr]
+        if lead < len(node.args) <= most:
+            yield node.lineno, f".{node.func.attr}", f"{len(node.args)} by position"
+
+
 def _ours(tree: ast.AST, path: Path, limits) -> set[str]:
     """The bare names that are pymetrix's functions in ``path``: imported from pymetrix, or defined in it by the module
     that defines the function."""
@@ -105,7 +158,10 @@ def _ours(tree: ast.AST, path: Path, limits) -> set[str]:
 
 
 def test_pymetrix_its_plugins_scripts_examples_and_docs_pass_the_rest_by_keyword():
+    """Functions everywhere; methods in the docs and help examples, whose receivers are pymetrix's (elsewhere a method's
+    name can be another library's: tests/test_keyword_arguments.py's runs and the suite's warnings cover those)."""
     limits = _limits()
+    methods = _method_limits()
     wrong = []
     for folder in ("src", "packages", "scripts", "examples"):
         for path in (ROOT / folder).rglob("*.py"):
@@ -122,7 +178,9 @@ def test_pymetrix_its_plugins_scripts_examples_and_docs_pass_the_rest_by_keyword
             except SyntaxError:
                 continue
             at = text[:block.start()].count("\n") + 1
-            wrong += [f"{path.relative_to(ROOT)}:{at + ln} {n}: {late}" for ln, n, late in _calls(tree, limits, set(limits))]
+            sketch = path.is_relative_to(ROOT / "docs" / "design")  # design notes sketch APIs that may not exist
+            wrong += [f"{path.relative_to(ROOT)}:{at + ln} {n}: {late}" for ln, n, late in
+                      [*_calls(tree, limits, set(limits)), *([] if sketch else _method_calls(tree, methods))]]
     from pymetrix import help as hp
     from pymetrix.plugins import registry
 
@@ -132,7 +190,8 @@ def test_pymetrix_its_plugins_scripts_examples_and_docs_pass_the_rest_by_keyword
             example = getattr(entry.obj, "example", "")
             if example and registry(group).of(entry.obj) is entry:
                 tree = ast.parse(hp.help_page(entry).example)
-                wrong += [f"help {group}/{entry.qualified}:{ln} {n}: {late}" for ln, n, late in _calls(tree, limits, set(limits))]
+                wrong += [f"help {group}/{entry.qualified}:{ln} {n}: {late}" for ln, n, late in
+                          [*_calls(tree, limits, set(limits)), *_method_calls(tree, methods)]]
     assert not wrong, "pass these by keyword (or give the function @positional(n)):\n" + "\n".join(wrong)
 
 
@@ -142,5 +201,8 @@ def test_generated_code_stays_within_the_lead():
     from pymetrix._api import API_CALLS
     from pymetrix._positional import _LEADING, leading
 
-    short = [cid for cid, n in _LEADING.items() if n < leading(API_CALLS[cid].function, extra=API_CALLS[cid].positional)]
+    def written(spec) -> int:  # what generated code gives by position, self not counted
+        return leading(spec.function, extra=spec.positional) - (spec.kind != "function")
+
+    short = [cid for cid, n in _LEADING.items() if n < written(API_CALLS[cid])]
     assert not short, short

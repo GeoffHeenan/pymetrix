@@ -107,18 +107,21 @@ def api(id: str | None = None, version: int = 1, show: Callable[[Any], Any] | No
         spec = CallSpec(cid, version, fn, plugin.name, plugin.version, show, frozenset(secrets), frozenset(positional))
         API_CALLS[cid] = spec
         data_at = names.index("data") if "data" in names and as_dataset else None  # plain DataFrames are accepted wherever data is
-        # pymetrix's own functions take their leading arguments by position and warn past them (pymetrix._positional;
-        # @positional above @api sets another count); methods and plugins' functions are not checked yet
+        # pymetrix's own functions and methods take their leading arguments by position and warn past them
+        # (pymetrix._positional; @positional above @api sets another count); plugins' are not checked yet
         from ._positional import _LEADING, _positional_names, check, leading
 
-        checked = spec.kind == "function" and plugin.name == "pymetrix"
+        checked = plugin.name == "pymetrix"
+        method = spec.kind != "function"  # self or cls first
         by_position = _positional_names(fn) if checked else []
-        lead = leading(fn, extra=spec.positional) if checked else 0
+        lead = leading(fn, extra=spec.positional, method=method) if checked else 0
+        shown = fn.__qualname__ if method else fn.__name__
 
         @functools.wraps(fn)
         def wrapper(*args: Any, **kwargs: Any) -> Any:
             if checked and len(args) > lead:
-                check(fn.__name__, by_position, _LEADING.get(cid, lead), len(args))
+                given = _LEADING.get(cid)
+                check(shown, by_position, lead if given is None else given + method, len(args), method)
             if data_at is not None:
                 args, kwargs = _coerce_data(args, kwargs, data_at)
             recorder = _STATE.recorder

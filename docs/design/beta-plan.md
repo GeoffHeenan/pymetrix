@@ -410,8 +410,10 @@ experimental code; and the plugins' dialogs and functions are left for each plug
 *Item 5, first batch, on `research/road-to-beta` (24 December 2026): pymetrix's public functions warn past their
 leading arguments (`pymetrix._positional`): `@api` checks its recorded functions, `@positional` the others and sets a
 longer lead where a specification argument has a default. pymetrix's own callers, its docs and its help examples pass
-the rest by keyword, and tests/test_keyword_arguments.py keeps them so. Left for the second batch: methods (`fit`,
-`forecast`...), settings classes' fields, `kw_only` for new settings, and the plugins' own functions.*
+the rest by keyword, and tests/test_keyword_arguments.py keeps them so. Second batch, methods: `@api` checks
+pymetrix's recorded methods too (what the method works on, its data and span; `@positional(n)` on eight); the docs
+and help examples are scanned for them, and a run of 158 test files with the warning as an error found the callers.
+Left: settings classes' fields, `kw_only` for new settings, and the plugins' own functions.*
 
 **Phase 3: pinning the surface (0.1.0a34).**
 

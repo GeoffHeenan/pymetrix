@@ -97,7 +97,7 @@ def test_pesaran_timmermann_of_event_forecasts_against_its_formula():
     assert result.details["threshold"] == 0.5 and result.details["share of signs right"] == pytest.approx(0.8)
     table = bt.event_forecasts().to_frame().iloc[0]
     assert table["PT statistic"] == pytest.approx(result.statistic) and table["Kuipers"] == pytest.approx(4 / 6 - 2 / 14)
-    evaluation = dict((r[0], r[1]) for r in bt.probability_evaluation("rec", 1).rows)
+    evaluation = dict((r[0], r[1]) for r in bt.probability_evaluation("rec", horizon=1).rows)
     assert evaluation["Pesaran-Timmermann p-value"] == pytest.approx(result.p_value)
     assert evaluation["Kuipers score"] == pytest.approx(4 / 6 - 2 / 14)
     assert bt.evaluation().to_frame().iloc[0]["events at 0.5 (Pesaran-Timmermann)"] == pytest.approx(result.p_value)
@@ -121,7 +121,7 @@ def test_pesaran_timmermann_is_blank_when_every_forecast_is_the_same():
     table = bt.event_forecasts(threshold=0.95).to_frame().iloc[0]
     assert (table["hits"], table["false alarms"]) == (0, 0) and table["Kuipers"] == 0.0
     assert np.isnan(table["PT statistic"]) and np.isnan(table["PT p-value"])
-    rows = dict((r[0], r[1]) for r in bt.probability_evaluation("rec", 1, threshold=0.95).rows)
+    rows = dict((r[0], r[1]) for r in bt.probability_evaluation("rec", horizon=1, threshold=0.95).rows)
     assert np.isnan(rows["Pesaran-Timmermann p-value"])
 
 
@@ -188,7 +188,7 @@ def test_a_real_backtest_agrees_with_the_stats_functions(probit_bt):
     bt, _ = probit_bt
     one = bt.errors[bt.errors["horizon"] == 1]
     p, y = one["forecast"].to_numpy(float), one["actual"].to_numpy(float)
-    rows = dict((r[0], r[1]) for r in bt.probability_evaluation("rec", 1, threshold=0.4, bins=5).rows)
+    rows = dict((r[0], r[1]) for r in bt.probability_evaluation("rec", horizon=1, threshold=0.4, bins=5).rows)
     assert rows["forecasts"] == len(one) == 55
     assert rows["ROC area"] == pytest.approx(roc_auc(p, y))
     assert rows["Kuipers score"] == pytest.approx(kuipers_score((p >= 0.4).astype(float), y))

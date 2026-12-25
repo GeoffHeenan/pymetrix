@@ -12,7 +12,9 @@ what is kept stable already, what may change, and how to protect a course or a p
   [changelog](../CHANGELOG.md) entry says what to use instead.
 - **Give options by keyword.** A function takes its leading arguments by position, the data and the specification
   (`date_cycles(data, "gdp")`, `choice_logit(data, "mode", ["cost", "time"])`), and the rest by keyword
-  (`date_cycles(data, "gdp", method="bbq")`), so later releases can add options without moving them. Passing one of
+  (`date_cycles(data, "gdp", method="bbq")`), so later releases can add options without moving them. Methods alike:
+  their data and span (`var.fit(data, span)`), or what they work on (`fit.irf(8)`), then keywords
+  (`var.forecast(data, span, dynamic=True)`). Passing one of
   the rest by position still works, with a `DeprecationWarning` naming it; from 0.2 they are keyword-only.
 - **Command identifiers are stable.** Each dialog and recorded call has a fixed identifier, and a change to its
   fields comes with a migration, so recorded steps and scripts do not silently change meaning.

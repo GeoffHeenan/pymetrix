@@ -635,7 +635,7 @@ class FittedMixedFrequencyBVAR:
     def nowcast(self, low: Dataset | None = None, high: Dataset | None = None, through: Any = None, variable: str | None = None) -> pd.Series:
         """The posterior predictive mean of each quarter after the variable's last figure (default: the first quarterly
         variable). With data, the parameters' draws are kept and only the months are drawn again."""
-        draws = self.predictive_draws(variable, low, high, through)
+        draws = self.predictive_draws(variable, low, high, through=through)
         return pd.Series(draws.mean(axis=0).to_numpy(float), index=draws.columns, name=self._variable(variable))
 
     @renamed_arguments(level="coverage")
@@ -649,7 +649,7 @@ class FittedMixedFrequencyBVAR:
         check_coverage(coverage)
         from .nowcast import NowcastDensity
 
-        draws = self.predictive_draws(variable, low, high, through)
+        draws = self.predictive_draws(variable, low, high, through=through)
         name = self._variable(variable)
         from .nowcast import density_provenance
 

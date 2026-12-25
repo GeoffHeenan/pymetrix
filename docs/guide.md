@@ -928,7 +928,7 @@ bt.interval_test("gdp", 1, coverage=0.9)   # Christoffersen: coverage and indepe
 bt.compare(other, "gdp", 4, loss="crps")   # Diebold-Mariano on any loss: squared, absolute, crps, log score
 bt.compare(other, "gdp", 1, test="giacomini-white")
 small.compare(large, "gdp", 1, test="clark-west")    # nested models
-bt.encompasses(other, "gdp", 4)            # Harvey-Leybourne-Newbold
+bt.encompasses(other, "gdp", horizon=4)            # Harvey-Leybourne-Newbold
 
 combo = combine_forecasts({"var": var_bt, "bvar": bvar_bt, "ols": ols_bt}, method="inverse_mse")
 combo.weights_table(); combo.density_accuracy()      # a combination is a backtest too
@@ -939,7 +939,7 @@ learner_race("gc ~ gc[-1] + gy[-1]", data, ("2016Q1", "2022Q4"), tune={"elastic 
 race.summary(); race.best; race.combination; race.predict(data, ("2025Q1", "2025Q4"))
 
 spa(ols_bt.losses("gdp", 1), {"var": var_bt.losses("gdp", 1)})      # does any model beat the benchmark?
-ols_bt.spa({"var": var_bt}, "gdp", 1)      # the same from the backtests (Forecast → Evaluate → Superior predictive ability…)
+ols_bt.spa({"var": var_bt}, "gdp", horizon=1)      # the same from the backtests (Forecast → Evaluate → Superior predictive ability…)
 model_confidence_set({n: b.losses("gdp", 1, "crps") for n, b in backtests.items()})
 forecast_confidence_set({"ar": ar_bt, "arx": arx_bt}, "gdp", horizon=4, outturn=first)   # from the backtests (Forecast → Evaluate → Compare many forecasts…)
 bt.estimation_samples()                    # each origin's refit: first and last period, rows used
