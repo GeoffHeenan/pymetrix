@@ -436,7 +436,11 @@ public name and public method with its parameters, the same on Python 3.11 to 3.
 Item 10: `pymetrix.extension.SUPPORTED` (142) and `PROVISIONAL` (69: aliases of a private attribute that at most one
 first-party plugin uses, and pymetrix-macro's helpers from private modules); `tests/test_extension_api.py` pins each
 minor version from 1.23 (`tests/fixtures/extension_api.json`), checks the 91 private definitions name their alias, and
-the plugins' `pymetrix>=0.1.0a31,<0.2`.*
+the plugins' `pymetrix>=0.1.0a31,<0.2`. Item 11: `tests/fixtures/deprecations.json` (78 names: the 75 of 0.1.0a23,
+going in 0.1.0b1, and three going in 0.2), `tests/test_deprecations.py` and `tests/test_changelog.py` (the newest
+section's layout, and a removal version in each Deprecated entry). Not done: switching a deprecation to `FutureWarning`
+in the last minor before its removal, which first applies to 0.1.x releases once 0.2 is near, and the plugins'
+deprecations (experimental, outside the list).*
 
 **Phase 4: the support window and the beta (0.1.0a35, then 0.1.0b1).**
 

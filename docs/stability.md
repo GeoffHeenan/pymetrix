@@ -8,8 +8,9 @@ what is kept stable already, what may change, and how to protect a course or a p
 - **Saved projects keep opening.** Each step a project records is versioned, and a later release migrates older
   steps when the project is opened, so a `.pymx` file made with an earlier release rebuilds its results in a later one.
 - **Renamed names keep working for a while.** When a function, argument or dialog field is renamed, the old name
-  keeps working for at least one release with a `DeprecationWarning` that names the new one, and the
-  [changelog](../CHANGELOG.md) entry says what to use instead.
+  keeps working with a `DeprecationWarning` that names the new one, and the [changelog](../CHANGELOG.md)'s Deprecated
+  section says what to use instead and which version removes it: the names renamed in 0.1.0a23 go in 0.1.0b1, and
+  anything deprecated since stays until 0.2 at least. Projects that use an old name keep opening after it goes.
 - **Give options by keyword.** A function takes its leading arguments by position, the data and the specification
   (`date_cycles(data, "gdp")`, `choice_logit(data, "mode", ["cost", "time"])`), and the rest by keyword
   (`date_cycles(data, "gdp", method="bbq")`), so later releases can add options without moving them. Methods alike:

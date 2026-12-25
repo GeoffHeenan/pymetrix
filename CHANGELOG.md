@@ -36,35 +36,6 @@
 
 ### Changed
 
-- **Options by keyword: passing one by position warns, and 0.2 makes it keyword-only** (docs/design/beta-plan.md,
-  decision 6). Each of pymetrix's public functions takes its leading arguments by position, the data and the
-  specification: those without a default, the ones generated code writes by position, and, where a function says so
-  with `@positional(n)`, a specification argument that has one (`choice_logit(data, choice, regressors)`,
-  `price_index(prices, quantities)`, `demo(name)`, `plot_data(obj, kind)`, `reconcile(data, components, total, low)`).
-  Passing a later argument by position still works and warns `DeprecationWarning` at your line ("pass horizon by
-  keyword: diebold_mariano() takes 2 arguments by position (e1, e2), and from pymetrix 0.2 the rest are
-  keyword-only"). pymetrix's own code, its plugins, scripts, examples, docs and help examples pass them by keyword
-  (121 calls rewritten), and tests/test_keyword_arguments.py keeps them so. pymetrix's recorded methods do the
-  same: after `self`, a method takes what it works on when nothing else is required (`fit.irf(8)`,
-  `data.ragged_edge("2025-02-15")`, `fig.axhline(2)`), its data (`data`, or `low, high`) and a `span` that follows
-  it (`var.fit(data, ("2000Q1", "2019Q4"))`), and where it says so with `@positional(n)` a specification argument
-  (`data.plot(["c", "y"], "bar")`, `model.solve(data, span, scenario)`, `ms_var.irf(regime, periods)`); arguments
-  that go to `*args` (`data.series("c", "y")`) are not counted. Settings classes too (291 of them: estimators,
-  priors, filters, tests, dialogs' settings): each takes its fields without a default by position, and with
-  `@positional(n)` a few more (`ARMA(1, 1)`, `Bounds(0, 2)`, `SARIMA("y", (1, 1, 0))`, `Heckman("inlf ~ educ")`,
-  `LoadExample("macro")`), so `Bootstrap("wild", 99)` warns and `Bootstrap("wild", draws=99)` does not; results and
-  records pymetrix builds (`TestResult`, `Call`, `PointEstimate`...) keep their fields by position. The warning points
-  at the first line outside pymetrix, so `data.test("adf", "y", 4)` warns at yours. The plugins' recorded calls
-  (`@api`: `value_at_risk(data, "r", level=0.95)`, a DSGE solution's `irf(...)`) are checked the same way, by pymetrix, and the extension
-  API exports `positional` (1.23) for their other functions; the first-party plugins take it up once their floor is
-  a pymetrix with 1.23. A recorded call's generated code stays within what it takes by position
-  (`estimated.decompose(start='presample')`). No result changes.
-
-- **`PlannedError` is deprecated, to be removed in 0.2.** pymetrix has not raised it since 0.1.0a30 (a request it
-  cannot meet is a `SpecificationError` naming what it takes). Raising it or subclassing it now warns
-  `DeprecationWarning`; importing it and catching it stay silent, so code that catches it keeps working until 0.2
-  (docs/design/beta-plan.md, decision 17). The package docstring no longer says unbuilt features are exported as
-  placeholders raising `NotImplementedError`.
 - **`FactorModel` is the core's.** `pymetrix.FactorModel` (factor analysis, `pymetrix.factors`) stays as it was;
   pymetrix-finance's CAPM and Fama-French factor model, which pymetrix listed among the names it hands on from the
   plugin but could never reach under the core's name, is `pymetrix_finance.FactorModel` only, as it already was in
@@ -94,6 +65,48 @@
   `tests/test_extension_api.py` pins each minor version's names and parameters (`tests/fixtures/extension_api.json`),
   and each private definition behind a public alias says so where it is defined. The first-party plugins declare
   `pymetrix>=0.1.0a31,<0.2`, as `new_plugin` now writes it.
+
+- **Every deprecation is listed with the version that removes it** (docs/design/beta-plan.md, item 11).
+  `tests/fixtures/deprecations.json` holds the 78: the 73 arguments and attributes renamed in 0.1.0a23 that a scan
+  of the public surface finds (`alpha=` as `coverage=`, `reps=` as `draws=`...), `pymetrix.simulation.Bootstrap`
+  and `DoubleMLSensitivity.level` (all going in 0.1.0b1), and `Matrix`'s `**` as the matrix power, `PlannedError`
+  and arguments by position after a function's lead (in 0.2). `tests/test_deprecations.py` fails on a deprecation
+  not listed, on a listed one that no longer warns, on a removal that breaks the policy, and once a release reaches
+  a name's removal version with it still there. The CHANGELOG's sections take a fixed order (Added, Changed,
+  Deprecated, Removed (breaking), Results that change, Fixed, then Validation, Plugins, Development), which
+  `tests/test_changelog.py` checks in the newest release, with each deprecation naming its removal version.
+
+### Deprecated
+
+- **Options by keyword: passing one by position warns, and 0.2 makes it keyword-only** (docs/design/beta-plan.md,
+  decision 6). Each of pymetrix's public functions takes its leading arguments by position, the data and the
+  specification: those without a default, the ones generated code writes by position, and, where a function says so
+  with `@positional(n)`, a specification argument that has one (`choice_logit(data, choice, regressors)`,
+  `price_index(prices, quantities)`, `demo(name)`, `plot_data(obj, kind)`, `reconcile(data, components, total, low)`).
+  Passing a later argument by position still works and warns `DeprecationWarning` at your line ("pass horizon by
+  keyword: diebold_mariano() takes 2 arguments by position (e1, e2), and from pymetrix 0.2 the rest are
+  keyword-only"). pymetrix's own code, its plugins, scripts, examples, docs and help examples pass them by keyword
+  (121 calls rewritten), and tests/test_keyword_arguments.py keeps them so. pymetrix's recorded methods do the
+  same: after `self`, a method takes what it works on when nothing else is required (`fit.irf(8)`,
+  `data.ragged_edge("2025-02-15")`, `fig.axhline(2)`), its data (`data`, or `low, high`) and a `span` that follows
+  it (`var.fit(data, ("2000Q1", "2019Q4"))`), and where it says so with `@positional(n)` a specification argument
+  (`data.plot(["c", "y"], "bar")`, `model.solve(data, span, scenario)`, `ms_var.irf(regime, periods)`); arguments
+  that go to `*args` (`data.series("c", "y")`) are not counted. Settings classes too (291 of them: estimators,
+  priors, filters, tests, dialogs' settings): each takes its fields without a default by position, and with
+  `@positional(n)` a few more (`ARMA(1, 1)`, `Bounds(0, 2)`, `SARIMA("y", (1, 1, 0))`, `Heckman("inlf ~ educ")`,
+  `LoadExample("macro")`), so `Bootstrap("wild", 99)` warns and `Bootstrap("wild", draws=99)` does not; results and
+  records pymetrix builds (`TestResult`, `Call`, `PointEstimate`...) keep their fields by position. The warning points
+  at the first line outside pymetrix, so `data.test("adf", "y", 4)` warns at yours. The plugins' recorded calls
+  (`@api`: `value_at_risk(data, "r", level=0.95)`, a DSGE solution's `irf(...)`) are checked the same way, by pymetrix, and the extension
+  API exports `positional` (1.23) for their other functions; the first-party plugins take it up once their floor is
+  a pymetrix with 1.23. A recorded call's generated code stays within what it takes by position
+  (`estimated.decompose(start='presample')`). No result changes.
+
+- **`PlannedError` is deprecated, to be removed in 0.2.** pymetrix has not raised it since 0.1.0a30 (a request it
+  cannot meet is a `SpecificationError` naming what it takes). Raising it or subclassing it now warns
+  `DeprecationWarning`; importing it and catching it stay silent, so code that catches it keeps working until 0.2
+  (docs/design/beta-plan.md, decision 17). The package docstring no longer says unbuilt features are exported as
+  placeholders raising `NotImplementedError`.
 
 ## 0.1.0a31: at risk, a race of learners, temporal disaggregation with constraints, vintages and more data (22 December 2026)
 

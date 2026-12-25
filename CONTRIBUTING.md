@@ -75,6 +75,11 @@ Windows (Python 3.11) and every Python on Linux run once per release (docs/relea
      public method, with its parameters, to `tests/fixtures/public_surface.txt`. After a change you mean,
      run `python scripts/public_surface.py --pin`; a name it removes or changes needs a CHANGELOG entry
      in the Unreleased section (the test checks), and a new argument goes after the others, by keyword.
+   - **Deprecate, then remove.** A renamed argument (`renamed_arguments`) or attribute (`deprecated_alias`)
+     keeps working with a `DeprecationWarning`. List it in `tests/fixtures/deprecations.json` with the version
+     that removes it (0.2 for anything deprecated now) and give it an entry under the CHANGELOG's Deprecated
+     section naming that version; `tests/test_deprecations.py` and `tests/test_changelog.py` check both. Its
+     migration stays when it goes.
    - **Record what was used.** Where a method chooses something itself (a lag, a bandwidth, a
      smoothing parameter), put the value used in `provenance.resolved`, next to the request.
 6. **Complete result types.** A new result type has `provenance`, `summary()`, a view, a gallery
