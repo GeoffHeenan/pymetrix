@@ -586,6 +586,14 @@ how-to's numbers are unchanged.
   entry above) records the same in its own provenance (`provenance.spec["parameter uncertainty"]`, naming those
   members), and its evaluation and density-score tables add it to their notes: the pooled density leaves it out of
   those members' parts. The combination's numbers are unchanged.
+- **A stochastic simulation with coefficient draws keeps a shrinkage fit's coefficients rather than stopping.**
+  `Model.solve(draws=..., coefficients=True)` raised "has no coefficient covariance to draw from" for a model with any
+  `Lasso`, `Ridge` or `ElasticNet` equation, so no equation's parameter uncertainty could be drawn. Such an equation
+  now keeps its estimated coefficients in every draw; the others are drawn as before, from the same random numbers.
+  `Simulations.info["coefficients not drawn"]` names those equations, `info["coefficients"]` says their parameter
+  uncertainty is left out, and the solution's quantiles table adds `info["coefficients"]` to its notes (for any
+  simulation with coefficient draws). An estimated covariance with missing values is still refused. No number
+  computed before changes.
 - **The Deutsche Bundesbank's data and structures are read.** Its SDMX-CSV came in German, separated by semicolons,
   so no observations were found; pymetrix now asks for English (`Accept-Language: en`), which gives commas and the
   English titles, and still reads an answer separated by semicolons. A dataflow's structure (`structure("BBK/BBEX3")`)
