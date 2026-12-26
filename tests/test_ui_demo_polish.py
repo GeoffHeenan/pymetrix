@@ -328,3 +328,36 @@ def test_save_result_and_open_it_again(window, tmp_path, monkeypatch):
                                        if window.objects.topLevelItem(i).text(0) == "data"))
     window.save_result(str(tmp_path / "data"))  # a dataset is not a result: nothing written, and it says where data go
     assert not (tmp_path / "data.pymxr").exists() and "is a dataset" in told[-1]
+
+
+def test_a_step_is_selected_in_history_whatever_keys_are_held():
+    """select_record selects the one step even with Ctrl held: it toggled it off again (a Ctrl+click on the object,
+    or a key press whose release Qt did not see, as an earlier test's Ctrl+PgDown left)."""
+    from PySide6 import QtCore as QC
+    from PySide6.QtTest import QTest
+
+    from pymetrix import Dataset
+    from pymetrix.commands import FitEquation, Session
+    from pymetrix.ui.history_qt import HistoryPanel
+
+    QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    s = Session()
+    s.objects["data"] = Dataset.example("sample_macro")
+    s.run(FitEquation("c ~ y", name="a"))
+    s.run(FitEquation("c ~ y + c[-1]", name="b"))
+    panel = HistoryPanel(lambda _c: None, lambda _c: None, lambda _r: None, lambda _r: None)
+    panel.show_session(s)
+    panel.show()
+    panel.activateWindow()  # the key goes to the active window: with others open, Qt otherwise does not see it
+    panel.setFocus()
+    QtWidgets.QApplication.processEvents()
+    QTest.keyPress(panel, QC.Qt.Key.Key_Control, QC.Qt.KeyboardModifier.ControlModifier)  # Ctrl down, as Qt then sees it
+    try:
+        assert QtWidgets.QApplication.keyboardModifiers() & QC.Qt.KeyboardModifier.ControlModifier
+        panel.select_record(s.producer("b"))
+        assert panel.selected() == [s.producer("b")]
+        panel.select_record(s.producer("a"))  # the step chosen alone, the one before cleared
+        assert panel.selected() == [s.producer("a")]
+    finally:
+        QTest.keyRelease(panel, QC.Qt.Key.Key_Control)
+        panel.close()

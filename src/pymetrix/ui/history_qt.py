@@ -213,9 +213,10 @@ class HistoryPanel(QtWidgets.QTreeWidget):
             return
         row = self.records.index(record)
         item = self.topLevelItem(row)
-        self.clearSelection()
-        item.setSelected(True)
-        self.setCurrentItem(item)
+        # this step alone, whatever keys are held: setCurrentItem(item) alone takes the keyboard's modifiers, and with
+        # Ctrl down (Ctrl+click on the object, or a key press whose release was not seen) toggled the step off again
+        flag = QtCore.QItemSelectionModel.SelectionFlag
+        self.setCurrentItem(item, 0, flag.ClearAndSelect | flag.Rows)
         self.scrollToItem(item)
         window = self.window()
         for dock in window.findChildren(QtWidgets.QDockWidget) if window is not None else []:

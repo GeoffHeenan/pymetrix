@@ -83,6 +83,8 @@ def test_the_keyboard_moves_between_views_in_listed_order(app, fit):
     QTest.keyClick(view.side, QtCore.Qt.Key.Key_Down)
     assert view.currentIndex() == order[1]  # Down: the next view, past the group heading
     QTest.keyClick(view.side, QtCore.Qt.Key.Key_PageDown, QtCore.Qt.KeyboardModifier.ControlModifier)
+    QTest.keyRelease(view.side, QtCore.Qt.Key.Key_Control)  # Qt otherwise takes Ctrl as still held, in later tests too
+    assert QtWidgets.QApplication.keyboardModifiers() == QtCore.Qt.KeyboardModifier.NoModifier
     assert view.currentIndex() == order[2]  # Ctrl+PgDown, as between tabs
     view.step(-1)
     view.step(-1)

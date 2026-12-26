@@ -53,6 +53,11 @@ Lags of 1 or more give the same results as before.
 
 ### Fixed
 
+- **Show the step in History selects it with Ctrl held.** Showing the step that made an object (the Objects menu's
+  **Show the step in History**) selected it and then, with Ctrl held, toggled it off again, so nothing was selected
+  and Copy or Re-run acted on no step. It now selects that step alone whatever keys are held. A test that left Ctrl
+  held for the tests after it (Ctrl+PgDown in the view switcher's) now releases it; that had made the status bar test
+  fail only when run after it. No result changes.
 - **A data read that fails is no longer kept in History.** A Load data or Load from connector step (or a recorded
   `Dataset.read`) that failed, such as a FRED download refused, stayed in History as a failed step, though it made
   nothing and would only fail again. It is now left out, its message says "Nothing was added to History: a read that
