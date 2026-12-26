@@ -281,10 +281,12 @@ class FigureOptions(Command):
         from ..figures import shade_text
 
         low, high = figure.ylim or (None, None)
-        return cls(source, tab, figure.title, figure.subtitle, figure.footnote, shade_text(figure.shade),
-                   ", ".join(p + (f"={label}" if label else "") for p, label in figure.events),
-                   ", ".join(f"{v:.15g}" + (f"={label}" if label else "") for v, label in figure.reference),  # every digit
-                   figure.line_labels, figure.log, "" if low is None else f"{low:.15g}", "" if high is None else f"{high:.15g}",
+        return cls(source, tab=tab, title=figure.title, subtitle=figure.subtitle, footnote=figure.footnote,
+                   shade=shade_text(figure.shade),
+                   events=", ".join(p + (f"={label}" if label else "") for p, label in figure.events),
+                   reference=", ".join(f"{v:.15g}" + (f"={label}" if label else "") for v, label in figure.reference),  # every digit
+                   line_labels=figure.line_labels, log_scale=figure.log, lowest="" if low is None else f"{low:.15g}",
+                   highest="" if high is None else f"{high:.15g}",
                    name=source if is_figure else f"{source}_{'_'.join(tab.lower().split())}",
                    start="" if not figure.span or figure.span[0] is None else str(figure.span[0]),
                    end="" if not figure.span or figure.span[1] is None else str(figure.span[1]),
@@ -450,7 +452,7 @@ class StyleFigure(Command):
     @classmethod
     def for_figure(cls, source: str, figure: Any, tab: str = "Graph", is_figure: bool = False) -> StyleFigure:
         """The dialog, opened on ``figure``: a workspace figure is styled in place, a result's kept as ``<result>_<tab>``."""
-        return cls(source, tab, name=source if is_figure else f"{source}_{'_'.join(tab.lower().split())}")
+        return cls(source, tab=tab, name=source if is_figure else f"{source}_{'_'.join(tab.lower().split())}")
 
     def _target(self) -> str:
         return self.name or f"{self.source}_figure"
@@ -583,7 +585,7 @@ class SetProperties(Command):
 
     @classmethod
     def for_figure(cls, source: str, figure: Any, tab: str = "Graph", is_figure: bool = False) -> SetProperties:
-        return cls(source, tab, name=source if is_figure else f"{source}_{'_'.join(tab.lower().split())}")
+        return cls(source, tab=tab, name=source if is_figure else f"{source}_{'_'.join(tab.lower().split())}")
 
     def _target(self) -> str:
         return self.name or f"{self.source}_figure"
@@ -709,7 +711,7 @@ class AnnotateFigure(Command):
         with ``start``, the tail's (x, y): an arrow from the first click to the second."""
         value = "" if y == "" else f"{float(y):.4g}"
         tail = {} if start is None else {"from_x": str(start[0]), "from_y": f"{float(start[1]):.4g}"}
-        return cls(source, tab, what=what, panel=str(panel), x=str(x), y=value, **tail,
+        return cls(source, tab=tab, what=what, panel=str(panel), x=str(x), y=value, **tail,
                    name=source if is_figure else f"{source}_{'_'.join(tab.lower().split())}")
 
     def _target(self) -> str:
@@ -833,7 +835,7 @@ class MarkChange(Command):
     def at(cls, source: str, figure: Any, tab: str = "Graph", is_figure: bool = False, series: str = "", start: Any = "",
            end: Any = "") -> MarkChange:
         """The dialog for two clicked points of ``series``."""
-        return cls(source, tab, series=series, start=str(start), end=str(end),
+        return cls(source, tab=tab, series=series, start=str(start), end=str(end),
                    name=source if is_figure else f"{source}_{'_'.join(tab.lower().split())}")
 
     def _target(self) -> str:
@@ -904,7 +906,7 @@ class CallAxesMethod(Command):
 
     @classmethod
     def for_figure(cls, source: str, figure: Any, tab: str = "Graph", is_figure: bool = False) -> CallAxesMethod:
-        return cls(source, tab, name=source if is_figure else f"{source}_{'_'.join(tab.lower().split())}")
+        return cls(source, tab=tab, name=source if is_figure else f"{source}_{'_'.join(tab.lower().split())}")
 
     def _target(self) -> str:
         return self.name or f"{self.source}_figure"
@@ -980,7 +982,7 @@ class ArrangeStyles(Command):
 
     @classmethod
     def for_figure(cls, source: str, figure: Any, tab: str = "Graph", is_figure: bool = False) -> ArrangeStyles:
-        return cls(source, tab, keep=", ".join(str(k) for k in range(len(figure.style))),
+        return cls(source, tab=tab, keep=", ".join(str(k) for k in range(len(figure.style))),
                    name=source if is_figure else f"{source}_{'_'.join(tab.lower().split())}", steps=len(figure.style))
 
     def _target(self) -> str:
@@ -1053,7 +1055,7 @@ class ChangeStyle(Command):
         """The dialog on one step, its current keyword arguments filled in (all of them, so they replace the old)."""
         call = figure.style[step]
         props = call.props["kwargs"] if call.kind == "call" else call.props
-        return cls(source, tab, step=f"{step}: {call.code()}", replace_all=True,
+        return cls(source, tab=tab, step=f"{step}: {call.code()}", replace_all=True,
                    properties=", ".join(f"{k}={v!r}" for k, v in props.items()),
                    name=source if is_figure else f"{source}_{'_'.join(tab.lower().split())}")
 
@@ -1120,7 +1122,7 @@ class CopyStyle(Command):
 
     @classmethod
     def for_figure(cls, source: str, figure: Any, tab: str = "Graph", is_figure: bool = False) -> CopyStyle:
-        return cls(source, tab, name=source if is_figure else f"{source}_{'_'.join(tab.lower().split())}")
+        return cls(source, tab=tab, name=source if is_figure else f"{source}_{'_'.join(tab.lower().split())}")
 
     def _target(self) -> str:
         return self.name or f"{self.source}_figure"
@@ -1190,7 +1192,7 @@ class SaveFigure(Command):
 
     @classmethod
     def for_figure(cls, source: str, figure: Any, tab: str = "Graph", is_figure: bool = False) -> SaveFigure:
-        return cls(source, tab, path=f"{source}.png" if is_figure else f"{source}_{'_'.join(tab.lower().split())}.png")
+        return cls(source, tab=tab, path=f"{source}.png" if is_figure else f"{source}_{'_'.join(tab.lower().split())}.png")
 
     def _size(self) -> Any:
         if self.size == "as drawn":

@@ -181,7 +181,7 @@ DIALOGS = [
     FitVECM("c, y", lags=2, rank="1"),
     SelectSeries(series="c, i", patterns="g*", name="sel"),
     FitEach("d{s} ~ d{s}[-1]", series="c, i", cov="white", start="1990Q1", keep_going=True),
-    TestEach("adf", series="c, i", options="2, trend='ct'"),
+    TestEach("adf", series="c, i", options="lags=2, trend='ct'"),
     RenameSeries("data", "g", "gov"),
     DropSeries("data", "g, i"),
     DeriveSeries("dly", "dlog(y)"),
@@ -333,7 +333,7 @@ def _with_fits():
     s.run_code("fit = Equation('dlog(c) ~ dlog(c)[-1] + dlog(y)').fit(data, span=('1990Q1', '2019Q4'))")
     s.run_code("var = VAR(['c', 'y'], lags=2).fit(data, span=('1990Q1', '2019Q4'))")
     s.run_code("vecm = VECM(['c', 'y'], rank=1).fit(data, span=('1990Q1', '2019Q4'))")
-    s.run_code("ets = ExponentialSmoothing('c', 'add').fit(data, span=('1990Q1', '2019Q4'))")
+    s.run_code("ets = ExponentialSmoothing('c', trend='add').fit(data, span=('1990Q1', '2019Q4'))")
     return s
 
 

@@ -515,7 +515,7 @@ class FittedVECM(BackendResult):
         """The fluctuation statistic's path for each eigenvalue and their sum, with its bootstrap 5% critical value."""
         from .figures import Figure, Line, Panel, Rule
 
-        test = self.fluctuation_test(start, draws, seed)
+        test = self.fluctuation_test(start=start, draws=draws, seed=seed)
         paths, five = test.details["paths"], test.details["critical values"]
         panels = tuple(Panel((Line(paths[c], c), Rule(float(five[c]), "--")), title=c, legend=False) for c in paths.columns)
         return Figure(panels, title="Fluctuation test of the eigenvalues", columns=2 if len(panels) > 3 else 1,
@@ -525,7 +525,7 @@ class FittedVECM(BackendResult):
         """The first ``rank`` recursive eigenvalues (``recursive_eigenvalues``), each in a panel."""
         from .figures import Figure, Line, Panel
 
-        frame = self.recursive_eigenvalues(start, base).frame
+        frame = self.recursive_eigenvalues(start=start, base=base).frame
         panels = tuple(Panel((Line(frame[c], c),), title=c.replace("lambda", "eigenvalue "), legend=False) for c in frame.columns[: self.rank])
         return Figure(panels, title=f"Recursive eigenvalues ({base} representation)", columns=2 if len(panels) > 3 else 1,
                       footnote=f"Samples from {self.index[-len(np.asarray(self.results.resid))]} to each period; stable cointegration keeps them steady.")

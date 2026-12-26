@@ -42,7 +42,7 @@ NAMES = ["ip", "retail", "pmi", "unemp", "spread"]
                                                      ("robust_zscore", None, "exprzscore({})"), ("pctrank", None, "exppctrank({})")])
 def test_normalised_values_are_the_formula_functions(method, window, formula):
     data = _monthly()
-    got = normalise(data, NAMES, method, window=window)
+    got = normalise(data, series=NAMES, method=method, window=window)
     for name in NAMES:
         want = data.eval(formula.format(name))
         np.testing.assert_allclose(got[name].to_numpy(), want.to_numpy(), atol=1e-12, equal_nan=True, err_msg=name)
@@ -55,28 +55,28 @@ def test_normalised_values_by_hand():
 
     data = _monthly()
     x = data.frame["spread"]
-    z = normalise(data, ["spread"], "zscore", window=10)["spread"]
+    z = normalise(data, series=["spread"], method="zscore", window=10)["spread"]
     t = 50
     w = x.iloc[t - 9: t + 1]
     assert z.iloc[t] == pytest.approx((x.iloc[t] - w.mean()) / w.std(ddof=1), abs=1e-12)
     # against a fixed reference span: its mean and standard deviation for every date
     ref = x.loc["2012-01":"2014-12"]
-    zr = normalise(data, ["spread"], "zscore", reference=("2012", "2014"))["spread"]
+    zr = normalise(data, series=["spread"], method="zscore", reference=("2012", "2014"))["spread"]
     np.testing.assert_allclose(zr.to_numpy(), ((x - ref.mean()) / ref.std(ddof=1)).to_numpy(), atol=1e-12)
-    rr = normalise(data, ["spread"], "robust_zscore", reference=("2012-01", "2014-12"))["spread"]
+    rr = normalise(data, series=["spread"], method="robust_zscore", reference=("2012-01", "2014-12"))["spread"]
     mad = np.median(np.abs(ref - ref.median()))
     np.testing.assert_allclose(rr.to_numpy(), ((x - ref.median()) / (1.482602218505602 * mad)).to_numpy(), atol=1e-12)
-    pr = normalise(data, ["spread"], "pctrank", reference=("2012", "2014"))["spread"]
+    pr = normalise(data, series=["spread"], method="pctrank", reference=("2012", "2014"))["spread"]
     np.testing.assert_allclose(pr.to_numpy(), [stats.percentileofscore(ref, v, kind="mean") for v in x], atol=1e-12)
     # gaps: from the HP filter's trend, Hamilton's, and a trailing mean
-    hp = normalise(data, ["pmi"], "gap")["pmi"]
+    hp = normalise(data, series=["pmi"], method="gap")["pmi"]
     np.testing.assert_allclose(hp.to_numpy(), data.filter("pmi", __import__("pymetrix").HP()).frame["pmi_cycle"].to_numpy(), atol=1e-10)
-    ham = normalise(data, ["pmi"], "gap", gap_filter="hamilton")["pmi"]
+    ham = normalise(data, series=["pmi"], method="gap", gap_filter="hamilton")["pmi"]
     np.testing.assert_allclose(ham.to_numpy(), data.filter("pmi", __import__("pymetrix").Hamilton()).frame["pmi_cycle"].to_numpy(),
                                atol=1e-10, equal_nan=True)
-    mean = normalise(data, ["pmi"], "gap", window=6, gap_filter="mean")["pmi"]
+    mean = normalise(data, series=["pmi"], method="gap", window=6, gap_filter="mean")["pmi"]
     np.testing.assert_allclose(mean.to_numpy(), (data.frame["pmi"] - data.eval("movavg(pmi, 6)")).to_numpy(), atol=1e-12, equal_nan=True)
-    assert normalise(data, ["pmi"], "level")["pmi"].equals(data.frame["pmi"])
+    assert normalise(data, series=["pmi"], method="level")["pmi"].equals(data.frame["pmi"])
 
 
 def test_flips_invert_the_sign_or_the_rank():
@@ -100,7 +100,7 @@ def test_groups_and_the_equal_composite():
     hm = surveillance_heatmap(data, NAMES, normalise="zscore", window=24, groups=groups, higher_is_worse={"ip": False, "retail": False, "pmi": False})
     assert list(hm.values.index) == ["activity (average)", "ip", "retail", "pmi", "labour (average)", "unemp",
                                      "financial (average)", "spread", "Composite"]
-    z = normalise(data, NAMES, "zscore", window=24)
+    z = normalise(data, series=NAMES, method="zscore", window=24)
     z[["ip", "retail", "pmi"]] *= -1
     activity = z[["ip", "retail", "pmi"]].mean(axis=1)  # skipping a missing value
     np.testing.assert_allclose(hm.history["activity (average)"].to_numpy(), activity.to_numpy(), equal_nan=True)
@@ -117,7 +117,7 @@ def test_the_pca_composite_is_the_packages_first_component():
 
     data = _monthly()
     hm = surveillance_heatmap(data, NAMES, normalise="zscore", window=24, composite="pca", higher_is_worse={"unemp": False})
-    z = normalise(data, NAMES, "zscore", window=24)
+    z = normalise(data, series=NAMES, method="zscore", window=24)
     z["unemp"] *= -1
     pca = PCA(NAMES, n=1).fit(Dataset.from_frame(z.dropna()))
     weights = pca.loadings["pc1"] / pca.loadings["pc1"].sum()
@@ -308,7 +308,7 @@ def test_settings_are_checked():
     with pytest.raises(PyMetrixError, match="no series"):
         surveillance_heatmap(_monthly(), ["nope"])
     with pytest.raises(PyMetrixError, match="reference span"):
-        normalise(_monthly(), ["ip"], reference=("1990", "1991"))
+        normalise(_monthly(), series=["ip"], reference=("1990", "1991"))
 
 
 @pytest.mark.parametrize("suffix", [".xlsx", ".docx", ".html"])

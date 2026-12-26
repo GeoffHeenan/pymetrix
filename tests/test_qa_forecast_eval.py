@@ -202,7 +202,7 @@ def test_different_outturns_are_refused_naming_period_and_values(operation):
         elif operation == "giacomini-white":
             a.compare(b, "x", 2, test="giacomini-white")
         elif operation == "encompasses":
-            a.encompasses(b, "x", 2)
+            a.encompasses(b, "x", horizon=2)
         else:
             combine_forecasts([a, b])
     text = str(err.value)
