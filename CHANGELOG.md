@@ -31,6 +31,18 @@ Lags of 1 or more give the same results as before.
   results, are unchanged (statsmodels computes them as before; `VECM(deterministic="ci")` still tests the rank with
   an unrestricted constant unless `rank_test_terms=True`).
 
+- **Nowcast refreshes with frozen parameters** (#27). `nowcast_refresh(..., update_policy="frozen", fitted={"dfm":
+  fit, ...})` (or `update_policy = "frozen"` in the specification) holds each model's estimated parameters instead of
+  re-estimating it: a factor model's Kalman filter runs on the day's data with them, so its state and nowcast move
+  while its parameters do not. A fitted model that cannot hold its parameters, or one of another specification, is
+  refused. Each store row records the policy and the parameters' fingerprint, and the change not explained by the
+  news and revisions (`other`, as before) is split into `parameters` (re-estimation: today's parameters on the
+  previous day's data, less the stored nowcast) and `residual`; the provenance records each model's fingerprint and
+  estimation sample and the data's transformations. `FittedDynamicFactor.update`, and new `FittedBridge.update` and
+  `FittedMIDAS.update`, take `as_of=` (the data as known on a day) and `refit=True` (a fresh fit, the old one
+  unchanged); each fit has `parameter_fingerprint` and `update_policies`. The default (`"refit"`) and its numbers
+  are unchanged; stores gain four columns.
+
 ### Fixed
 
 - **Johansen tests with no lagged differences used the current levels (results change).** With `lags=0`,
