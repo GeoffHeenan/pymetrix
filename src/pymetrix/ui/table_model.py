@@ -59,6 +59,7 @@ class FrameModel(QtCore.QAbstractTableModel):
         self.numeric = {c for c, values in enumerate(self.values) if _numeric_column(values)}
         self.order: Any = None  # the frame's row shown at each row (sorted), or None: the frame's order
         self.separators: set[int] = set()  # the frame's rows a line is drawn above (a heatmap's groups: Table.separators)
+        self.fills: Any = None  # each frame cell's background colour (hex or None), as a heatmap's table has (Table.fills)
 
     # -- the frame
     def row_of(self, row: int) -> int:
@@ -95,6 +96,19 @@ class FrameModel(QtCore.QAbstractTableModel):
             return []
         return sorted(r for r in self.separators if 0 < r < len(self.frame))
 
+    def set_fills(self, fills: Any) -> None:
+        """Colour the cells (a heatmap's table): a colour (hex, or None) for each cell of the frame, row by row; cells
+        given none, and a list that does not fit the frame, keep the grid's own colours."""
+        ok = fills is not None and len(fills) == len(self.frame) and all(len(r) == len(self.headers) for r in fills)
+        self.fills = [list(r) for r in fills] if ok else None
+
+    def fill(self, row: int, column: int) -> str | None:
+        """The colour of the cell shown at ``row``, ``column`` (it follows its row when sorted), or None."""
+        if self.fills is None:
+            return None
+        colour = self.fills[self.row_of(row)][column]
+        return colour if isinstance(colour, str) and colour.startswith("#") else None
+
     def set_order(self, order: Any) -> None:
         """Show the frame's rows in this order (positions), or in their own (None)."""
         self.beginResetModel()
@@ -118,6 +132,17 @@ class FrameModel(QtCore.QAbstractTableModel):
             return _RIGHT if c in self.numeric else None
         if role == Qt.ItemDataRole.UserRole:
             return self.number(r, c)
+        if role in (Qt.ItemDataRole.BackgroundRole, Qt.ItemDataRole.ForegroundRole):
+            colour = self.fill(r, c)
+            if colour is None:
+                return None
+            from PySide6.QtGui import QBrush, QColor
+
+            if role == Qt.ItemDataRole.BackgroundRole:
+                return QBrush(QColor(colour))
+            from ..figures import _text_colour
+
+            return QBrush(QColor(_text_colour(colour)))  # dark grey or white, whichever reads on the cell
         return None
 
     def headerData(self, section: int, orientation: Qt.Orientation, role: int = Qt.ItemDataRole.DisplayRole) -> Any:  # noqa: N802

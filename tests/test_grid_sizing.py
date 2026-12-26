@@ -101,3 +101,50 @@ def test_a_heatmap_table_draws_its_group_lines():
     plain = FrameGrid()
     _fill_grid(_qt(), plain, table.to_frame(), Table(["v"], [[1.0]], index=["a"]))
     assert plain.model().ruled_rows() == []
+
+
+def test_a_heatmap_table_colours_its_cells():
+    """A table's fills (a heatmap's) colour its cells in the grid, the text dark or white to read on each; the colour
+    follows its row when the table is sorted; a cell with none, or fills that do not fit, keep the grid's colours."""
+    from PySide6.QtCore import Qt
+
+    from pymetrix.figures import _text_colour
+    from pymetrix.output import Table
+    from pymetrix.ui.qt import _fill_grid, _qt
+    from pymetrix.ui.table_model import FrameGrid
+
+    _app()
+    fills = [["#08306b", None], ["#f7fbff", "#d73027"], [None, None]]
+    table = Table(["a", "b"], [[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]], index=["x", "y", "z"], fills=fills)
+    grid = FrameGrid()
+    _fill_grid(_qt(), grid, table.to_frame(), table)
+    model = grid.model()
+
+    def colours(r, c):
+        index = model.index(r, c)
+        back, ink = (model.data(index, role) for role in (Qt.ItemDataRole.BackgroundRole, Qt.ItemDataRole.ForegroundRole))
+        return None if back is None else (back.color().name(), ink.color().name())
+
+    assert colours(0, 0) == ("#08306b", _text_colour("#08306b").lower()) and colours(0, 0)[1] != colours(1, 0)[1]
+    assert colours(1, 1)[0] == "#d73027" and colours(0, 1) is None and colours(2, 0) is None
+    model.set_order([2, 1, 0])  # sorted: each colour stays with its row
+    assert colours(2, 0)[0] == "#08306b" and colours(0, 0) is None
+    model.set_fills([["#000000"]])  # not the table's shape: no colours rather than the wrong ones
+    assert colours(0, 0) is None and colours(1, 1) is None
+
+
+def test_a_surveillance_heatmap_window_is_coloured():
+    from PySide6.QtCore import Qt
+
+    from pymetrix import Dataset, surveillance_heatmap
+    from pymetrix.ui.qt import _fill_grid, _qt
+    from pymetrix.ui.table_model import FrameGrid
+
+    _app()
+    hm = surveillance_heatmap(Dataset.example("sample_macro"), ["c", "i", "g", "y"], "zscore", window=12, last=6)
+    table = hm.table()
+    grid = FrameGrid()
+    _fill_grid(_qt(), grid, table.to_frame(), table)
+    shown = {grid.model().data(grid.model().index(r, c), Qt.ItemDataRole.BackgroundRole).color().name()
+             for r, row in enumerate(table.fills) for c, colour in enumerate(row) if colour}
+    assert shown == {colour.lower() for row in table.fills for colour in row if colour}
