@@ -306,6 +306,16 @@ blocking you, say so: that is how priorities get set.
   Euclidean distances only (no k-medoids, Gaussian mixtures or other linkages), drops or refuses dates with missing
   values rather than imputing them, and its silhouette is O(n²) in memory (fine to some thousands of dates). The
   standing functions (`movzscore`...) have no derivative and no centred forms; `movquantile` has no expanding form.
+- **Evidence for heatmaps and at-risk forecasts** (`SurveillanceHeatmap.diagnostics(max_age=)`, `coverage()`,
+  `AtRisk.calibration()`, `tail_calibration`, #29). An age limit flags stale cells but does not blank them: the
+  composite still averages every row with a value (`coverage` reports what it rests on). A heatmap drawn before
+  this release has no evidence kept, and says so (draw it again). The diagnostics cover the indicator rows; group
+  averages and the composite are covered by `coverage`. The heatmap's one-sided flag is about the normalisation and
+  the fill; a reading itself revised later is a matter of the data's vintage, which the heatmap does not track.
+  Tail calibration scores the quantiles one horizon at a time with an unconditional (Kupiec) test and a Newey-West
+  interval; there is no conditional coverage across horizons, no joint calibration of several tails, and in-sample
+  calibration is a check of the fit (quantile regression matches its level in sample by construction). Colour
+  bands, thresholds and overrides are left to the client.
 
 - **Interventions and transfer functions:** a transfer function's decays come from a short grid of the profile
   likelihood then a joint BFGS (a multimodal likelihood can need other starting decays, not settable yet); the

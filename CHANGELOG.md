@@ -43,6 +43,18 @@ Lags of 1 or more give the same results as before.
   unchanged); each fit has `parameter_fingerprint` and `update_policies`. The default (`"refit"`) and its numbers
   are unchanged; stores gain four columns.
 
+- **Evidence behind heatmap cells and at-risk tails** (#29). `SurveillanceHeatmap.diagnostics(max_age=)` gives each
+  indicator cell's reading, the period it was observed in and its age, how it was filled (observed, aggregated,
+  repeated, published, carried forward), its effective sample and reference window, whether it is one-sided (uses
+  no later reading), and its status (available, stale beyond `max_age`, unavailable); `coverage(max_age=)` gives each
+  date's count and share of available series and the share of the composite's weight they carry.
+  `AtRisk.calibration(horizon, level=, tail=, backtest=)` and `tail_calibration(backtest, ...)` return a
+  `TailCalibration`: each forecast's hit and quantile loss, the hit rate with a Newey-West interval that allows for
+  overlapping horizons, Kupiec's test, and counts of rearranged (crossing) quantiles and poorly fitted
+  distributions, with the target's definition (point, average or change), horizon and outcome source kept; its
+  chart's numbers come from `plot_data("calibration")`. `AtRisk.backtest` rows gain `crossed`, `knot gap` and
+  `interquartile range`; the heatmap's values and the backtest's scores are unchanged.
+
 ### Fixed
 
 - **Johansen tests with no lagged differences used the current levels (results change).** With `lags=0`,

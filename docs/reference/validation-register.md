@@ -4,7 +4,7 @@
 
 Each row is one test that checks an estimator or function against something outside pymetrix: a library, another program's recorded output, a published table, a closed form, a hand calculation or recovery from simulation. [The validation page](../validation.md) describes the kinds of reference and the tolerances. "Default" tolerance is NumPy's `allclose` (relative 1e-5, absolute 1e-8). The extras are what the test needs beyond the core install (`pip install "pymetrix[...]"`); "test only" libraries are references, not dependencies.
 
-564 checks of 289 estimators and functions; 15 public estimators have no outside reference yet (rows with reference "none").
+565 checks of 290 estimators and functions; 15 public estimators have no outside reference yet (rows with reference "none").
 
 | Estimator or function | Reference | What is compared | Tolerance | Test | Extras |
 | --- | --- | --- | --- | --- | --- |
@@ -35,6 +35,7 @@ Each row is one test that checks an estimator or function against something outs
 | `at_risk` | a simulated panel with known conditional quantiles | panel block-bootstrap bands: Monte Carlo coverage of the common slope and the effects | 90% bands cover 0.78 to 0.98 (30 panels each) | `tests/test_at_risk_panel.py::test_the_panel_bootstrap_bands_cover_near_nominal` |  |
 | `at_risk` | by construction | panel quantile regressions: dummies, penalty and Canay's two-step | 1e-9 | `tests/test_at_risk_panel.py::test_the_panel_programmes_by_construction` |  |
 | `at_risk` | direct quadrature of each Predictive kind's quantile function | the weighted and threshold-weighted CRPS of at-risk backtests' predictive distributions | 1e-12 | `tests/test_density_calibration.py::test_predictive_rows_of_every_kind_are_scored_and_rescored` |  |
+| `AtRisk.calibration` | statsmodels OLS with HAC (Bartlett) standard errors | the hit rate's overlap-aware standard error | 1e-10 | `tests/test_tail_calibration.py::test_overlapping_hits_widen_the_interval_as_newey_west_does` |  |
 | `average_disaggregations` | none | a weighted average of fits that are each checked against tempdisagg; the weights follow their stated formulas, and the benchmarks hold by construction (tested) |  |  |  |
 | `backtest` | statsmodels OLS with HAC (Bartlett) covariance, Wald test | Knüppel's statistic: the raw-moment deviations' mean against zero with a Newey-West covariance | 1e-8 | `tests/test_density_calibration.py::test_knuppels_statistic_is_a_hac_wald_test` |  |
 | `backtest` | scoringrules 0.12.0 crps_quantile and crps_mixnorm (recorded) | CRPS from 99 quantiles and of a two-normal mixture, and its weighted versions by quadrature | 1e-10 | `tests/test_density_calibration.py::test_quantile_and_mixture_crps_against_scoringrules` |  |
