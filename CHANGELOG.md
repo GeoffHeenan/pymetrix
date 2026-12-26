@@ -50,6 +50,14 @@ Lags of 1 or more give the same results as before.
   shares `read_iris`'s and `read_mod`'s parsing, evaluates and solves nothing, changes no file and records nothing;
   `compare(model)` checks the mapping against the model a reader built.
 
+- **Reverse stress tests and bounded feedback** (issue #32). `reverse_stress(evaluate, target=, instruments=,
+  bounds=, metric=, starts=)` finds the least severe shocks (a weighted norm, a Mahalanobis distance or a function of
+  your own; a severity, not a probability) with which any model's outcome reaches an adverse target, from several
+  starts, reporting every start's result, the bounds that bind, and whether the target was found, is unreachable
+  within the bounds (with the closest outcome) or could not be settled numerically. `iterate_feedback(step, initial,
+  damping=, tol=, max_iter=)` iterates second-round effects to a fixed point with a residual trace, marking a run that
+  stops at the limit as not converged; `feedback=False` gives the first round only. Both are recorded calls.
+
 ### Fixed
 
 - **Johansen tests with no lagged differences used the current levels (results change).** With `lags=0`,

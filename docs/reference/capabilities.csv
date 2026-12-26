@@ -423,7 +423,9 @@ Forecasting & forecast evaluation,fan_chart,function,pymetrix,yes
 Forecasting & forecast evaluation,forecast_accuracy,function,pymetrix,yes
 Forecasting & forecast evaluation,forecast_confidence_set,function,pymetrix,yes
 Forecasting & forecast evaluation,ForecastStore,class,pymetrix,
+Forecasting & forecast evaluation,iterate_feedback,function,pymetrix,yes
 Forecasting & forecast evaluation,model_confidence_set,function,pymetrix,yes
+Forecasting & forecast evaluation,reverse_stress,function,pymetrix,yes
 Forecasting & forecast evaluation,roc_analysis,function,pymetrix,yes
 Forecasting & forecast evaluation,roc_compare,function,pymetrix,yes
 Forecasting & forecast evaluation,roc_test,function,pymetrix,yes

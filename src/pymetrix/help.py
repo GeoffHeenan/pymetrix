@@ -1228,6 +1228,35 @@ add_topic("fan-charts", "Fan charts and the balance of risks", """
           "Wallis, K. F. (1999). Asymmetric density forecasts of inflation and the Bank of England's fan chart. National Institute Economic Review 167, 106-112.",
           "Wallis, K. F. (2004). An assessment of Bank of England and National Institute inflation forecast uncertainties. National Institute Economic Review 189, 64-71."),
           ("forecast-workflow", "at-risk"))
+add_topic("reverse-stress", "Reverse stress tests and feedback", """
+    A stress test asks what an adverse scenario does; a reverse stress test asks which scenario does a given amount
+    of harm. reverse_stress(evaluate, target=-5, instruments=["gdp", "rates"]) takes any model as a function from
+    shocks by name to one outcome (a loss, a capital ratio, growth at risk) and finds the least severe shocks with which
+    the outcome reaches the target: at most it (side="below"), at least it ("above") or equal to it ("equal"), within
+    bounds={"rates": (0, 3)}. Severity is the weighted sum of squared moves from the baseline (metric="norm",
+    weights=), the moves' Mahalanobis distance under a covariance (metric="mahalanobis", the plausibility measure of
+    Breuer and others), or a function of your own. A severity ranks scenarios; it is not the probability of the
+    adverse outcome, and nothing here reports one.
+
+    The search is local. Each start (the baseline, then random points within the bounds with starts=8, or starting
+    shocks you list) is solved by sequential quadratic programming; the least severe solution that reaches the target
+    is reported, with every start's result in starts_table, and the summary says how many starts found it and that
+    it is not shown to be the global optimum. binding names the bounds the solution sits on. When no start reaches the
+    target, the outcome is pushed as far towards it as the bounds allow: if it still falls short, the status is
+    "unreachable", with the closest outcome found; if that push fails (the outcome is not a finite number, the
+    optimiser does not converge), the status is "failed", a numerical problem rather than a finding.
+
+    Second-round effects that another model supplies (a bank's losses cutting credit, cutting growth, raising
+    losses) are a fixed point: iterate_feedback(step, initial, damping=0.5, tol=1e-8, max_iter=200) repeats
+    x = (1 - damping) step(x) + damping x until the largest change is below tol, keeping the change at each round in
+    trace. A run that reaches max_iter, or whose state stops being finite, is marked not converged and keeps the
+    state it reached. feedback=False gives the first round only, step(initial). An evaluate that runs the
+    iteration inside it gives the baseline and the stressed outcome by the same rule: reverse_stress evaluates the
+    baseline with the same function. Rules particular to an institution (which losses feed back, and how) stay in the
+    step you write.
+    """, ("Breuer, T., Jandacka, M., Rheinberger, K. and Summer, M. (2009). How to find plausible, severe, and useful stress scenarios. International Journal of Central Banking 5(3), 205-224.",
+          "Kraft, D. (1988). A software package for sequential quadratic programming. DFVLR-FB 88-28, Deutsche Forschungs- und Versuchsanstalt fur Luft- und Raumfahrt."),
+          ("at-risk", "fan-charts"))
 add_topic("density-evaluation", "Evaluating density forecasts", """
     A density forecast says how likely each outcome is, not just which is most likely.
     Judging it needs a backtest (Forecast → Evaluate → Backtest…) of a model whose

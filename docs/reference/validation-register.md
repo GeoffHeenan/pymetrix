@@ -4,7 +4,7 @@
 
 Each row is one test that checks an estimator or function against something outside pymetrix: a library, another program's recorded output, a published table, a closed form, a hand calculation or recovery from simulation. [The validation page](../validation.md) describes the kinds of reference and the tolerances. "Default" tolerance is NumPy's `allclose` (relative 1e-5, absolute 1e-8). The extras are what the test needs beyond the core install (`pip install "pymetrix[...]"`); "test only" libraries are references, not dependencies.
 
-565 checks of 290 estimators and functions; 15 public estimators have no outside reference yet (rows with reference "none").
+567 checks of 292 estimators and functions; 15 public estimators have no outside reference yet (rows with reference "none").
 
 | Estimator or function | Reference | What is compared | Tolerance | Test | Extras |
 | --- | --- | --- | --- | --- | --- |
@@ -234,6 +234,7 @@ Each row is one test that checks an estimator or function against something outs
 | `interactive_fe` | recovery from simulation | coefficients | a few standard errors | `tests/test_interactive_fe.py::test_recovers_beta_where_two_way_fixed_effects_fail` |  |
 | `intervention` | hand recursion | the intervention series | 1e-15 | `tests/test_gets_interventions.py::test_the_decaying_pulse_is_the_hand_recursion` |  |
 | `isat` | simulation (a planted outlier and break) | dates found | exact | `tests/test_gets_interventions.py::test_iis_and_sis_find_a_planted_outlier_and_break` |  |
+| `iterate_feedback` | closed form: the fixed point of x = A x + b is (I - A)^-1 b | an affine contraction's fixed point; a diverging update | 1e-9 | `tests/test_reverse_stress.py::test_an_affine_contraction_and_a_diverging_update` |  |
 | `IV` | linearmodels IV2SLS (robust, not debiased) | HC0 standard errors | 1e-10 | `tests/test_hc_covariances.py::test_iv_hc0_matches_linearmodels` | panel |
 | `IV` | Other package: R (ivreg2r vignette on CRAN), Card's data, Wooldridge's specification | coefficients and standard errors (without the small-sample factor) | 1e-7 (seven printed decimals) | `tests/test_replication_card.py::test_r_to_seven_decimals` |  |
 | `IV` | Published: Wooldridge, Introductory Econometrics, Example 15.4 (Card 1995's data) | the return to education and its standard error, OLS and 2SLS with nearc4 | half a unit in the third, last printed decimal | `tests/test_replication_card.py::test_wooldridges_example` |  |
@@ -457,6 +458,7 @@ Each row is one test that checks an estimator or function against something outs
 | `regime_filter` | statsmodels KalmanFilter (time-varying matrices) | filtered states and log likelihood | 1e-8 | `packages/pymetrix-macro/tests/test_regimes.py::test_the_regime_filter_is_statsmodels_kalman_filter_with_the_time_varying_matrices` |  |
 | `ReleaseCalendar` | gov.uk bank holidays; ECB TARGET2 closing days | from_rules' UK and TARGET holidays, year by year, moved and one-off days included | exact | `tests/test_nowcast_calendars.py::test_uk_and_target_holidays_are_the_published_lists` |  |
 | `report_problem` | none | writes a problem report for the maintainers, not an estimator: nothing to compare |  |  |  |
+| `reverse_stress` | hand calculation: min x^2 + y^2 subject to x + y = 2 is x = y = 1 (Lagrange); with x at most 0.5, x = 0.5 and y = 1.5 | minimum-norm shocks reaching a target, with a cap | 1e-6 | `tests/test_reverse_stress.py::test_the_minimum_norm_solution_by_hand_and_with_a_cap` |  |
 | `revision_analysis` | published (IMF QNA Manual 2017, Examples 12.1 and 12.2 through qna_revisions: the real-time database and its revisions indicators, pp. 260-261) | first, second, one-year-later and latest estimates; MR, MAR, STDR and RR of each against the first | half the last printed digit (0.05 for estimates; 0.005 for the indicators) | `packages/pymetrix-official-stats/tests/test_officialstats_qna_manual.py::test_examples_12_1_and_12_2_revisions_triangle` | official-stats |
 | `revision_analysis` | hand calculation and statsmodels OLS | revision statistics and tests | 1e-12 | `tests/test_nowcast_realtime.py::test_revision_statistics_match_a_hand_computation` |  |
 | `Ridge` | closed form | coefficients | 1e-8 | `tests/test_sklearn_plugin.py::test_ridge_is_its_closed_form` | ml |

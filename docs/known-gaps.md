@@ -584,6 +584,13 @@ an audit of the nowcasting workflow against central-bank practice):
     prior's hyperparameters fixed at the fitted values, and needs every shock free to move;
   - realized-volatility (HAR) and multivariate GARCH models (chapter 13) are in the finance plugin
     (`pymetrix-finance`), not the core package.
+- **Reverse stress tests** (`reverse_stress`, issue #32) search locally (SLSQP from several starts) for the least
+  severe shocks reaching a target: no global optimiser, no probability of the scenario (a severity ranks scenarios
+  only), one scalar outcome (several targets at once are not taken), and no adapters to pymetrix's own scenario
+  objects yet: an at-risk model's or a structural model's scenario is wrapped in a function by hand. A function
+  argument cannot be encoded, so in a session the step is recorded as its code (which replays) rather than as a
+  call. `iterate_feedback` is a damped fixed-point iteration with no acceleration (Anderson, Newton) and one damping
+  for every element of the state. There is no dialog for either.
 
 ## Inference and model selection
 
