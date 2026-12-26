@@ -3066,6 +3066,11 @@ hm.plot(); hm.latest_table(); hm.dendrogram()
   higher-frequency series is converted down with `Dataset.to_freq`.
 - **Latest**: `latest` and `latest_table()` give each row's latest reading, its date, normalised value and the change
   over `changes` periods (3, 6 and 12), and `latest_plot()` the one-column heatmap.
+- **Drill down from a cell**: `hm.drill("gip", "2024-03")` is that row over every date, normalised as the cells are
+  coloured, with the thresholds and the date marked; below it an indicator's readings themselves, a group's members, or
+  the rows the composite is made of. The row is named as in the data or as the heatmap labels it. In the app,
+  double-click a cell of the heatmap or of its Normalised, Readings or Latest tables (a Latest cell gives the row's
+  latest date): the drill-down is recorded as a step (`hm_drill = hm.drill(...)`) and opens in its own window.
 - **Regimes** above the dates: a `kmeans` result, any series (a recession dummy, an MS-VAR's most likely regime), the
   name of a series in the data, or a mapping of band names to them.
 - **The spec is kept**: `SurveillanceSpec(series, ...)` holds every setting, `spec.draw(data)` draws it, and

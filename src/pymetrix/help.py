@@ -2130,7 +2130,10 @@ add_topic("surveillance-heatmaps", "Surveillance heatmaps", """
     regime or a recession dummy can be drawn as bands of colour above the dates.
 
     The Latest tab is each indicator's latest reading, where it stands, and how that
-    changed over 3, 6 and 12 periods. Reports export the tables with coloured cells
+    changed over 3, 6 and 12 periods. Double-click a cell, in the heatmap or its tables,
+    to drill down to that row's series over time: where it stood at that date against the
+    thresholds, with the readings themselves below it (a group's members, or the rows of
+    the composite). The drill-down is kept as a step. Reports export the tables with coloured cells
     (Excel, Word and HTML) and the heatmap as a picture. The settings are kept with the
     step (in code, a SurveillanceSpec): File → Refresh data… and replaying the project
     draw the same heatmap on the new data.

@@ -2268,7 +2268,7 @@ def search_terms_of(action: Any) -> tuple[str, ...]:
 
 def figure_view(figure: Any, name: str = "figure", parent: Any = None, on_edit: Any = None, on_place: Any = None,
                 on_report: Any = None, on_pick: Any = None, on_restyle: Any = None, on_remove: Any = None,
-                on_format: Any = None, on_style: Any = None) -> Any:
+                on_format: Any = None, on_style: Any = None, on_cell: Any = None) -> Any:
     """A figure drawn in the window (resizes with it), with Copy image, Save and Copy data, and Edit… when ``on_edit``
     can change it: ``on_edit("options")`` for titles, shading and marks, ``on_edit("style")`` for its matplotlib style,
     ``on_edit("properties")`` for every property, ``on_edit("note")`` to add a note, ``"arrow"``, ``"textbox"`` and
@@ -2286,7 +2286,10 @@ def figure_view(figure: Any, name: str = "figure", parent: Any = None, on_edit: 
     an added item's Format…, words, order and Delete; a series' Format series… and the panel's Format axes… (both
     ``on_style(series, panel)``, the Figure style dialog filled in); drawing an arrow, adding a note there; the
     figure's titles and shading, Copy image and Save. ``page.context_menu(x, y)`` builds it for a point in
-    matplotlib's display coordinates."""
+    matplotlib's display coordinates.
+
+    With ``on_cell(row, column)``, a double-click on a heatmap's cell calls it with the cell's row and column labels
+    (a surveillance heatmap's drill-down to the series)."""
     Qt = _qt()
     from .fit import ActionRow, scrolled_page
 
@@ -2599,6 +2602,20 @@ def figure_view(figure: Any, name: str = "figure", parent: Any = None, on_edit: 
     layout.addWidget(bar)
     page.actions_row = bar
     page.canvas = canvas
+    page.cell_at = lambda event: _heatmap_cell_at(figure, event)
+    if on_cell is not None:
+        def cell_clicked(event: Any) -> None:
+            """A double-click on a heatmap's cell (not on an added note, nor while drawing): its row and column."""
+            if event.button != 1 or not event.dblclick or page.picking is not None or getattr(page.toolbar, "mode", ""):
+                return
+            if page.editor is not None and page.editor.artist_at(event) is not None:
+                return  # a note's double-click is its own (Format…)
+            cell = _heatmap_cell_at(figure, event)
+            if cell is not None:
+                on_cell(*cell)
+
+        canvas.mpl_connect("button_press_event", cell_clicked)
+        canvas.setToolTip("double-click a cell: its series over time")
 
     def context_menu(x: float, y: float) -> Any:
         """The right-click menu for the point (x, y) in matplotlib's display coordinates: what is under it first."""
@@ -3076,10 +3093,40 @@ def series_browser(table: Any, actions: dict[str, Any] | None = None) -> Any:
     return page
 
 
+def _heatmap_cell_at(figure: Any, event: Any) -> tuple[str, str] | None:
+    """The (row, column) labels of the heatmap cell under a mouse event on a drawn figure, or None."""
+    from ..figures import Heatmap
+
+    axes = event.inaxes
+    panel = getattr(axes, "pymetrix_panel", None) if axes is not None else None
+    if panel is None or event.xdata is None or event.ydata is None or not 0 <= panel < len(figure.panels):
+        return None
+    layer = next((layer for layer in figure.panels[panel].layers if isinstance(layer, Heatmap)), None)
+    if layer is None:
+        return None
+    i, j = int(round(event.ydata)), int(round(event.xdata))  # imshow: a cell per integer, row 0 at the top
+    rows, columns = layer.values.index, layer.values.columns
+    if not (0 <= i < len(rows) and 0 <= j < len(columns)):
+        return None
+    return str(rows[i]), str(columns[j])
+
+
+def _heatmap_drill_date(obj: Any, row: str, column: str) -> str | None:
+    """The date a surveillance heatmap's cell stands for: its column when that is a date, else the row's latest."""
+    try:
+        return str(obj._date(column))
+    except Exception:  # noqa: BLE001 - not a date (a Latest table's value or change column): the row's latest date
+        try:
+            date = obj.latest.loc[obj._row(row), "date"]
+        except Exception:  # noqa: BLE001 - no such row
+            return None
+        return None if date is None or (isinstance(date, float) and date != date) else str(date)
+
+
 def object_view(obj: Any, parent: Any = None, name: str = "", code: str = "", edit_figure: Any = None, place_note: Any = None,
                 heatmap: Any = None, scope: str = "", series_actions: dict[str, Any] | None = None,
                 add_to_report: Any = None, next_steps: list[tuple[str, Any]] | None = None, matrix_menu: Any = None,
-                figure_edits: Any = None) -> Any:
+                figure_edits: Any = None, drill: Any = None) -> Any:
     """Tabs of tables for an object (Summary, Coefficients, Statistics, ...), each with Copy, Copy as and Export.
     A result also gets a Python access view: its named fields, the Python for each, and the command that made it.
     ``edit_figure(tab, figure, kind)``, when given, puts an Edit… button on each figure; ``heatmap(tab)`` a Heatmap
@@ -3092,7 +3139,9 @@ def object_view(obj: Any, parent: Any = None, name: str = "", code: str = "", ed
     ``figure_edits(tab, figure, action, *args)``, when given, takes a figure's edits made on it: ``"pick"`` (kind,
     panel, first, second, series) after Draw an arrow or Mark a change, ``"restyle"`` (step, props) after a drag or
     an edit of words, ``"remove"`` (step) after Delete. A table is a ``table_model.FrameGrid`` (its cells formatted as
-    they are drawn), and a figure's view (a ``view_switcher.LaterView``) is drawn when it is first picked."""
+    they are drawn), and a figure's view (a ``view_switcher.LaterView``) is drawn when it is first picked.
+    ``drill(row, date)``, for a surveillance heatmap, is called on a double-click on a cell of its chart or tables:
+    the drill-down to that row's series, at that date."""
     Qt = _qt()
     from ..views import fields, view_sections as sections
 
@@ -3245,6 +3294,9 @@ def object_view(obj: Any, parent: Any = None, name: str = "", code: str = "", ed
                 "on_remove": lambda *a, t=title, f=table: figure_edits(t, f, "remove", *a),
                 "on_format": lambda *a, t=title, f=table: figure_edits(t, f, "format", *a),
                 "on_style": lambda *a, t=title, f=table: figure_edits(t, f, "style", *a)}
+            if drill is not None and type(obj).__name__ == "SurveillanceHeatmap":  # a cell: its series over time
+                edits = {**edits, "on_cell": lambda row, column: drill(row, _heatmap_drill_date(obj, row, column))}
+
             def make(t: str = title, f: Any = table, e: Any = on_edit, p: Any = on_place, r: Any = on_report,
                      more: dict[str, Any] = edits) -> Any:
                 return figure_view(f, t, on_edit=e, on_place=p, on_report=r, **more)
@@ -3260,6 +3312,16 @@ def object_view(obj: Any, parent: Any = None, name: str = "", code: str = "", ed
         grid = FrameGrid()
         grid.setEditTriggers(Qt.QAbstractItemView.EditTrigger.NoEditTriggers)
         _fill_grid(Qt, grid, frame, table)
+        if drill is not None and type(obj).__name__ == "SurveillanceHeatmap" and table.index is not None:
+            def drilled(index: Any, g: Any = grid) -> None:
+                """A cell of the heatmap's tables double-clicked: its row's series, at its date."""
+                model = g.model()
+                row = model.labels[model.row_of(index.row())]
+                drill(row, _heatmap_drill_date(obj, row, model.headers[index.column()]))
+
+            grid.doubleClicked.connect(drilled)
+            grid.setToolTip("double-click a cell: its series over time")
+            grid.drilled = drilled
         numeric = _numbers_in(grid.model(), 4)
         _table_menu(grid, table, title == FIELDS_VIEW,
                     report=(lambda t=title: add_to_report(t)) if add_to_report is not None and title != FIELDS_VIEW else None,
@@ -4019,7 +4081,8 @@ def main_window(session: Session) -> Any:
                                       place_note=lambda t, f, panel, x, y, n=name: place_note(n, t, f, panel, x, y),
                                       heatmap=lambda t, n=name: table_heatmap(n, t), scope=scope, series_actions=actions,
                                       add_to_report=lambda t, n=name: add_to_report(n, t), next_steps=next_steps_for(name),
-                                      matrix_menu=matrix_menu_for(name), figure_edits=lambda *a, n=name: figure_edit(n, *a)))
+                                      matrix_menu=matrix_menu_for(name), figure_edits=lambda *a, n=name: figure_edit(n, *a),
+                                      drill=(lambda row, date, n=name: drill_heatmap(n, row, date)) if type(obj).__name__ == "SurveillanceHeatmap" else None))
             if getattr(old, "zoom_level", None) not in (None, 3):  # the new view keeps the window's zoom
                 sub.widget().zoom_to(old.zoom_level)
             if hasattr(old, "current_title") and hasattr(sub.widget(), "select"):  # and the view it was showing
@@ -4033,7 +4096,8 @@ def main_window(session: Session) -> Any:
                                       place_note=lambda t, f, panel, x, y, n=name: place_note(n, t, f, panel, x, y),
                                       heatmap=lambda t, n=name: table_heatmap(n, t), scope=scope, series_actions=actions,
                                       add_to_report=lambda t, n=name: add_to_report(n, t), next_steps=next_steps_for(name),
-                                      matrix_menu=matrix_menu_for(name), figure_edits=lambda *a, n=name: figure_edit(n, *a)))
+                                      matrix_menu=matrix_menu_for(name), figure_edits=lambda *a, n=name: figure_edit(n, *a),
+                                      drill=(lambda row, date, n=name: drill_heatmap(n, row, date)) if type(obj).__name__ == "SurveillanceHeatmap" else None))
             sub.setAttribute(QtNS.WidgetAttribute.WA_DeleteOnClose)
             sub.setWindowTitle(title)
             sub.setWindowIcon(object_icon(obj))
@@ -4790,6 +4854,25 @@ def main_window(session: Session) -> Any:
             return
         refresh()
         show_object(session.history[-1].command._target())
+
+    def drill_heatmap(name: str, row: str, date: str | None) -> None:
+        """A surveillance heatmap's cell double-clicked: its series over time, as a step (``<name>_drill =
+        name.drill(row, date)``, the row by its name), shown at once."""
+        from ..calls import make_call
+        from ..codec import Ref
+
+        session = current()
+        try:
+            row = session[name]._row(row)
+            session.run(make_call("pymetrix:surveillance_heatmap.drill", Ref(name), output=f"{name}_drill", row=row, date=date))
+        except Exception as exc:
+            Qt.QMessageBox.critical(window, *titled("Could not drill down to the series", str(exc)))
+            refresh()
+            return
+        refresh()
+        show_object(f"{name}_drill")
+
+    window.drill_heatmap = drill_heatmap
 
     def place_note(name: str, tab: str, figure: Any, panel: int, x: Any, y: float) -> None:
         """Add a note where the figure was clicked: the dialog opens with the panel, date and value filled in."""

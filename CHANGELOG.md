@@ -9,6 +9,12 @@ Lags of 1 or more give the same results as before.
 
 ### Added
 
+- **Drill down from a surveillance heatmap's cell to its series.** `SurveillanceHeatmap.drill(row, date)` draws that
+  row over every date, normalised as the cells are coloured, with the thresholds and the date marked, and below it the
+  indicator's readings (a group's members; the rows the composite is made of); the footnote gives the cell's values.
+  In the app, double-clicking a cell of the heatmap or of its Normalised, Readings or Latest tables runs it as a step
+  (`hm_drill = hm.drill(...)`) and opens the figure. Nothing else changes.
+
 - **Surveillance heatmap tables ruled between their groups.** The heatmap's tables (Normalised and Latest) carry the
   chart's lines between the groups of indicators and above the composite (`Table.separators`, kept when the result is
   saved), and the app's window, Word, Excel and HTML reports draw them as a line above each group's first row (in the

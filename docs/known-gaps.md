@@ -303,7 +303,8 @@ blocking you, say so: that is how priorities get set.
   frequency is shown in its own period, as before); a window longer than a series' history leaves it blank rather than shortening the window; the
   composite's PCA weights come from the periods where every series is observed; the heatmap is a picture in reports,
   with its tables coloured cell by cell and ruled between the groups, as in the app's window (where a sorted table
-  keeps its colours but not the lines); there is no interactive drill-down from a cell to its series. K-means uses
+  keeps its colours but not the lines); the drill-down from a cell (`drill`, a double-click in the app) is a figure
+  of that row alone, not of the cells around it, and a reading's release date is not shown in it. K-means uses
   Euclidean distances only (no k-medoids, Gaussian mixtures or other linkages), drops or refuses dates with missing
   values rather than imputing them, and its silhouette is O(n²) in memory (fine to some thousands of dates). The
   standing functions (`movzscore`...) have no derivative and no centred forms; `movquantile` has no expanding form.

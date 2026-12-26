@@ -381,3 +381,37 @@ def test_reports_draw_the_groups_lines(tmp_path, suffix):
     else:
         text = path.read_text(encoding="utf-8")
         assert text.count("<tr style='border-top:2px solid #444'>") == 3
+
+
+# -- drill-down from a cell to its series ------------------------------------------------------------------------------
+
+
+def test_drill_down_from_a_cell_to_its_series():
+    """drill(row, date): the row's normalised history with the thresholds and the date marked; below, an indicator's
+    readings, a group's members or what the composite is made of; the row by its name or its label."""
+    from pymetrix.figures import Line, Rule
+
+    data = _monthly()
+    groups = {"activity": ["ip", "retail", "pmi"], "labour": ["unemp"], "financial": ["spread"]}
+    hm = surveillance_heatmap(data, NAMES, "zscore", window=24, groups=groups, last=6, thresholds=(-1, 1), labels={"ip": "Industrial production"})
+    date = str(hm.values.columns[2])
+    fig = hm.drill("Industrial production", date)  # by its label as shown
+    top, below = fig.panels
+    lines = [layer for layer in top.layers if isinstance(layer, Line)]
+    pd.testing.assert_series_equal(lines[0].y, hm.history["ip"], check_names=False)
+    rules = [layer for layer in top.layers if isinstance(layer, Rule)]
+    assert {r.y for r in rules if not r.vertical} == {-1.0, 1.0, 0.0} and [str(r.y) for r in rules if r.vertical] == [date]
+    reading = next(layer for layer in below.layers if isinstance(layer, Line))
+    pd.testing.assert_series_equal(reading.y, data.frame["ip"].loc[hm.history.index], check_names=False)
+    assert f"At {date}" in fig.footnote and f"{hm.history.loc[hm._date(date), 'ip']:.2f}" in fig.footnote
+    assert fig.title == f"Industrial production at {date}"
+    members = [layer.label for layer in hm.drill("activity (average)", date).panels[1].layers if isinstance(layer, Line)]
+    assert members == ["Industrial production", "retail", "pmi"]
+    parts = [layer.label for layer in hm.drill("Composite").panels[1].layers if isinstance(layer, Line)]
+    assert parts == ["activity (average)", "labour (average)", "financial (average)"]
+    assert "Flipped" in surveillance_heatmap(data, NAMES, "zscore", window=24, higher_is_worse={"ip": False}).drill("ip").footnote
+    with pytest.raises(PyMetrixError, match="no row 'nope'"):
+        hm.drill("nope")
+    with pytest.raises(PyMetrixError, match="no date 1990-01"):
+        hm.drill("ip", "1990-01")
+    hm.drill("ip", date).draw()

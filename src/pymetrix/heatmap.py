@@ -417,6 +417,8 @@ class SurveillanceHeatmap:
     leaves: tuple[str, ...] = ()
     bands: pd.DataFrame | None = None
     provenance: Any = None
+    readings: pd.DataFrame | None = None  # every date's readings (before normalising), dates down the side, for drill
+
 
     # the charts plot_data gives the numbers of: kind -> method
     plot_kinds: ClassVar[Mapping[str, str]] = {"heatmap": "plot", "latest": "latest_plot", "dendrogram": "dendrogram"}
@@ -628,6 +630,80 @@ class SurveillanceHeatmap:
         layer = replace(layer, separators=tuple(self._separators()))
         return Figure((Panel((layer,), legend=False),), title="Latest readings", width=4.2,
                       height=max(2.6, min(10.0, 0.3 * len(frame) + 1.4)))
+
+    def _row(self, row: str) -> str:
+        """A row by its name or by its label as shown ({"gip": "Industrial production"})."""
+        if row in self.history.columns:
+            return row
+        by_label = {label: name for name, label in zip(self.history.columns, self._shown(self.history.columns))}
+        if row in by_label:
+            return by_label[row]
+        raise NotFoundError(f"no row {row!r} in the heatmap; rows: {', '.join(self._shown(self.history.columns))}")
+
+    def _date(self, date: Any) -> Any:
+        """A date of the heatmap's calendar, given as text or a period."""
+        index = self.history.index
+        found = [d for d in index if str(d) == str(date)]
+        if not found:
+            try:
+                found = [index[index.get_loc(pd.Period(str(date), freq=index.freq))]] if isinstance(index, pd.PeriodIndex) else []
+            except (KeyError, ValueError):
+                found = []
+        if not found:
+            raise NotFoundError(f"no date {date} in the heatmap: it runs from {index[0]} to {index[-1]}")
+        return found[0]
+
+    @api("pymetrix:surveillance_heatmap.drill")
+    def drill(self, row: str, date: Any = None) -> Figure:
+        """Drill down from a cell to its series: ``row`` (an indicator, a group's average or the composite, by name or
+        as the heatmap labels it) over every date, normalised as the heatmap colours it, with the thresholds and
+        ``date`` (the cell's) marked. Below, for an indicator its readings themselves; for a group's average its
+        members; for the composite the rows it is made of (the groups' averages, or the series). The footnote gives
+        the cell's values (Data → Surveillance heatmap, double-click a cell)."""
+        from .figures import Figure, Line, Panel, Rule
+
+        name = self._row(row)
+        shown = self._shown([name])[0]
+        kind = self.kinds.get(name, "series")
+        when = None if date is None else self._date(date)
+        centre, _, _ = self._scale()
+        marks: list[Any] = [Rule(float(t), style=":", color="#888888") for t in self.spec.thresholds]
+        if centre is not None:
+            marks.append(Rule(float(centre)))
+        if when is not None:
+            marks.append(Rule(when, style="--", color="#444444", vertical=True))
+        top = Panel((Line(self.history[name], shown, color="#0072B2", width=1.8), *marks), title=f"{shown}: {self.label}",
+                    legend=False)
+        if kind == "series" and self.readings is not None and name in self.readings.columns:
+            below = Panel((Line(self.readings[name], shown, color="#333333"),
+                           *([Rule(when, style="--", color="#444444", vertical=True)] if when is not None else [])),
+                          title=f"{shown}: the readings", legend=False)
+        else:
+            if kind == "group":
+                members = [n for n, g in self.groups.items() if g == self.groups.get(name) and self.kinds.get(n) == "series"]
+                what = "its members"
+            else:
+                members = [n for n, k in self.kinds.items() if k == ("group" if any(k == "group" for k in self.kinds.values()) else "series")]
+                what = "what it averages" if self.spec.composite_rule == "equal" else "its series"
+            palette = ("#E69F00", "#009E73", "#CC79A7", "#56B4E9", "#D55E00", "#F0E442", "#999999")
+            lines = tuple(Line(self.history[m], self._shown([m])[0], color=palette[k % len(palette)], width=1.2)
+                          for k, m in enumerate(members))
+            below = Panel((*lines, *marks), title=f"{shown}: {what}, normalised", legend=True)
+        notes = []
+        if when is not None:
+            value = self.history[name].get(when, np.nan)
+            words = [f"At {when}: {self.label} {value:.2f}" if np.isfinite(value) else f"At {when}: no value"]
+            if kind == "series" and self.readings is not None and name in self.readings.columns:
+                reading = self.readings[name].get(when, np.nan)
+                if np.isfinite(reading):
+                    words.append(f"reading {reading:.4g}")
+            notes.append("; ".join(words) + ".")
+        if name in self._flipped:
+            notes.append("Flipped (higher is better): the normalised value runs the other way from the readings.")
+        from .figures import _notes
+
+        return Figure((top, below), title=f"{shown}" + (f" at {when}" if when is not None else ""), height=5.6,
+                      footnote=_notes(*notes) if notes else "")
 
     def dendrogram(self) -> Figure:
         """The clustering of the rows by their correlations (when ``order="cluster"``): average linkage on
@@ -875,7 +951,8 @@ def _draw(spec: SurveillanceSpec, data: Any, span: tuple[Any, Any] | None, regim
                            "shown": f"{values.columns[0]} to {values.columns[-1]}",
                            "cells without a value": f"{int(cells.isna().to_numpy().sum())} of {cells.size}",
                            **({"release calendar": getattr(calendar, "source", "") or "given"} if calendar is not None else {})})
-    return SurveillanceHeatmap(spec, values, raw_shown, latest, history, weights, row_group, kinds, tree, leaves, bands, prov)
+    return SurveillanceHeatmap(spec, values, raw_shown, latest, history, weights, row_group, kinds, tree, leaves, bands, prov,
+                               raw[names].copy())
 
 
 def _pca_weights(z: pd.DataFrame) -> pd.Series:
