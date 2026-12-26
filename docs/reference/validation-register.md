@@ -4,7 +4,7 @@
 
 Each row is one test that checks an estimator or function against something outside pymetrix: a library, another program's recorded output, a published table, a closed form, a hand calculation or recovery from simulation. [The validation page](../validation.md) describes the kinds of reference and the tolerances. "Default" tolerance is NumPy's `allclose` (relative 1e-5, absolute 1e-8). The extras are what the test needs beyond the core install (`pip install "pymetrix[...]"`); "test only" libraries are references, not dependencies.
 
-567 checks of 292 estimators and functions; 15 public estimators have no outside reference yet (rows with reference "none").
+569 checks of 294 estimators and functions; 15 public estimators have no outside reference yet (rows with reference "none").
 
 | Estimator or function | Reference | What is compared | Tolerance | Test | Extras |
 | --- | --- | --- | --- | --- | --- |
@@ -185,6 +185,7 @@ Each row is one test that checks an estimator or function against something outs
 | `Equation` | hand recursion | weighted AR dynamic forecast variance | 1e-10 | `tests/test_sweep_numerical.py::test_weighted_autoregression_propagates_each_period_variance_with_its_own_weight` |  |
 | `Equation` | statsmodels WLS | log likelihood, AIC, BIC under rescaled weights | 1e-10 | `tests/test_sweep_numerical.py::test_weighted_likelihood_is_in_observation_units` |  |
 | `Equation` | statsmodels WLS get_prediction with future weights | weighted forecast standard errors, static and dynamic | 1e-10 | `tests/test_sweep_numerical.py::test_wls_forecast_se_uses_future_weights_in_target_units` |  |
+| `evaluate_tail_models` | hand calculation: each forecast rebuilt from the targets known at its origin (empirical quantile; quantile regression; a common-intercept quantile regression for a large penalty) | historical, country and pooled tail forecasts at past-only origins | 1e-8 | `tests/test_tail_evaluation.py::test_each_models_forecast_by_hand` |  |
 | `event_study` | linearmodels PanelOLS (entity and time effects, clustered by entity, group_debias) | leads and lags and their standard errors | 1e-10 | `tests/test_outside_references.py::test_the_event_study_is_panelols_with_two_way_effects` | panel |
 | `event_study` | recovery from simulation (the policy_panel example, true effect 2) | leads near zero, lags near the true effect | 3 s.e. | `tests/test_treatment.py::test_the_policy_panel_and_its_event_study` |  |
 | `event_windows` | hand-built cases (Bussiere and Fratzscher 2006) | target, sample and status | exact | `tests/test_signals.py::test_event_windows_by_hand` |  |
@@ -252,6 +253,7 @@ Each row is one test that checks an estimator or function against something outs
 | `johansen` | statsmodels coint_johansen | pymetrix's own reduced-rank computation without seasons or restricted constant: trace, max-eig and critical values, det_order -1, 0, 1 | 1e-8 | `tests/test_johansen_terms.py::test_the_computation_matches_statsmodels_without_the_options` |  |
 | `johansen` | Published: Johansen and Juselius (1990), Danish money demand (H1*) | trace statistics with centred seasonal dummies and a restricted constant, against those implied by the published eigenvalues | 0.015 (the eigenvalues' four decimals) | `tests/test_replication_johansen_juselius.py::test_the_rank_tests_trace_statistics` |  |
 | `johansen` | statsmodels coint_johansen | trace and maximum eigenvalue statistics, eigenvalues | default | `tests/test_vecm.py::test_johansen_matches_statsmodels` |  |
+| `joint_tail_frequencies` | SciPy's bivariate normal distribution function (scipy.stats.multivariate_normal.cdf) at the two 5% quantiles | joint breach frequencies of independent and correlated draws with identical margins | three binomial standard errors | `tests/test_tail_evaluation.py::test_independent_and_correlated_draws_with_identical_margins` |  |
 | `JointDisaggregation` | none | no outside implementation of joint multivariate disaggregation to compare with: checked against GLS written out in the test for given Sigma and rho, against each component's own fit (matched to tempdisagg) where the likelihood separates, and by Monte Carlo |  |  |  |
 | `kaplan_meier` | statsmodels PHReg, SurvfuncRight | estimates with entry times, strata and clusters | 1e-12 | `tests/test_survival.py::test_entry_strata_and_clusters_against_statsmodels` |  |
 | `kaplan_meier` | published (Freireich data) and statsmodels SurvfuncRight | survival curve and standard errors | 5e-5 | `tests/test_survival.py::test_freireich_published_and_statsmodels` |  |

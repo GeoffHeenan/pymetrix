@@ -3976,6 +3976,34 @@ reverse_stress(loss, target=-4.0, instruments=["gdp"]).shocks              # gdp
 reverse_stress(lambda s: loss(s, False), target=-4.0, instruments=["gdp"]).shocks   # gdp 2.0: first round only
 ```
 
+## Tail forecasts on a panel against simpler baselines
+
+Before a pooled or conditional tail model replaces a simpler one, score both the way a forecaster would meet them:
+from rolling origins, on data known at each origin. `evaluate_tail_models` does this for a panel at one quantile:
+
+```python
+from pymetrix import evaluate_tail_models
+
+ev = evaluate_tail_models(panel, "g", ["fci"], origins=("2004Q1", "2018Q4"), horizons=(1, 4), level=0.05,
+                          penalties=(1, 10), release_lags={"c7": 1}, min_obs=20)
+ev.decision()      # each model against the historical quantile: "improves" only if the band is below zero
+ev.coverage()      # hit rates and Kupiec's test
+ev.exclusions      # the cells left out, by country and reason (no outcome, too little history, ...)
+ev.joint("pooled") # how often several countries breached together, against independence
+```
+
+The models are the historical quantile (the reference), the pooled historical quantile, a quantile regression per
+country, and the pooled regression with country fixed effects at each pooling strength (`penalties`, an L1 penalty on
+the fixed effects). Every model is re-estimated at each origin on the targets observed by then; a country that
+publishes late (`release_lags`) conditions on older data, and a country that starts late enters once it has
+`min_obs` past targets. Only cells every model forecast are scored, and the bands come from a moving-block bootstrap
+of the origins. `benchmarks/tail_models.py` runs it on three simulated panels; the results, and why no new estimator
+was adopted, are in [docs/design/tail-model-benchmark.md](design/tail-model-benchmark.md).
+
+Several series' marginal tail quantiles do not make a joint scenario with the same probability. Given joint draws,
+`joint_tail_frequencies(draws, {"gdp": -2, "credit": -5})` reports each series' breach frequency, the frequency of
+all breaching together and what independence would give.
+
 ## Estimation by simulation
 
 ```python

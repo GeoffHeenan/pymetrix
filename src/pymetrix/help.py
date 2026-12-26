@@ -1257,6 +1257,33 @@ add_topic("reverse-stress", "Reverse stress tests and feedback", """
     """, ("Breuer, T., Jandacka, M., Rheinberger, K. and Summer, M. (2009). How to find plausible, severe, and useful stress scenarios. International Journal of Central Banking 5(3), 205-224.",
           "Kraft, D. (1988). A software package for sequential quadratic programming. DFVLR-FB 88-28, Deutsche Forschungs- und Versuchsanstalt fur Luft- und Raumfahrt."),
           ("at-risk", "fan-charts"))
+add_topic("tail-model-evaluation", "Tail forecasts on a panel against simpler baselines", """
+    Whether a tail model earns its place is a forecasting question: does it beat a simpler one from origins where only
+    the past was known? evaluate_tail_models(data, "g", ["fci"], origins=("2004Q1", "2018Q4"), horizons=(1, 4),
+    level=0.05, penalties=(1, 10)) answers it for a panel. At each origin and horizon it fits, on the targets known by
+    then, the historical quantile (each country's past outcomes), the pooled historical quantile, a quantile regression
+    per country and the pooled regression with a fixed effect per country (no penalty, then each penalty: the pooling
+    strength, an L1 penalty on the fixed effects), and forecasts each country's quantile. release_lags={"c7": 1}
+    makes a country that publishes late condition on its data of that many periods before; a country with fewer than
+    min_obs past targets, no outcome or a missing regressor is left out of that cell and counted by reason in
+    exclusions, so that every model is scored on the same cells.
+
+    losses() gives each model's mean quantile (pinball) loss and its difference from the reference (reference=, the
+    historical quantile by default) with a 90% band from a moving-block bootstrap of the origins, which keeps every
+    country of an origin together; decision() says a model "improves" only when the whole band is below zero, and
+    otherwise keeps the reference. coverage() gives hit rates with Kupiec's test, by_entity() the losses country by
+    country, pooling() the country and pooled models side by side, and joint(model) how often at least k countries
+    breached together, against what independent breaches would give.
+
+    A set of marginal tail quantiles is not a joint scenario: two series at their 5% quantiles together can be far
+    rarer, or far less rare, than 5%. joint_tail_frequencies(draws, {"gdp": -2, "credit": -5}) counts, in joint draws
+    of several variables (a simulation's paths, a scenario density's draws), how often each breaches its threshold,
+    how often all do, and the product of the marginal frequencies for comparison; levels={"gdp": 0.05} uses each
+    series' own quantile instead.
+    """, ("Koenker, R. (2004). Quantile regression for longitudinal data. Journal of Multivariate Analysis 91(1), 74-89.",
+          "Kupiec, P. H. (1995). Techniques for verifying the accuracy of risk measurement models. Journal of Derivatives 3(2), 73-84.",
+          "Kunsch, H. R. (1989). The jackknife and the bootstrap for general stationary observations. Annals of Statistics 17(3), 1217-1241."),
+          ("at-risk", "density-evaluation", "reverse-stress"))
 add_topic("density-evaluation", "Evaluating density forecasts", """
     A density forecast says how likely each outcome is, not just which is most likely.
     Judging it needs a backtest (Forecast → Evaluate → Backtest…) of a model whose

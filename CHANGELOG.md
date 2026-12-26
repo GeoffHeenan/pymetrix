@@ -58,6 +58,14 @@ Lags of 1 or more give the same results as before.
   damping=, tol=, max_iter=)` iterates second-round effects to a fixed point with a residual trace, marking a run that
   stops at the limit as not converged; `feedback=False` gives the first round only. Both are recorded calls.
 
+- **Tail forecasts on a panel against simpler baselines** (issue #33). `evaluate_tail_models(data, outcome,
+  regressors, origins=, horizons=, level=, penalties=, release_lags=)` scores the historical quantile, the pooled
+  historical quantile, country-by-country quantile regressions and the pooled fixed-effects regression at each
+  pooling strength from past-only rolling origins, on the cells every model forecast (the rest counted by reason),
+  with moving-block bootstrap bands, hit rates, a decision against the reference and joint breaches across
+  countries. `joint_tail_frequencies(draws, thresholds)` gives marginal and joint breach frequencies of joint draws.
+  A benchmark on simulated panels (`benchmarks/tail_models.py`) adopts no new estimator.
+
 ### Fixed
 
 - **Johansen tests with no lagged differences used the current levels (results change).** With `lags=0`,

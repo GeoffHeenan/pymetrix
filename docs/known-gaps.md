@@ -591,6 +591,11 @@ an audit of the nowcasting workflow against central-bank practice):
   argument cannot be encoded, so in a session the step is recorded as its code (which replays) rather than as a
   call. `iterate_feedback` is a damped fixed-point iteration with no acceleration (Anderson, Newton) and one damping
   for every element of the state. There is no dialog for either.
+- **Tail model evaluation on a panel** (`evaluate_tail_models`, issue #33) scores one quantile's loss only (no CRPS
+  or log score of the at-risk distributions), takes fixed publication lags but not real-time vintages, has no
+  correction for comparing several models (its "improves" is a screen, not a test controlling the error rate; no
+  model confidence set), and has no dialog. Its benchmark (docs/design/tail-model-benchmark.md) is on simulated
+  panels; a run on a real cross-country panel is still to come.
 
 ## Inference and model selection
 

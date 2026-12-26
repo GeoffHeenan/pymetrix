@@ -211,7 +211,8 @@ GROUPS: dict[str, Group] = {
     "forecast": Group(
         "Forecasting & forecast evaluation",
         modules=("pymetrix.forecasting", "pymetrix.stats.evaluation", "pymetrix.stats.forecast", "pymetrix.stats.signals",
-                 "pymetrix.quantile_risk", "pymetrix.fan_charts", "pymetrix.reverse_stress"),
+                 "pymetrix.quantile_risk", "pymetrix.fan_charts", "pymetrix.reverse_stress",
+                 "pymetrix.tail_evaluation"),
         commands=("AdjustRound", "RunBacktest", "CombineForecasts", "CompareBacktests",
                   "CompareManyForecasts", "CompareRounds", "ConditionalForecast", "Forecast", "MakeFanChart", "MakeRound", "RoundRevisions", "SaveRound", "ScoreRound",
                   "SuperiorPredictiveAbility", "FitAtRisk", "BacktestAtRisk", "EvaluateEarlyWarning", "PlotBacktests",
