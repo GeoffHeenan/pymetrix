@@ -1,0 +1,13 @@
+{"bmx": {"series": [
+ {"idSerie": "SF43718", "titulo": "Exchange rate Pesos per US dollar FIX", "datos": [
+  {"fecha": "02/01/2024", "dato": "16.9220"}, {"fecha": "03/01/2024", "dato": "17.0005"},
+  {"fecha": "04/01/2024", "dato": "N/E"}, {"fecha": "05/01/2024", "dato": "16.9437"}]},
+ {"idSerie": "SF61745", "titulo": "Target for the Overnight Interbank Interest Rate", "datos": [
+  {"fecha": "02/01/2024", "dato": "11.25"}, {"fecha": "03/01/2024", "dato": "11.25"},
+  {"fecha": "04/01/2024", "dato": "11.25"}, {"fecha": "05/01/2024", "dato": "11.25"}]},
+ {"idSerie": "SP1", "titulo": "National Consumer Price Index", "datos": [
+  {"fecha": "01/01/2024", "dato": "133.555"}, {"fecha": "01/02/2024", "dato": "133.681"}, {"fecha": "01/03/2024", "dato": "134.065"}]},
+ {"idSerie": "SF43707", "titulo": "International reserves", "datos": [
+  {"fecha": "05/01/2024", "dato": "212,985.4"}, {"fecha": "12/01/2024", "dato": "213,456.7"},
+  {"fecha": "19/01/2024", "dato": "213,500.0"}]}
+]}}

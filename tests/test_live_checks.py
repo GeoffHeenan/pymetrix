@@ -129,6 +129,8 @@ def test_secrets_never_reach_a_message_or_a_recorded_response(monkeypatch):
     rec.record("https://api.stlouisfed.org/fred/series?api_key=s3cr3tkey0123456789&file_type=json", 400,
                b'{"error_message": "s3cr3tkey0123456789 is not registered"}')
     assert "s3cr3tkey" not in json.dumps(rec.responses)
+    monkeypatch.setenv("BANXICO_TOKEN", "bmxt0ken0123456789")  # Banco de México's token, sent in a header
+    assert lc.redact("Token bmxt0ken0123456789 refused") == "Token *** refused"
 
 
 # -- recording the responses ----------------------------------------------------------------------------------------------
@@ -398,7 +400,7 @@ def test_every_bundled_connector_sdmx_provider_and_catalogue_has_a_check():
     for provider in checked:  # a read, a search of its dataflows and a structure
         names = [c.name for c in providers.SDMX_CHECKS if c.provider == provider]
         assert [n.split()[0] for n in names] == ["read", "search", "structure"], provider
-    assert all(c.needs == ("FRED_API_KEY",) for c in providers.CHECKS if c.needs)
+    assert all(c.needs in (("FRED_API_KEY",), ("BANXICO_TOKEN",)) for c in providers.CHECKS if c.needs)
     assert len({(c.provider, c.name) for c in providers.CHECKS}) == len(providers.CHECKS)  # each named once
 
 
@@ -410,6 +412,7 @@ def test_the_workflow_runs_every_group_weekly_and_by_hand():
     cron = re.search(r'cron: "(\d+) (\d+) \* \* (\d)"', text)
     assert cron and cron.group(1) != "0" and "workflow_dispatch:" in text  # weekly, not on the hour
     assert "fail-fast: false" in text and "continue-on-error: false" in text
+    assert "secrets.BANXICO_TOKEN" in text and "BANXICO_TOKEN: ${{ secrets.BANXICO_TOKEN }}" in text
     assert "secrets.FRED_API_KEY" in text and "GITHUB_STEP_SUMMARY" not in text.split("jobs:")[0]
     assert "live-responses-" in text and "if: failure()" in text
     # no key or address of a person in it

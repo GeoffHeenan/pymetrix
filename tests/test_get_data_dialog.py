@@ -531,24 +531,31 @@ def test_the_rates_group_browses_searches_and_reads_each_series_by_its_own_conne
 
 
 def test_the_emerging_markets_group_browses_searches_every_sgs_series_and_reads(net, qapp, monkeypatch):
-    """Emerging markets: the Banco Central do Brasil, the BCRP and the HKMA in one tree, each series kept with its own
-    scheme (bcb://, bcrp://, hkma://); Source set to the SGS searches every SGS series through its OData service."""
+    """Emerging markets: the Banco Central do Brasil, the BCRP, Banco de México and the HKMA in one tree, each series
+    kept with its own scheme (bcb://, bcrp://, banxico://, hkma://); Source set to the SGS searches every SGS series
+    through its OData service. The key box takes Banco de México's SIE token; the tree needs none."""
     import test_connectors_emerging as E
 
+    from pymetrix import connectors
     from pymetrix.ext import emerging
 
-    def fetch(url):
+    def fetch(url, headers=None):
         for pattern, answer in E.ROUTES:
             if pattern in url:
-                return answer(url)
+                return answer(url, headers) if answer is E._banxico else answer(url)
         raise AssertionError(url)
 
     monkeypatch.setattr(emerging, "_fetch", fetch)
+    monkeypatch.setattr(connectors, "_KEYS", {})
+    monkeypatch.setattr(connectors, "_keychain_get", lambda provider: "")
+    for name in ("BANXICO_API_KEY", "BANXICO_TOKEN"):
+        monkeypatch.delenv(name, raising=False)
     s = Session()
     g = _dialog(s)
     g.set_source("emerging")
     g.wait()
-    assert [g.tree.topLevelItem(i).data(0, 0x0100) for i in range(g.tree.topLevelItemCount())] == ["bcb", "bcrp", "hkma"]
+    assert [g.tree.topLevelItem(i).data(0, 0x0100) for i in range(g.tree.topLevelItemCount())] == ["bcb", "bcrp", "banxico", "hkma"]
+    assert not g.key.isHidden() and g.key_label.text() == "BANXICO API &key"
     g.open_node("hkma")
     g.wait()
     g.open_node("hkma/hibor")
@@ -571,6 +578,22 @@ def test_the_emerging_markets_group_browses_searches_every_sgs_series_and_reads(
     assert g.read() == ["em", "em_2"] and g.last_error == ""
     assert s["em"].names == ["hibor_3m"] and s["em_2"].names == ["s_432"]
     assert "non-commercial" in s["em"].meta.license
+    g.basket.clear()
+    g.open_node("banxico")
+    g.wait()
+    g._tree_activated(g.find_item("banxico://SF43718"))  # pymetrix's list: added without a token
+    g.wait()
+    assert [(d.address, n) for d, n in g.basket] == [("banxico://SF43718", "sf43718")]
+    g.name.setText("mx")
+    assert g.read() == [] and "SIE token" in g.last_error  # reading needs the token
+    g.remember.setChecked(False)
+    g.key.setText(E.TOKEN)
+    g._key_given()  # as leaving the key box does
+    assert connectors.api_key("banxico") == E.TOKEN
+    assert g.read() == ["mx"] and g.last_error == ""
+    assert s["mx"].names == ["sf43718"] and "Banco de México" in s["mx"].meta.license
+    assert E.TOKEN not in repr(s.history)  # the read step is recorded without the token
+    g.wait()  # the key box's answer (the tree filled again) before the dialog goes
 
 
 @pytest.mark.parametrize("entry", ["get_data_qt:get_data"])

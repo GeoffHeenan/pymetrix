@@ -6,8 +6,9 @@ listed together in Data → Get data… (the ``emerging`` catalogue).
     Dataset.read("bcrp://PD04637PD,PD04638PD?start=2024-01")  # Banco Central de Reserva del Perú: interbank USD/PEN, daily
     Dataset.read("bcrp://PN01273PM,PD04722MM")                # BCRPData: CPI inflation (12 months), the policy rate
     Dataset.read("hkma://hibor_overnight,hibor_3m,efb_91d")   # Hong Kong Monetary Authority: HIBOR fixings, EFB yields
+    Dataset.read("banxico://SF43718,SF61745?start=2024-01")   # Banco de México, SIE: FIX USD/MXN, the target rate (daily)
 
-None needs a key. Every read takes codes of one frequency (``start`` and ``end`` are periods or dates, as for
+Only banxico:// needs a key: Banco de México's free SIE token (see below). Every read takes codes of one frequency (``start`` and ``end`` are periods or dates, as for
 statcan://), names each series as ``pymetrix.catalogues.short_name`` makes it from its code (``432`` → ``s_432``,
 ``PD04637PD`` → ``pd04637pd``, ``hibor_3m``), and labels it with the source's title, its units where the source gives
 them, and a source line that carries the source's terms. None of these services states when a value was released or
@@ -42,6 +43,18 @@ hkma://  The Hong Kong Monetary Authority's open API (api.hkma.gov.hk/public/mar
     covered by them; the information may be used for non-commercial purposes only, reproduced accurately, with the
     HKMA identified as its source and its ownership of the intellectual property acknowledged. The HIBOR fixings are
     the Hong Kong Association of Banks' and HONIA the Treasury Markets Association's, as the HKMA's notes say.
+banxico://  Banco de México's SIE (Sistema de Información Económica) REST API (www.banxico.org.mx/SieAPIRest/service/v1,
+    documented there), by series id (``SF43718``, ``SP1``: two letters and a number), up to 20 ids a request (the
+    titles, frequencies and units from ``series/{ids}``, the values from ``series/{ids}/datos/{start}/{end}``, in
+    English: ``locale=en``). Every request needs a token, free from the SIE API's token page
+    (www.banxico.org.mx/SieAPIRest/service/v1/token), sent in the ``Bmx-Token`` header, never in the address: give it
+    as for FRED's key (``pymetrix.connectors.set_api_key("banxico", ...)``, ``BANXICO_API_KEY`` or ``BANXICO_TOKEN`` in
+    the environment, or the API key box of Data → Get data…, which can remember it in the system keychain). Values
+    are text with thousands separators ("1,234.56"); "N/E" (no value) is left out. Fortnightly (quincenal) series are
+    refused: pymetrix has no half-month period. NOT CHECKED: banxico.org.mx could not be reached when this connector
+    was written (2026-12-26), so the endpoints and the answers' shape follow a published client of the API
+    (sie-banxico, on PyPI) and the error answers, the limit of 20 ids a request and the terms of use are unverified;
+    docs/known-gaps.md says what to check. Cite Banco de México as the source.
 """
 
 from __future__ import annotations
@@ -66,7 +79,7 @@ from .rates import _cut, _need, _no_vintage, _number, _one_frequency, _short, _v
 if TYPE_CHECKING:
     from ..data import Dataset
 
-__all__ = ["read_bcb", "read_bcrp", "read_hkma"]
+__all__ = ["read_banxico", "read_bcb", "read_bcrp", "read_hkma"]
 
 BCB_SGS = "https://api.bcb.gov.br/dados/serie/bcdata.sgs"
 BCB_ODATA = "https://www3.bcb.gov.br/sgspub/rest/odata"
@@ -74,6 +87,8 @@ BCB_CKAN = "https://dadosabertos.bcb.gov.br/api/3/action/package_search"
 BCRP_API = "https://estadisticas.bcrp.gob.pe/estadisticas/series/api"
 BCRP_META = "https://estadisticas.bcrp.gob.pe/estadisticas/series/metadata"
 HKMA_API = "https://api.hkma.gov.hk/public/market-data-and-statistics"
+BANXICO_API = "https://www.banxico.org.mx/SieAPIRest/service/v1"
+BANXICO_TOKEN_PAGE = "https://www.banxico.org.mx/SieAPIRest/service/v1/token"
 
 BCB_TERMS = ("Banco Central do Brasil, SGS: Open Data Commons Open Database License (ODbL), as the Bank's open-data portal "
              "states (dadosabertos.bcb.gov.br; opendefinition.org/licenses/odc-odbl); cite the Banco Central do Brasil")
@@ -82,14 +97,18 @@ BCRP_TERMS = ("Banco Central de Reserva del Perú, BCRPData: may be reproduced i
 HKMA_TERMS = ("Hong Kong Monetary Authority, Terms and Conditions of Use (www.hkma.gov.hk/eng/other-information/"
               "terms-and-conditions-of-use/): for non-commercial purposes only, reproduced accurately, with the HKMA identified "
               "as the source; the HKMA owns the intellectual property rights in the information")
+BANXICO_TERMS = ("Banco de México, SIE (Sistema de Información Económica): cite Banco de México as the source; the SIE API "
+                 "needs a personal token (www.banxico.org.mx/SieAPIRest/service/v1/token). Banco de México's terms of use "
+                 "were not checked by pymetrix (banxico.org.mx was unreachable): read them on www.banxico.org.mx before "
+                 "republishing the data")
 
 
-def _fetch(url: str) -> bytes:
-    """GET a URL through the connectors' ``_get`` (its User-Agent, download limit and errors); tests replace this to
-    use recorded responses."""
+def _fetch(url: str, headers: Mapping[str, str] | None = None) -> bytes:
+    """GET a URL through the connectors' ``_get`` (its User-Agent, download limit and errors), with any ``headers``
+    (Banxico's token); tests replace this to use recorded responses."""
     from . import connectors as _connectors
 
-    return _connectors._get(url)
+    return _connectors._get(url, headers) if headers else _connectors._get(url)
 
 
 def _json(url: str) -> Any:
@@ -531,6 +550,168 @@ def read_hkma(source: str, **kw: Any) -> Dataset:
 
 
 # ---------------------------------------------------------------------------------------------
+# Banco de México: the SIE REST API (needs a token)
+
+BANXICO_BATCH = 20  # ids a request (NOT CHECKED: the most the SIE takes, as its documentation is remembered)
+BANXICO_FREQUENCIES = {"diaria": "D", "daily": "D", "semanal": "W", "weekly": "W", "mensual": "M", "monthly": "M",
+                       "bimestral": "2M", "bimonthly": "2M", "trimestral": "Q", "quarterly": "Q", "semestral": "2Q",
+                       "semiannual": "2Q", "biannual": "2Q", "anual": "Y", "annual": "Y", "yearly": "Y"}
+BANXICO_FORTNIGHTLY = ("quincenal", "fortnightly", "biweekly")
+
+
+def _banxico_code(code: str) -> str:
+    text = str(code).strip().upper()
+    if not re.fullmatch(r"S[A-Z]\d{1,7}", text):
+        raise SpecificationError(f"{code!r} is not a Banxico SIE series: give its id, e.g. SF43718 (the FIX exchange rate) "
+                                 "or SP1 (the INPC)")
+    return text
+
+
+def banxico_token() -> str:
+    """Banxico's SIE token: given with ``set_api_key("banxico", ...)``, ``BANXICO_API_KEY`` or ``BANXICO_TOKEN`` in the
+    environment, or remembered in the keychain; a SpecificationError that says how to get one when there is none."""
+    import os
+
+    from ..connectors import api_key
+
+    token = api_key("banxico") or os.environ.get("BANXICO_TOKEN", "").strip()
+    if not token:
+        raise SpecificationError(
+            f"banxico:// needs Banco de México's SIE token (free, from {BANXICO_TOKEN_PAGE}): set BANXICO_TOKEN (or "
+            "BANXICO_API_KEY) in the environment, enter it in Data → Get data… (Emerging markets), or call "
+            "pymetrix.connectors.set_api_key('banxico', ...). It is kept for this session only unless you choose to "
+            "remember it in the system keychain, and never in a script, project, log or the cache")
+    return token
+
+
+def _banxico_json(url: str, token: str, what: str) -> list[dict[str, Any]]:
+    """The ``bmx.series`` of the SIE's answer to ``url``, asked with the token in the ``Bmx-Token`` header; a refusal
+    as a SpecificationError (a token refused, a series it does not know) or a ConnectionError (anything else), with
+    the token never in the message."""
+    from ..connectors import _redact_secrets
+
+    try:
+        raw = _fetch(url, {"Bmx-Token": token, "Accept": "application/json"})
+    except ConnectionError as exc:
+        text = _redact_secrets(str(exc), values=(token,))
+        if re.search(r"HTTP 40[13]\b", text):
+            raise SpecificationError(f"Banco de México's SIE refused the token ({text}): check it, or get a new one at "
+                                     f"{BANXICO_TOKEN_PAGE}") from None
+        if "HTTP 404" in text:
+            raise SpecificationError(f"Banco de México's SIE has no {what} ({text})") from None
+        if "HTTP 429" in text:
+            raise ConnectionError(f"Banco de México's SIE refused more requests for now (its limits per token): wait a few "
+                                  f"minutes ({text})") from None
+        raise ConnectionError(text) from None
+    try:
+        found = json.loads(raw)
+    except json.JSONDecodeError:
+        raise ConnectionError(f"Banco de México's SIE did not answer with JSON for {what} ({url})") from None
+    if isinstance(found, dict) and isinstance(found.get("error"), dict):  # {"error": {"mensaje": ..., "detalle": ...}}
+        err = found["error"]
+        said = _redact_secrets(" ".join(str(err.get(k) or "") for k in ("mensaje", "detalle")).strip(), values=(token,))
+        if re.search(r"token", said, re.IGNORECASE):
+            raise SpecificationError(f"Banco de México's SIE refused the token: {said} (get one at {BANXICO_TOKEN_PAGE})")
+        raise SpecificationError(f"Banco de México's SIE refused {what}: {said} ({url})")
+    series = ((found or {}).get("bmx") or {}).get("series") if isinstance(found, dict) else None
+    if not isinstance(series, list):
+        raise ConnectionError(f"Banco de México's SIE answered without bmx.series for {what} ({url})")
+    return [s for s in series if isinstance(s, dict)]
+
+
+def _banxico_batches(codes: list[str]) -> list[list[str]]:
+    return [codes[i:i + BANXICO_BATCH] for i in range(0, len(codes), BANXICO_BATCH)]
+
+
+def banxico_series(codes: list[str], token: str | None = None) -> dict[str, dict[str, Any]]:
+    """The SIE's own description of ``codes`` (``titulo``, ``periodicidad``, ``unidad``, ``cifra``, ``fechaInicio``,
+    ``fechaFin``, ``versionada``), by id, in English; an id it does not know is left out."""
+    if not codes:
+        return {}
+    token = token or banxico_token()
+    out: dict[str, dict[str, Any]] = {}
+    for batch in _banxico_batches(codes):
+        url = f"{BANXICO_API}/series/{','.join(batch)}?locale=en"
+        for s in _banxico_json(url, token, f"series {', '.join(batch)}"):
+            if s.get("idSerie"):
+                out[str(s["idSerie"]).upper()] = s
+    return out
+
+
+def _banxico_day(text: Any) -> pd.Timestamp | None:
+    found = re.fullmatch(r"(\d\d)/(\d\d)/(\d{4})", str(text or "").strip())
+    return pd.Timestamp(int(found.group(3)), int(found.group(2)), int(found.group(1))) if found else None
+
+
+def _banxico_frequency(code: str, meta: Mapping[str, Any]) -> str | None:
+    said = str(meta.get("periodicidad") or "").strip().lower()
+    if said in BANXICO_FORTNIGHTLY:
+        raise SpecificationError(f"{code} is a fortnightly (quincenal) series, which pymetrix has no period for: read its "
+                                 "monthly counterpart (the INPC's is SP1)")
+    return BANXICO_FREQUENCIES.get(said)
+
+
+def _banxico_values(rows: list[Any], freq: str | None) -> pd.Series:
+    """The SIE's ``datos`` (``{"fecha": "dd/mm/yyyy", "dato": "1,234.56"}``; "N/E" where there is no value) as a series
+    of ``freq`` periods (a month or quarter dated by its first day), without the missing values."""
+    pairs = [(_banxico_day(r.get("fecha")), r.get("dato")) for r in rows if isinstance(r, dict)]
+    pairs = [(d, _number(v)) for d, v in pairs if d is not None]
+    dates = [d for d, _v in pairs]
+    if freq is None:
+        from .connectors import _from_dates
+
+        freq = _from_dates(pd.DatetimeIndex(dates)).freqstr if dates else "D"
+    kind = {"2Q": "Q", "2M": "M"}.get(freq, freq)  # a half year or two months: the quarter or month it starts
+    index = pd.PeriodIndex([pd.Period(d, freq=kind) for d in dates], freq=kind) if dates else pd.PeriodIndex([], freq=kind)
+    out = pd.Series([v for _d, v in pairs], index=index, dtype=float)
+    return out[~out.index.duplicated(keep="last")].dropna().sort_index()
+
+
+def read_banxico(source: str, **kw: Any) -> Dataset:
+    """``banxico://SF43718,SF61745?start=2024-01``: Banco de México series by their SIE ids, of one frequency, 20 ids a
+    request, named ``sf43718``... (as ``short_name`` names a code); needs the SIE's free token (``banxico_token``)."""
+    codes, query = _address(source, "banxico")
+    _need(codes, "banxico", "SF43718,SF61745")
+    _no_vintage("banxico", kw, query)
+    start, end = _bounds(query, kw)
+    wanted = list(dict.fromkeys(_banxico_code(c) for c in codes))
+    token = banxico_token()
+    described = banxico_series(wanted, token)
+    unknown = [c for c in wanted if c not in described]
+    if unknown:
+        raise SpecificationError(f"Banco de México's SIE has no series {', '.join(unknown)}")
+    freqs = {c: _banxico_frequency(c, described[c]) for c in wanted}
+    known = {c: f for c, f in freqs.items() if f}
+    _one_frequency({c: {"2Q": "Q", "2M": "M"}.get(f, f) for c, f in known.items()})
+    rows: dict[str, list[Any]] = {}
+    for batch in _banxico_batches(wanted):
+        if start or end:  # the SIE takes a range with both ends
+            lo = start or "1900-01-01"
+            hi = end or date.today().isoformat()
+            url = f"{BANXICO_API}/series/{','.join(batch)}/datos/{lo}/{hi}?locale=en"
+        else:
+            url = f"{BANXICO_API}/series/{','.join(batch)}/datos?locale=en"
+        for s in _banxico_json(url, token, f"series {', '.join(batch)}"):
+            rows[str(s.get("idSerie") or "").upper()] = s.get("datos") or []
+    columns: dict[str, pd.Series] = {}
+    variables: dict[str, Variable] = {}
+    found_freqs: dict[str, str] = {}
+    for code in wanted:
+        meta = described[code]
+        values = _banxico_values(rows.get(code, []), freqs[code])
+        found_freqs[code] = freqs[code] or values.index.freqstr
+        name = _short(code)
+        columns[name] = _cut(values, start, end)
+        title = str(meta.get("titulo") or f"SIE series {code}")
+        variables[name] = _variable(name, title, str(meta.get("unidad") or ""), f"Banco de México, SIE, series {code} "
+                                    f"({title}). {BANXICO_TERMS}", code,
+                                    extra={"banxico": {k: meta.get(k, "") for k in ("periodicidad", "cifra", "unidad",
+                                                                                     "fechaInicio", "fechaFin", "versionada")}})
+    _one_frequency({c: {"2Q": "Q", "2M": "M"}.get(f, f) for c, f in found_freqs.items()})
+    return _frame(columns, variables, f"Banco de México, SIE: {', '.join(wanted)}", BANXICO_TERMS)
+
+
+# ---------------------------------------------------------------------------------------------
 # Ready-made entries of the Get data group (the codes checked against each service on 2026-12-21)
 
 # (code, title, units, frequency)
@@ -566,15 +747,34 @@ BCRP_ENTRIES = (
     ("PD04701XD", "Copper price, London", "US cents per pound", "Daily"),
     ("PN01652XM", "Copper price, LME, period average", "US cents per pound", "Monthly"),
 )
+# NOT CHECKED against the SIE (banxico.org.mx was unreachable on 2026-12-26): ids, titles and units as Banxico's SIE is
+# remembered; the emerging live check describes each (checks/live/providers.py), so a wrong one shows there
+BANXICO_ENTRIES = (
+    ("SF61745", "Target for the overnight interbank interest rate (monetary policy rate)", "percent", "Daily"),
+    ("SF331451", "TIIE de fondeo, overnight funding rate (TIIE de Fondeo a un día hábil)", "percent", "Daily"),
+    ("SF43783", "Interbank equilibrium interest rate (TIIE), 28 days", "percent", "Daily"),
+    ("SF43878", "Interbank equilibrium interest rate (TIIE), 91 days", "percent", "Daily"),
+    ("SF111916", "Interbank equilibrium interest rate (TIIE), 182 days", "percent", "Daily"),
+    ("SF43718", "FIX exchange rate, pesos per US dollar", "pesos per US dollar", "Daily"),
+    ("SF60653", "Exchange rate to settle US dollar obligations (published in the DOF)", "pesos per US dollar", "Daily"),
+    ("SF43936", "Cetes 28 days, primary auction yield", "percent", "Weekly"),
+    ("SF43707", "International reserves", "US$ million", "Weekly"),
+    ("SP1", "Consumer price index (INPC), general", "index (second half of July 2018 = 100)", "Monthly"),
+    ("SP30578", "Consumer price index (INPC), annual inflation", "percent", "Monthly"),
+    ("SP74625", "Core consumer price index (INPC subyacente)", "index (second half of July 2018 = 100)", "Monthly"),
+    ("SR16734", "Global indicator of economic activity (IGAE)", "index (2018 = 100)", "Monthly"),
+)
 
 
 register_reader("bcb", read_bcb, Connector("Banco Central do Brasil (SGS)", "SGS codes of one frequency, e.g. 432,11",
                                            "start", "end"))
 register_reader("bcrp", read_bcrp, Connector("Banco Central de Reserva del Perú (BCRPData)",
                                              "BCRPData codes of one frequency, e.g. PD04637PD,PD04638PD", "start", "end"))
+register_reader("banxico", read_banxico, Connector("Banco de México (SIE; needs a free token)",
+                                                   "SIE ids of one frequency, e.g. SF43718,SF61745", "start", "end"))
 register_reader("hkma", read_hkma, Connector("Hong Kong Monetary Authority (open API)",
                                              "pymetrix's codes, e.g. hibor_overnight,hibor_3m,efb_91d", "start", "end"))
 
 from ..catalogues import _BY_CODE  # noqa: E402  (their series are named as short_name names them: Get data writes no names)
 
-_BY_CODE.update({"bcb", "bcrp", "hkma"})
+_BY_CODE.update({"bcb", "bcrp", "hkma", "banxico"})

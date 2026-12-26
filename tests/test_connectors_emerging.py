@@ -1,7 +1,8 @@
-"""Emerging markets (pymetrix.ext.emerging and the ``emerging`` catalogue of Data → Get data…): bcb://, bcrp:// and
-hkma://, read from recorded responses (tests/fixtures/connectors/emerging: each service's own answer, recorded on
-2026-12-21 and cut to a few days or series), and the group's tree, search, descriptions and reads. Nothing here uses
-the network."""
+"""Emerging markets (pymetrix.ext.emerging and the ``emerging`` catalogue of Data → Get data…): bcb://, bcrp://,
+hkma:// and banxico://, read from recorded responses (tests/fixtures/connectors/emerging: each service's own answer,
+recorded on 2026-12-21 and cut to a few days or series; Banco de México's ``banxico_*.json`` are written by hand in the
+shape of the SIE's answers, which could not be recorded), and the group's tree, search, descriptions and reads.
+Nothing here uses the network, and no Banxico token: the one used is a stand-in."""
 
 from __future__ import annotations
 
@@ -57,20 +58,44 @@ def _hkma(url: str) -> bytes:
     return (FIX / ("hkma_honia.json" if query.get("segment") == "honia" else "hkma_hibor.json")).read_bytes()
 
 
-ROUTES = [("bcb.gov.br", _bcb), ("estadisticas.bcrp.gob.pe", _bcrp), ("api.hkma.gov.hk", _hkma)]
+TOKEN = "stand-in-token-0123456789"  # not a real token: the recorded answers check that it is sent, in the header
+
+
+def _banxico(url: str, headers=None) -> bytes:
+    token = (headers or {}).get("Bmx-Token", "")
+    if token != TOKEN:  # as connectors._get reports the SIE's refusal
+        said = (FIX / "banxico_bad_token.json").read_text(encoding="utf-8").strip()
+        raise ConnectionError(f"HTTP 401 Unauthorized: {said} ({url})")
+    path = urllib.parse.urlsplit(url).path.split("/series/")[1]
+    ids, _, rest = path.partition("/")
+    wanted = ids.split(",")
+    if "SF99999" in wanted:  # an id the SIE does not know in a data request
+        raise ConnectionError(f"HTTP 404 Not Found ({url})")
+    found = json.loads((FIX / ("banxico_datos.json" if rest.startswith("datos") else "banxico_series.json")).read_bytes())
+    found["bmx"]["series"] = [s for s in found["bmx"]["series"] if s["idSerie"] in wanted]
+    return json.dumps(found).encode()
+
+
+ROUTES = [("bcb.gov.br", _bcb), ("estadisticas.bcrp.gob.pe", _bcrp), ("api.hkma.gov.hk", _hkma), ("www.banxico.org.mx", _banxico)]
 
 
 @pytest.fixture
 def net(monkeypatch, tmp_path):
     """Every request answered from a recorded response, and listed; a fresh cache for the catalogue."""
     monkeypatch.setenv("PYMETRIX_HOME", str(tmp_path / "home"))
+    for name in ("BANXICO_API_KEY", "BANXICO_TOKEN"):
+        monkeypatch.delenv(name, raising=False)
+    from pymetrix import connectors
+
+    monkeypatch.setattr(connectors, "_KEYS", {})
+    monkeypatch.setattr(connectors, "_keychain_get", lambda provider: "")
     asked: list[str] = []
 
-    def fetch(url: str) -> bytes:
+    def fetch(url: str, headers=None) -> bytes:
         asked.append(url)
         for pattern, answer in ROUTES:
             if pattern in url:
-                return answer(url)
+                return answer(url, headers) if answer is _banxico else answer(url)
         raise AssertionError(f"no recorded response for {url}")
 
     monkeypatch.setattr(emerging, "_fetch", fetch)
@@ -283,25 +308,101 @@ def test_hkma_reads_page_after_page_and_says_what_the_api_refused(net, monkeypat
         emerging._hkma_rows("efbn", ["nope"], None, None)
 
 
+# -- banxico:// ----------------------------------------------------------------------------------------------------------
+
+
+def test_banxico_reads_sie_series_with_the_token_in_the_header_and_leaves_out_missing_values(net, monkeypatch):
+    monkeypatch.setenv("BANXICO_TOKEN", TOKEN)
+    data = Dataset.read("banxico://SF43718,sf61745?start=2024-01-02&end=2024-01-05")
+    assert data.names == ["sf43718", "sf61745"] and data.frame.index.freqstr == "D" and len(data.frame) == 4
+    fix = data.frame["sf43718"]
+    assert fix.tolist()[:2] == [16.922, 17.0005] and fix.isna().tolist() == [False, False, True, False]  # N/E
+    assert data.frame["sf61745"].tolist() == [11.25] * 4
+    var = data.variables["sf43718"]
+    assert var.label == "Exchange rate Pesos per US dollar FIX" and var.units == "Pesos per Dollar"
+    assert var.source_key == "SF43718" and "Banco de México" in var.source and var.vintage is None
+    assert var.extra["banxico"]["periodicidad"] == "Daily" and "Banco de México" in data.meta.license
+    # one request for both descriptions, one for both series' values; the range in the path, the token never in it
+    assert net == ["https://www.banxico.org.mx/SieAPIRest/service/v1/series/SF43718,SF61745?locale=en",
+                   "https://www.banxico.org.mx/SieAPIRest/service/v1/series/SF43718,SF61745/datos/2024-01-02/2024-01-05?locale=en"]
+    assert not any(TOKEN in u for u in net)
+
+
+def test_banxico_reads_thousands_separators_months_and_weeks(net, monkeypatch):
+    from pymetrix import connectors
+
+    connectors.set_api_key("banxico", TOKEN)  # as Data → Get data…'s key box gives it
+    weekly = Dataset.read("banxico://SF43707")
+    assert weekly.frame.index.freqstr.startswith("W") and weekly.frame["sf43707"].tolist() == [212985.4, 213456.7, 213500.0]
+    assert net[-1].endswith("/series/SF43707/datos?locale=en")  # no start or end: every value
+    monthly = Dataset.read("banxico://SP1?start=2024-02")
+    assert monthly.frame.index.freqstr == "M" and str(monthly.frame.index[0]) == "2024-02"
+    assert monthly.frame["sp1"].tolist() == [133.681, 134.065]
+    assert "/datos/2024-02-01/" in net[-1]  # a start without an end: the range runs to today
+
+
+def test_banxico_says_how_to_give_a_token_and_never_shows_the_one_refused(net, monkeypatch):
+    with pytest.raises(SpecificationError, match="needs Banco de México's SIE token.*BANXICO_TOKEN"):
+        Dataset.read("banxico://SF43718")
+    assert not net  # nothing asked without a token
+    monkeypatch.setenv("BANXICO_API_KEY", "a-wrong-token-9876543210")
+    with pytest.raises(SpecificationError, match="refused the token") as refused:
+        Dataset.read("banxico://SF43718")
+    assert "a-wrong-token-9876543210" not in str(refused.value) and "Token inválido" in str(refused.value)
+
+
+def test_banxico_refuses_unknown_ids_mixed_frequencies_fortnights_and_vintages(net, monkeypatch):
+    monkeypatch.setenv("BANXICO_TOKEN", TOKEN)
+    with pytest.raises(SpecificationError, match="has no series SF12345"):
+        Dataset.read("banxico://SF43718,SF12345")  # not in the SIE's description
+    with pytest.raises(SpecificationError, match="different frequencies"):
+        Dataset.read("banxico://SF43718,SP1")
+    with pytest.raises(SpecificationError, match="fortnightly"):
+        Dataset.read("banxico://SP30577")
+    with pytest.raises(SpecificationError, match="not a Banxico SIE series"):
+        Dataset.read("banxico://fix")
+    with pytest.raises(SpecificationError, match="keeps no earlier releases"):
+        Dataset.read("banxico://SF43718", vintage="2024-01-01")
+
+
+def test_banxico_answers_in_its_error_shape_and_batches_of_twenty(net, monkeypatch):
+    monkeypatch.setenv("BANXICO_TOKEN", TOKEN)
+    monkeypatch.setattr(emerging, "_fetch", lambda url, headers=None: (FIX / "banxico_bad_token.json").read_bytes())
+    with pytest.raises(SpecificationError, match="refused the token: Token inválido"):
+        emerging.banxico_series(["SF43718"])
+    asked = []
+
+    def described(url, headers=None):
+        asked.append(url)
+        return json.dumps({"bmx": {"series": []}}).encode()
+
+    monkeypatch.setattr(emerging, "_fetch", described)
+    emerging.banxico_series([f"SF{n}" for n in range(1, 46)])
+    assert [u.split("/series/")[1].split("?")[0].count(",") + 1 for u in asked] == [20, 20, 5]
+
+
 # -- the Emerging markets group in Get data -------------------------------------------------------------------------------
 
 
 def test_the_group_lists_every_bank_without_asking_the_network(net):
     cat = K.catalogue("emerging")
-    assert [n.key for n in cat.children()] == ["bcb", "bcrp", "hkma"]
+    assert [n.key for n in cat.children()] == ["bcb", "bcrp", "banxico", "hkma"]
+    assert cat.children("banxico")[0].code == "banxico://SF61745" and not cat.needs_key()  # browsing needs no token
+    assert cat.key_provider == "banxico"
+    assert cat.search("fix exchange rate", {"source": "banxico"}).items[0].address == "banxico://SF43718"
     bcb = cat.children("bcb")
     assert bcb[0].code == "bcb://432" and all(n.kind == "series" and n.info.scheme == "bcb" for n in bcb)
     assert [n.key for n in cat.children("hkma")] == ["hkma/hibor", "hkma/efbn", "hkma/mb", "hkma/rates", "hkma/fx"]
     assert cat.children("hkma/hibor")[-1].code == "hkma://honia"
     assert cat.search("selic target").items[0].address == "bcb://432"
-    assert {d.scheme for d in cat.search("exchange rate").items} == {"bcb", "bcrp", "hkma"}
+    assert {d.scheme for d in cat.search("exchange rate").items} == {"bcb", "bcrp", "banxico", "hkma"}
     assert cat.search("hibor 3-month", {"source": "hkma"}).items[0].address == "hkma://hibor_3m"
     assert not net  # pymetrix's own list: no request
     with pytest.raises(NotFoundError):
         cat.children("nowhere")
 
 
-def test_the_group_searches_and_describes_every_sgs_and_bcrpdata_series(net):
+def test_the_group_searches_and_describes_every_sgs_and_bcrpdata_series(net, monkeypatch):
     cat = K.catalogue("emerging")
     found = cat.search("selic meta", {"source": "bcb"})
     assert found.items[0].address == "bcb://432"  # pymetrix's list first, then the SGS's
@@ -322,6 +423,17 @@ def test_the_group_searches_and_describes_every_sgs_and_bcrpdata_series(net):
     assert "non-commercial" in cat.describe("hkma://neer").licence
     with pytest.raises(NotFoundError):
         cat.describe("bcrp://ZZ00000ZM")
+    assert "Banco de México" in cat.describe("banxico://SF43718").licence  # pymetrix's list: no token, no request
+    asked = len(net)
+    with pytest.raises(SpecificationError, match="SIE token"):
+        cat.describe("banxico://SP30577")  # not in the list: the SIE describes it, with the token
+    monkeypatch.setenv("BANXICO_TOKEN", TOKEN)
+    fortnightly = cat.describe("banxico://SP30577")
+    assert fortnightly.frequency == "Fortnightly" and fortnightly.units == "Index 2Q Jul 2018=100"  # as the SIE says
+    assert fortnightly.start == "1988-01-01" and fortnightly.end == "2024-03-16" and fortnightly.notes == "Index"
+    assert len(net) == asked + 1
+    with pytest.raises(NotFoundError):
+        cat.describe("banxico://SF12345")
     with pytest.raises(SpecificationError, match="whole address"):
         cat.describe("432")
 

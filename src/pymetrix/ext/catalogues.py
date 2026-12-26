@@ -2,7 +2,7 @@
 Philadelphia Fed's Real-Time Data Set, and the "Rates and markets" group (``rates``: the U.S. Treasury, the New York
 Fed, the Federal Reserve Board's GSW curves, the OFR, Japan's Ministry of Finance and the Bank of Japan, with ready-made
 ECB and Bank of Canada series), and the "Emerging markets" group (``emerging``: the Banco Central do Brasil, the Banco
-Central de Reserva del Perú and the Hong Kong Monetary Authority).
+Central de Reserva del Perú, Banco de México and the Hong Kong Monetary Authority).
 
 Each is a thin layer over the searchers the Series browser has always used (``connector_search``, ``dbnomics``,
 ``browse_folders``, ``sdmx_structure``): the same requests, through the same cache (``pymetrix.connectors``), answered
@@ -638,20 +638,23 @@ def _folded(text: str) -> str:
 
 class EmergingCatalogue(Catalogue):
     """Emerging markets: the Banco Central do Brasil (``bcb://``, the SGS), the Banco Central de Reserva del Perú
-    (``bcrp://``, BCRPData) and the Hong Kong Monetary Authority (``hkma://``), in one tree. Each series keeps its own
-    scheme: a node's ``code`` is the whole address, and ``describe`` takes one. The tree is pymetrix's own list of each
-    bank's main series (no request); Source set to the SGS or BCRPData searches all their series (the SGS's OData
-    service; BCRPData's metadata file, 7 MB, kept in the cache)."""
+    (``bcrp://``, BCRPData), Banco de México (``banxico://``, the SIE) and the Hong Kong Monetary Authority
+    (``hkma://``), in one tree. Each series keeps its own scheme: a node's ``code`` is the whole address, and
+    ``describe`` takes one. The tree is pymetrix's own list of each bank's main series (no request); Source set to the
+    SGS or BCRPData searches all their series (the SGS's OData service; BCRPData's metadata file, 7 MB, kept in the
+    cache). Banco de México's SIE needs a token (``key_provider``) to read or describe a series it does not list, not
+    to browse the group, so ``needs_key`` is False."""
 
     scheme = "emerging"
-    label = "Emerging markets (Banco Central do Brasil, BCRP Peru, Hong Kong Monetary Authority)"
-    note = ("central banks' own series; no key. Source: all searches pymetrix's list; Brazil's SGS or Peru's BCRPData searches "
-            "every series they have")
+    label = "Emerging markets (Banco Central do Brasil, BCRP Peru, Banco de México, Hong Kong Monetary Authority)"
+    note = ("central banks' own series; only Banco de México's needs a key (its free SIE token, in the box below). Source: all "
+            "searches pymetrix's list; Brazil's SGS or Peru's BCRPData searches every series they have")
+    key_provider = "banxico"  # the key box: Banco de México's SIE token
     SOURCES = {"bcb": "Banco Central do Brasil (SGS)", "bcrp": "Banco Central de Reserva del Perú (BCRPData)",
-               "hkma": "Hong Kong Monetary Authority"}
+               "banxico": "Banco de México (SIE; needs a token)", "hkma": "Hong Kong Monetary Authority"}
     _HKMA = {"hibor": "HIBOR fixings and HONIA", "efbn": "Exchange Fund Bills and Notes yields", "mb": "Monetary Base",
              "rates": "Base Rate and Liquidity Adjustment Window", "fx": "Exchange rates"}
-    _FREQ = {"D": "Daily", "W": "Weekly", "M": "Monthly", "Q": "Quarterly", "2Q": "Semiannual", "Y": "Annual"}
+    _FREQ = {"D": "Daily", "W": "Weekly", "M": "Monthly", "2M": "Bimonthly", "Q": "Quarterly", "2Q": "Semiannual", "Y": "Annual"}
 
     def __init__(self) -> None:
         self._kept: dict[Any, Any] = {}
@@ -663,7 +666,13 @@ class EmergingCatalogue(Catalogue):
     def _terms(scheme: str) -> str:
         from . import emerging
 
-        return {"bcb": emerging.BCB_TERMS, "bcrp": emerging.BCRP_TERMS, "hkma": emerging.HKMA_TERMS}[scheme]
+        return {"bcb": emerging.BCB_TERMS, "bcrp": emerging.BCRP_TERMS, "hkma": emerging.HKMA_TERMS,
+                "banxico": emerging.BANXICO_TERMS}[scheme]
+
+    def needs_key(self) -> bool:
+        """Never: the group browses and searches pymetrix's own list; only reading Banco de México's series needs its
+        token, which ``banxico://`` asks for."""
+        return False
 
     def _listed(self) -> list[tuple[str, Description]]:
         """(folder, description) of every series pymetrix lists itself."""
@@ -676,6 +685,10 @@ class EmergingCatalogue(Catalogue):
         for code, title, units, freq in emerging.BCRP_ENTRIES:
             out.append(("bcrp", Description("bcrp", code, title=title, units=units, frequency=freq, licence=self._terms("bcrp"),
                                             source=f"Banco Central de Reserva del Perú, BCRPData, {code}")))
+        for code, title, units, freq in emerging.BANXICO_ENTRIES:
+            out.append(("banxico", Description("banxico", code, title=title, units=units, frequency=freq,
+                                               licence=self._terms("banxico"), source=f"Banco de México, SIE, series {code}",
+                                               notes="needs Banco de México's SIE token to read")))
         for code, (table, field, title, units) in emerging.hkma_codes().items():
             folder = "hibor" if table == "honia" else table
             _path, _segment, what, note = emerging.HKMA_TABLES[table]
@@ -784,6 +797,7 @@ class EmergingCatalogue(Catalogue):
         return (Facet("source", "Source", (("", "All (pymetrix's list)", None),
                                            ("bcb", "Banco Central do Brasil: every SGS series (its OData service)", None),
                                            ("bcrp", "Banco Central de Reserva del Perú: every BCRPData series (its metadata file)", None),
+                                           ("banxico", "Banco de México (pymetrix's list)", None),
                                            ("hkma", "Hong Kong Monetary Authority", None))),)
 
     def describe(self, code: str) -> Description:
@@ -809,6 +823,21 @@ class EmergingCatalogue(Catalogue):
             if match is None:
                 raise NotFoundError(f"BCRPData's metadata lists no series {wanted}")
             return match
+        if scheme == "banxico":  # not in pymetrix's list: the SIE's own description, with the token
+            wanted = emerging._banxico_code(rest)
+            found = emerging.banxico_series([wanted])
+            if wanted not in found:
+                raise NotFoundError(f"Banco de México's SIE has no series {wanted}")
+            r = found[wanted]
+            freq = emerging.BANXICO_FREQUENCIES.get(str(r.get("periodicidad") or "").strip().lower(), "")
+            day = emerging._banxico_day
+            first, last = day(r.get("fechaInicio")), day(r.get("fechaFin"))
+            return Description("banxico", wanted, title=str(r.get("titulo") or wanted), units=str(r.get("unidad") or ""),
+                               frequency=self._FREQ.get(freq, str(r.get("periodicidad") or "")),
+                               start=first.date().isoformat() if first is not None else "",
+                               end=last.date().isoformat() if last is not None else "",
+                               source=f"Banco de México, SIE, series {wanted}", licence=self._terms("banxico"),
+                               notes=str(r.get("cifra") or ""))
         raise NotFoundError(f"the Emerging markets group lists no {text}")
 
     def single(self, code: str) -> bool:
