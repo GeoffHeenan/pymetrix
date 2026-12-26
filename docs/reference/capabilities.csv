@@ -59,6 +59,7 @@ Data & connectors,SetSample,dialog,Data → Set active sample…,
 Data & connectors,Slice,dialog,Data → One entity or period…,
 Data & connectors,ToLong,dialog,Data → Wide to panel…,
 Data & connectors,ToWide,dialog,Data → Panel to wide…,
+Transformations & seasonal adjustment,aggregate_paths,function,pymetrix,yes
 Transformations & seasonal adjustment,aggregation_matrix,function,pymetrix,
 Transformations & seasonal adjustment,apply_tcodes,function,pymetrix,
 Transformations & seasonal adjustment,average_disaggregations,function,pymetrix,

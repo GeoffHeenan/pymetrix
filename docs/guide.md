@@ -2237,6 +2237,26 @@ paths = Paths.from_draws({"total": d_total, "A": d_a, "AA": d_aa, "AB": d_ab, "B
 coherent = reconcile_paths(paths, c, covariance="shrink", fixed="total")   # the total's draws kept
 ```
 
+**Fiscal years and other aggregates of paths.** `aggregate_paths(paths, "Y-JUN", rules)` (or `paths.aggregate(...)`)
+aggregates each draw to a lower frequency before anything is summarised, so its quantiles are of annual values, not
+sums of quarterly quantiles. The rules are yours: `"sum"` for a flow, `"average"` for a rate or index, `"last"` for a
+closing stock, `"first"` for an opening one. The coverage table (`agg.coverage`, `agg.to_frame("coverage")`) gives, for
+each series and year, the quarters that made it, how many were needed, how many were actual and how many forecast
+(`actual=` the last actual quarter) and a status: complete, actual, forecast, mixed, partial, unavailable. A year the
+paths cover only in part is refused unless `partial="drop"` (left out) or `partial="keep"` (kept as missing); a value
+missing within the paths (a closing debt not yet known) leaves that draw's year missing, never filled from an earlier
+quarter; a year boundary inside a quarter (a year ending in February from calendar quarters) is refused. Draw labels
+given to `Paths.from_draws` are kept. When fixed series cannot meet a hard total, `reconcile` names the rows that
+cannot all hold and the fixed series in them, and an infeasible bound by its series, side and periods; both errors
+carry a `code` and `details` for a program to read.
+
+```python
+agg = aggregate_paths(coherent, "Y-JUN", {"revenue": "sum", "spending": "sum", "debt": "last"}, actual="2025Q4",
+                      ratios={"debt to revenue": ("debt", "revenue")})
+agg.coverage                         # by series and fiscal year: quarters used, actual, forecast, status
+agg.quantiles([0.05, 0.5, 0.95])     # of each draw's fiscal-year value
+```
+
 **Joint estimation.** `JointDisaggregation` estimates the components together (Di Fonzo 1990; Proietti 2011): each
 is `y_i = X_i b_i + u_i`, the residuals correlated across components (`Sigma`) with a common time process
 (`fernandez`, Proietti's seemingly unrelated random walks; `chow-lin`, AR(1) with one rho; `white-noise`, Di Fonzo's

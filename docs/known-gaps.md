@@ -412,6 +412,15 @@ blocking you, say so: that is how priorities get set.
   with no low-frequency totals to meet has no unique answer (a constant can move between components), and the one
   returned depends on the linear-algebra library. An
   aggregation matrix entered in code is not part of a saved project unless a step made it.
+- **Aggregating simulated paths** (`aggregate_paths`, `Paths.aggregate`, issue #28) is draw by draw with the
+  caller's rules (sum, average, first, last) and a coverage table. Not yet: rules read from `Variable.measure`
+  (`Paths` carry no variable metadata, so nothing is guessed); actual and forecast flags from per-observation
+  `Status` (the caller gives the last actual period); a closure report in one form for reconciliation, model
+  solutions and aggregation (client-integration R11); the annual constraints carried on the result as a matrix
+  (they hold on each aggregated draw and are checked on the values). A contradiction or infeasible bound in
+  `reconcile` now carries `code` and `details` on its `SpecificationError`; a `code` and `details` on every error
+  is issue #22's. Paths have no dialog. Draw labels are kept from `Paths.from_draws` with DataFrames, through
+  `reconcile_paths` and aggregation; stable draw IDs from every simulator are issue #24's.
 - **Threshold and smooth-transition autoregressions** have two regimes, split by a lag of the series itself; no neural
   networks; there is no smooth-transition VAR.
 - **Generalised impulse responses** (`girf`, Koop, Pesaran and Potter) are for threshold and smooth-transition ARs,

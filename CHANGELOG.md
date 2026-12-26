@@ -31,6 +31,17 @@ Lags of 1 or more give the same results as before.
   results, are unchanged (statsmodels computes them as before; `VECM(deterministic="ci")` still tests the rank with
   an unrestricted constant unless `rank_test_terms=True`).
 
+- **Simulated paths aggregated to fiscal years, with coverage** (issue #28). `aggregate_paths(paths, "Y-JUN",
+  {"deficit": "sum", "debt": "last"}, actual="2020Q4")` (or `Paths.aggregate`) aggregates each draw by the caller's
+  rules before quantiles are taken, and returns a `PathAggregation`: the aggregated `Paths` (draw labels kept) and a
+  coverage table of the quarters used, how many were actual and forecast, and whether each year is complete,
+  partial or unavailable. A partly covered year is refused by default (`partial="drop"` or `"keep"`), a missing
+  closing stock stays missing, a year boundary inside a quarter is refused, and `ratios=` divides two aggregated
+  series draw by draw. A recorded call. `Paths` keep the draw labels `Paths.from_draws` is given (`draw_labels`,
+  the columns of `frame()`), through `reconcile_paths`. When fixed series contradict a hard total, `reconcile`'s
+  error now names the rows that cannot all hold and the fixed series in them; it and the infeasible-bounds error
+  carry a `code` and `details`.
+
 ### Fixed
 
 - **Johansen tests with no lagged differences used the current levels (results change).** With `lags=0`,

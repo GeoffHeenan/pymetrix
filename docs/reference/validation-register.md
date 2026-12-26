@@ -4,12 +4,13 @@
 
 Each row is one test that checks an estimator or function against something outside pymetrix: a library, another program's recorded output, a published table, a closed form, a hand calculation or recovery from simulation. [The validation page](../validation.md) describes the kinds of reference and the tolerances. "Default" tolerance is NumPy's `allclose` (relative 1e-5, absolute 1e-8). The extras are what the test needs beyond the core install (`pip install "pymetrix[...]"`); "test only" libraries are references, not dependencies.
 
-564 checks of 289 estimators and functions; 15 public estimators have no outside reference yet (rows with reference "none").
+565 checks of 290 estimators and functions; 15 public estimators have no outside reference yet (rows with reference "none").
 
 | Estimator or function | Reference | What is compared | Tolerance | Test | Extras |
 | --- | --- | --- | --- | --- | --- |
 | `acd` | arch GARCH on the square roots of the durations | parameters and log likelihood | 1e-10 | `tests/test_count_series.py::test_exponential_acd_is_garch_on_the_square_roots` | arch |
 | `ach` | hand loop (the likelihood) and recovery from simulation | log likelihood; parameters | 1e-10 | `tests/test_ach.py::test_the_likelihood_by_a_loop_and_recovery` |  |
+| `aggregate_paths` | hand calculation: July-June flows 100 + 102 + 103 + 105 = 410, closing debt 205, debt over flows 205 / 410 = 50% | a July-June fiscal year from quarterly paths | 1e-12 | `tests/test_path_aggregation.py::test_a_july_june_year_by_hand` |  |
 | `anderson_rubin` | hand calculation (F test of the instruments in the reduced form) | statistic and p-value | 1e-10 | `tests/test_gmm_flavours.py::test_anderson_rubin_by_hand` |  |
 | `anderson_rubin` | R sandwich (vcovHC HC0/HC1/HC3, vcovCL, NeweyWest), recorded output | Anderson-Rubin statistic with classic, robust, clustered and HAC covariances | 1e-9 | `tests/test_weak_iv_robust.py::test_the_robust_anderson_rubin_statistic_matches_r_sandwich` |  |
 | `anderson_rubin_set` | the Anderson-Rubin and Stock-Wright statistics at each grid point, computed directly | confidence set and statistics | 1e-10 | `tests/test_gmm_flavours.py::test_the_anderson_rubin_set_and_stock_wright` |  |

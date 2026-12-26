@@ -1522,6 +1522,17 @@ add_topic("temporal-disaggregation", "Temporal disaggregation", """
     MinT(Shrink)'s covariance of forecast errors (Wickramasuriya, Athanasopoulos and
     Hyndman 2019): with it, reconcile is minimum-trace reconciliation.
 
+    aggregate_paths(paths, "Y-JUN", {"deficit": "sum", "debt": "last"}, actual="2020Q4")
+    (or paths.aggregate(...)) turns quarterly draws into fiscal or calendar years draw by
+    draw, by the rules you give (a flow sums, a closing stock is its last quarter), so the
+    quantiles are of the annual values. Its coverage table says, for each series and year,
+    which quarters made it, how many were actual and how many forecast, and whether the
+    year is complete. A year the paths only partly cover is refused unless partial="drop"
+    or "keep"; a missing closing stock stays missing; a year boundary inside a quarter is
+    refused. ratios={"debt ratio": ("debt", "gdp")} divides two annual series draw by draw.
+    When fixed series contradict a hard total, the error names the rows that cannot all
+    hold and the fixed series in them (its code and details say the same as data).
+
     JointDisaggregation(["cons ~ retail", "inv ~ capgoods", "gov ~ 1"], identity="gdp =
     cons + inv + gov").fit(annual, quarterly) estimates the components together (Di Fonzo
     1990, Proietti 2011): their residuals correlated (Sigma), a common random walk or AR(1),
