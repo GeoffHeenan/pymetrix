@@ -1631,8 +1631,9 @@ labels them: the Bank's FY2023 (April 2023 to March 2024) appears as 2024, and t
 
 ### Emerging markets
 
-Three more connectors read central banks' own statistics services, none needing a key (`pymetrix.ext.emerging`), and
-Data → Get data… lists them together as **Emerging markets**, after Rates and markets:
+Four more connectors read central banks' own statistics services (`pymetrix.ext.emerging`), and Data → Get data…
+lists them together as **Emerging markets**, after Rates and markets. Only Banco de México's needs a key, its free SIE
+token:
 
 ```python
 Dataset.read("bcb://432,11?start=2020-01-01")             # Banco Central do Brasil (SGS): Selic target, Selic, daily
@@ -1641,13 +1642,15 @@ Dataset.read("bcrp://PD04637PD,PD04638PD?start=2024-01")  # Banco Central de Res
 Dataset.read("bcrp://PN01273PM,PD04722MM")                # BCRPData: CPI inflation over 12 months, the policy rate
 Dataset.read("hkma://hibor_overnight,hibor_3m,efb_91d")   # Hong Kong Monetary Authority: HIBOR fixings, EFB yields
 Dataset.read("hkma://mb,fx_usd")                          # the HKMA's Monetary Base (whole table) and HKD per USD
+Dataset.read("banxico://SF43718,SF61745?start=2024-01")   # Banco de México (SIE; token): FIX USD/MXN, target rate
 ```
 
 As with Rates and markets, a read takes codes of one frequency (`start` and `end` as for `statcan://`) and names each
-series as Get data's short name does: an SGS number becomes `s_432`, a BCRPData code `pd04637pd`, the HKMA's codes keep
-their names. Each series is labelled with the bank's own title (in Portuguese for the SGS, in Spanish for BCRPData;
-units where the bank gives them) and a source line with the bank's terms; none of the three states when a value was
-released or keeps earlier releases, so no vintage is set and `vintage=` is refused.
+series as Get data's short name does: an SGS number becomes `s_432`, a BCRPData code `pd04637pd`, an SIE id
+`sf43718`, the HKMA's codes keep their names. Each series is labelled with the bank's own title (in Portuguese for the
+SGS, in Spanish for BCRPData, in English for the SIE; units where the bank gives them) and a source line with the
+bank's terms; none of the four states when a value was released or keeps earlier releases, so no vintage is set and
+`vintage=` is refused.
 
 - **bcb://** reads the SGS's JSON API (api.bcb.gov.br) by series number. Since March 2025 the SGS serves a daily series
   at most ten years a request, so a longer span (or none) is read ten years at a time from the end back, to `start`
@@ -1668,9 +1671,23 @@ released or keeps earlier releases, so no vintage is set and `vintage=` is refus
   used for non-commercial purposes only**, reproduced accurately, with the HKMA named as the source; the HIBOR fixings
   are the Hong Kong Association of Banks' and HONIA the Treasury Markets Association's. Each series' source line and
   the dataset's `meta.license` say so.
+- **banxico://** reads Banco de México's SIE REST API by series id (`SF43718`, the FIX exchange rate; `SP1`, the
+  INPC), up to 20 ids a request: titles, frequencies and units from the SIE's own description, values from its data
+  request for the span asked. **Every request needs a token**, free from the SIE API's token page
+  (www.banxico.org.mx/SieAPIRest/service/v1/token). Give it as FRED's key is given: in the API key box of Data → Get
+  data… when Emerging markets is the source (it can remember it in the system keychain),
+  `pymetrix.connectors.set_api_key("banxico", token)`, or `BANXICO_TOKEN` (or `BANXICO_API_KEY`) in the environment.
+  It is sent in the `Bmx-Token` header, never in an address, a script, a project or the cache, and a refused token is
+  not repeated in the error. Values with thousands separators ("212,985.4") are read as numbers and "N/E" (no value)
+  is left out; fortnightly (quincenal) series are refused, as pymetrix has no half-month period. Cite Banco de México
+  as the source. *Not yet checked against the live service*: banxico.org.mx could not be reached when the connector
+  was written, so its requests follow a published client of the API, and the ids in pymetrix's list, the SIE's error
+  answers and Banco de México's terms of use are to be confirmed ([known gaps](known-gaps.md)); the weekly live
+  checks describe every listed id once a token is set.
 
 The group's tree is pymetrix's list of each bank's main series (policy rates, inflation, exchange rates, reserves,
-activity), so browsing and searching it asks nothing; with the Source facet set to the Banco Central do Brasil a
+activity), so browsing and searching it asks nothing and needs no token (describing a Banxico series outside the list
+asks the SIE, with the token); with the Source facet set to the Banco Central do Brasil a
 search asks the SGS's OData service and finds any of its about 19,600 series (in Portuguese, accents as the SGS writes
 them: `ipca`, `câmbio`), and set to the BCRP it searches BCRPData's metadata file (7 MB, read once and kept in the
 cache; accents need not be typed there: `inflacion` finds *inflación*).

@@ -86,7 +86,15 @@ blocking you, say so: that is how priorities get set.
   the SGS gives units only for the series its open-data portal lists, and answers some date spans with an empty "304
   Not Modified" (asked again in two halves) and now and then a 403 (asked once more); BCRPData answers an unknown code
   with its bot-check page, reported as no such series; the HKMA's daily tables lag by up to a month, its terms allow
-  non-commercial use only, and only six of its Bulletin's tables are read. The bundled catalogues were tested on recorded and
+  non-commercial use only, and only six of its Bulletin's tables are read. `banxico://` (Banco de México's SIE) was
+  written without reaching banxico.org.mx: its requests and the shape of the answers follow a published client of
+  the API (sie-banxico), and these are not checked: the ids, titles and frequencies of the thirteen series pymetrix
+  lists (the weekly live check describes each once the BANXICO_TOKEN secret is set), the SIE's error answers (a
+  refused token is assumed to be HTTP 401 or 403, or a JSON `error` with `mensaje` and `detalle`), the limit of 20
+  ids a request and the SIE's request limits, how it dates weekly, quarterly and annual values, and Banco de México's
+  terms of use for the API and its data (each series' source line says to cite Banco de México and to read the terms
+  before republishing). The SIE's search is not offered: the group searches pymetrix's list only, and SIE
+  fortnightly series are refused. The bundled catalogues were tested on recorded and
   hand-written answers only, not on the providers' live services; PSETS's on a stand-in for its API. A key is kept in
   the keychain only where the `keyring` package finds a working backend.
 - **Data connectors** cache searches and metadata but not downloaded data (each `Dataset.read` asks the provider

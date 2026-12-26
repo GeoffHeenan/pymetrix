@@ -30,6 +30,18 @@ Lags of 1 or more give the same results as before.
   they match R urca's `ca.jo` and, without the options, statsmodels' `coint_johansen`. The defaults, and their
   results, are unchanged (statsmodels computes them as before; `VECM(deterministic="ci")` still tests the rank with
   an unrestricted constant unless `rank_test_terms=True`).
+- **Banco de México's SIE: `banxico://` and a Banxico folder in Emerging markets.** `banxico://SF43718,SF61745` reads
+  Banco de México's series by their SIE ids (up to 20 a request, of one frequency), with the SIE's titles, units and
+  frequency, named `sf43718`... as the group's other banks' series are; thousands separators are read and "N/E" left
+  out, and fortnightly series are refused. The SIE needs a free token for every request: it is given as FRED's key is
+  (the API key box of Data → Get data… when Emerging markets is the source, `set_api_key("banxico", ...)`,
+  `BANXICO_TOKEN` or `BANXICO_API_KEY`, the keychain), sent in the `Bmx-Token` header and never written to an
+  address, script, project or the cache; browsing the group needs none. The folder lists thirteen series (the
+  target rate, TIIE de fondeo and TIIE, the FIX and DOF exchange rates, Cetes, reserves, the INPC and core INPC,
+  inflation, the IGAE). banxico.org.mx could not be reached when this was written, so the requests follow a
+  published client of the API and the listed ids, the SIE's error answers and Banco de México's terms of use are not
+  yet checked ([known gaps](docs/known-gaps.md)); the weekly live provider checks read the SIE and describe every
+  listed id once the repository secret `BANXICO_TOKEN` is set, and skip those checks until then.
 
 ### Fixed
 

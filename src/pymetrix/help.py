@@ -2310,8 +2310,12 @@ add_topic("data-connectors", "Data connectors", """
     by number: bcb://432 is the Selic target, bcb://433 the IPCA; bcrp:// for the Banco
     Central de Reserva del Perú's BCRPData codes: bcrp://PD04637PD, the interbank exchange
     rate; hkma:// for the Hong Kong Monetary Authority's HIBOR fixings, Exchange Fund
-    yields, Monetary Base and exchange rates: hkma://hibor_3m), and those plugins add. None
-    of these needs a key; the HKMA's terms allow non-commercial use only. Statistics
+    yields, Monetary Base and exchange rates: hkma://hibor_3m; banxico:// for Banco de
+    México's SIE series by id: banxico://SF43718 is the FIX exchange rate), and those plugins
+    add. Only banxico:// needs a key: Banco de México's free SIE token (from its SIE API's
+    token page), given in Get data's API key box, BANXICO_TOKEN in the environment or
+    pymetrix.connectors.set_api_key("banxico", ...); the HKMA's terms allow non-commercial
+    use only. Statistics
     Canada's series are read by code; the Rates and markets sources, with ready-made ECB
     and Bank of Canada series, are one source in Data → Get data…, and the Emerging markets
     banks another. A series read through
@@ -2402,6 +2406,8 @@ add_topic("get-data", "Get data: browse and search data stores", """
     Service on Linux; needs the keyring package), where later sessions find it. A key is
     never written to a project, a script, the cache or a log. In code:
     pymetrix.connectors.remember_api_key("fred", key) and forget_api_key("fred").
+    Emerging markets' key box takes Banco de México's SIE token in the same way
+    ("banxico"): browsing the group needs none, reading a Banxico series does.
 
     In code, pymetrix.catalogues.catalogue("fred").search("unemployment rate") gives a
     page of descriptions, describe("UNRATE") one series, children("") the tree, and
