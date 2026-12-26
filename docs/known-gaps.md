@@ -421,6 +421,15 @@ blocking you, say so: that is how priorities get set.
   with no low-frequency totals to meet has no unique answer (a constant can move between components), and the one
   returned depends on the linear-algebra library. An
   aggregation matrix entered in code is not part of a saved project unless a step made it.
+- **Aggregating simulated paths** (`aggregate_paths`, `Paths.aggregate`, issue #28) is draw by draw with the
+  caller's rules (sum, average, first, last) and a coverage table. Not yet: rules read from `Variable.measure`
+  (`Paths` carry no variable metadata, so nothing is guessed); actual and forecast flags from per-observation
+  `Status` (the caller gives the last actual period); a closure report in one form for reconciliation, model
+  solutions and aggregation (client-integration R11); the annual constraints carried on the result as a matrix
+  (they hold on each aggregated draw and are checked on the values). A contradiction or infeasible bound in
+  `reconcile` now carries `code` and `details` on its `SpecificationError`; a `code` and `details` on every error
+  is issue #22's. Paths have no dialog. Draw labels are kept from `Paths.from_draws` with DataFrames, through
+  `reconcile_paths` and aggregation; stable draw IDs from every simulator are issue #24's.
 - **Threshold and smooth-transition autoregressions** have two regimes, split by a lag of the series itself; no neural
   networks; there is no smooth-transition VAR.
 - **Generalised impulse responses** (`girf`, Koop, Pesaran and Potter) are for threshold and smooth-transition ARs,
@@ -599,6 +608,18 @@ an audit of the nowcasting workflow against central-bank practice):
     prior's hyperparameters fixed at the fitted values, and needs every shock free to move;
   - realized-volatility (HAR) and multivariate GARCH models (chapter 13) are in the finance plugin
     (`pymetrix-finance`), not the core package.
+- **Reverse stress tests** (`reverse_stress`, issue #32) search locally (SLSQP from several starts) for the least
+  severe shocks reaching a target: no global optimiser, no probability of the scenario (a severity ranks scenarios
+  only), one scalar outcome (several targets at once are not taken), and no adapters to pymetrix's own scenario
+  objects yet: an at-risk model's or a structural model's scenario is wrapped in a function by hand. A function
+  argument cannot be encoded, so in a session the step is recorded as its code (which replays) rather than as a
+  call. `iterate_feedback` is a damped fixed-point iteration with no acceleration (Anderson, Newton) and one damping
+  for every element of the state. There is no dialog for either.
+- **Tail model evaluation on a panel** (`evaluate_tail_models`, issue #33) scores one quantile's loss only (no CRPS
+  or log score of the at-risk distributions), takes fixed publication lags but not real-time vintages, has no
+  correction for comparing several models (its "improves" is a screen, not a test controlling the error rate; no
+  model confidence set), and has no dialog. Its benchmark (docs/design/tail-model-benchmark.md) is on simulated
+  panels; a run on a real cross-country panel is still to come.
 
 ## Inference and model selection
 
@@ -837,7 +858,12 @@ an audit of the nowcasting workflow against central-bank practice):
   (Dynare's default, 1e-10, is not applied); a shifted `inv_gamma2_pdf` keeps the mean given, where Dynare 6.0 takes
   its scale from the mean before the shift (see the help on Dynare files); `weibull_pdf` is not read; correlations of
   measurement errors are not written back by `export_model`, and the particle filter refuses them; `@#line` is
-  accepted but messages keep the model file's lines. IRIS's correlations of measurement shocks are not read. Writing models in other
+  accepted but messages keep the model file's lines. IRIS's correlations of measurement shocks are not read.
+  `inspect_model_file` (issue #30) reports what a file declares and its diagnostics; not yet: lines inside text a
+  Dynare macro or an IRIS `!for` loop generated are those of the directive (or the name's first appearance); its
+  diagnostics are its own rows, not yet the `code` and `details` of model errors that issue #22 plans; there is no
+  dialog; and it reports what pymetrix's readers take, not every construct of IRIS's or Dynare's own
+  preprocessors (an IRIS `!import`, Dynare's `model_replace`, are listed as unknown or not run). Writing models in other
   syntaxes (`export_model`): Dynare's estimation blocks and commands, comments and IRIS's loops do not carry across,
   estimated equations must have named coefficients, IRIS models cannot have deterministic exogenous variables, and
   measurement transforms are written only in pymetrix's syntax (reported series in pymetrix's and IRIS's). The model
