@@ -26,6 +26,7 @@ from livecheck import (
 )
 
 FRED_KEY = ("FRED_API_KEY",)
+BANXICO_KEY = ("BANXICO_TOKEN",)  # Banco de México's SIE token: the repository secret BANXICO_TOKEN
 
 
 def _read(address: str, **kw: Any) -> Any:
@@ -460,6 +461,30 @@ def emerging_catalogue() -> str:
     return f"{len(sgs)} SGS series for IPCA, {len(peru)} BCRPData series, bcb://24369: {d.title}"
 
 
+def banxico_read() -> str:
+    """With BANXICO_TOKEN set (needs=): the FIX rate and the target rate, read through the SIE's API in one request."""
+    data = _read("banxico://SF43718,SF61745?start=2024-01-02&end=2024-01-31")  # pesos per US dollar; percent a year
+    msg = expect_series(data, names=["sf43718", "sf61745"], freq="D", low=5, high=25, min_obs=15, fields=("label", "source", "units"))
+    fix = data.frame["sf43718"].dropna()
+    expect(fix.between(15, 20).all(), f"the FIX rate in January 2024 runs from {fix.min()} to {fix.max()}, expected 16 to 18")
+    return msg
+
+
+def banxico_listed() -> str:
+    """With BANXICO_TOKEN set: every series pymetrix lists for Banco de México is one the SIE knows, of the frequency
+    the list gives (the list's ids were not checked against the SIE when it was written)."""
+    from pymetrix.ext import emerging
+
+    listed = {code: freq for code, _title, _units, freq in emerging.BANXICO_ENTRIES}
+    found = emerging.banxico_series(list(listed))
+    missing = [c for c in listed if c not in found]
+    expect(not missing, f"the SIE does not know {', '.join(missing)} (listed in emerging.BANXICO_ENTRIES)")
+    said = {c: str(found[c].get("periodicidad") or "") for c in listed}
+    wrong = [f"{c}: listed {f}, the SIE says {said[c]}" for c, f in listed.items() if said[c].lower() != f.lower()]
+    expect(not wrong, "; ".join(wrong))
+    return f"{len(found)} listed series known to the SIE: " + "; ".join(f"{c} {found[c].get('titulo', '')}" for c in listed)
+
+
 CHECKS: list[Check] = [
     Check("fred", "FRED", "read fred://GDPC1 (2015Q1 to 2019Q4) through FRED's web service", fred_read, needs=FRED_KEY),
     Check("fred", "ALFRED", "read the vintage of 2020-01-30 (fred://GDPC1?vintage=) through FRED's web service",
@@ -499,6 +524,9 @@ CHECKS: list[Check] = [
     Check("emerging", "Banco Central do Brasil", "read bcb://1 (2005 to 2024, ten years a request)", bcb_long_read),
     Check("emerging", "BCRP Peru", "read bcrp://PD04637PD,PD04638PD (January 2024)", bcrp_read),
     Check("emerging", "HKMA", "read hkma://hibor_overnight,hibor_3m,efb_91d (January 2024)", hkma_read),
+    Check("emerging", "Banco de México", "read banxico://SF43718,SF61745 (January 2024)", banxico_read, needs=BANXICO_KEY),
+    Check("emerging", "Banco de México", "every series in pymetrix's list is known to the SIE", banxico_listed,
+          needs=BANXICO_KEY),
     Check("emerging", "Emerging markets", "catalogue search finds IPCA and BCRPData's exchange rate", emerging_catalogue),
 ]
 
@@ -506,7 +534,8 @@ CHECKS: list[Check] = [
 COVERS = {
     "schemes": {"fred": "fred", "worldbank": "worldbank", "sdmx": "ecb", "dbnomics": "dbnomics", "statcan": "canada",
                 "boc": "canada", "philly": "philly", "treasury": "rates", "nyfed": "rates", "gsw": "rates", "ofr": "rates",
-                "mof": "rates", "boj": "rates", "bcb": "emerging", "bcrp": "emerging", "hkma": "emerging", "ecb-rtd": "ecb",
+                "mof": "rates", "boj": "rates", "bcb": "emerging", "bcrp": "emerging", "hkma": "emerging",
+                "banxico": "emerging", "ecb-rtd": "ecb",
                 "bbk-rt": "bbk", "oecd-rev": "oecd", "ons-rt": "ons", "boc-rt": "canada", "statcan-rt": "canada"},
     "catalogues": {"fred": "fred", "worldbank": "worldbank", "sdmx": "ecb", "dbnomics": "dbnomics", "philly": "philly",
                    "rates": "rates", "emerging": "emerging"},

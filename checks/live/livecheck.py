@@ -27,7 +27,7 @@ HEAD_BYTES = 1024  # how much of each response is kept for diagnosis
 MESSAGE_CHARS = 400  # a result's message, cut to this in the table
 # errors worth one more try after a pause (a provider busy for a moment); an assertion that fails is never retried
 TRANSIENT = (ConnectionError, TimeoutError, OSError)
-SECRET_VARIABLES = ("FRED_API_KEY",)
+SECRET_VARIABLES = ("FRED_API_KEY", "BANXICO_TOKEN")
 
 
 class CheckFailed(AssertionError):

@@ -9,6 +9,8 @@ name: live providers
 # FRED's search, its series' metadata and ALFRED's vintages need an API key: the repository secret FRED_API_KEY.
 # Without it those checks are skipped (shown as skipped, not failed). Reading FRED and one ALFRED vintage use the key
 # too (FRED's web service); the anonymous downloads are checked on their own, FRED's refusal shown as skipped.
+# Banco de México's SIE needs a token for every request: the repository secret BANXICO_TOKEN (free, from
+# www.banxico.org.mx/SieAPIRest/service/v1/token). Without it the emerging group's Banxico checks are skipped.
 #
 # These checks are not tests: they live in checks/live/, outside pytest's testpaths, and only this workflow runs them.
 # Their logic is tested offline in the normal suite (tests/test_live_checks.py), which also checks that the groups
@@ -49,6 +51,7 @@ jobs:
       - name: Check ${{ matrix.group }}
         env:
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}  # empty when the secret is not set: FRED's keyed checks are skipped
+          BANXICO_TOKEN: ${{ secrets.BANXICO_TOKEN }}  # likewise Banco de México's SIE checks
         run: python checks/live/run.py run "${{ matrix.group }}" --results "results/${{ matrix.group }}.json" --responses "responses/${{ matrix.group }}"
       - name: Keep the results
         if: always()
