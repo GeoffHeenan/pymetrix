@@ -360,3 +360,30 @@ First-time setup, once, by the owner:
    already covers it, as its permission is for all of the account's Pages projects. The project's production branch
    should be `main`, as for `pymetrix-docs`; if it is another, set it to `main` (Settings → Builds & deployments) or
    the deploy lands as a preview. Until the variable exists the landing page is skipped with a notice.
+
+## Repository traffic
+
+GitHub keeps a repository's traffic (Insights → Traffic) for 14 days only. The `traffic` workflow
+(`.github/workflows/traffic.yml`) saves it daily, at 04:41 UTC and by hand (Actions → traffic → Run workflow), to CSV
+files under `traffic/` on the branch `traffic-stats`, a data branch, so that `main` gets no daily commit
+(`scripts/save_traffic.py` says what each file holds):
+
+- `views.csv` and `clones.csv`: one row a day, kept after GitHub drops the day. Clones are mostly CI: every workflow
+  job and every cloud coding session checks the repository out, so read views for people.
+- `referrers.csv` and `paths.csv`: the top referring sites and pages, as GitHub's 14-day totals on each day fetched.
+- `repo.csv`: stars, forks and watchers each day.
+
+Reading traffic needs push access that the workflow's own token cannot have, so it uses a token of its own, made
+once by the owner:
+
+1. GitHub → Settings (your account's) → Developer settings → Personal access tokens → Fine-grained tokens → Generate
+   new token: repository access *Only select repositories* → `GeoffHeenan/pymetrix`; permissions *Administration:
+   Read-only* (Metadata: Read-only comes with it). Nothing else. Pick an expiry and note it: when the token expires,
+   the run fails until a new one replaces it.
+2. The repository → Settings → Secrets and variables → Actions → New repository secret `TRAFFIC_TOKEN`, the token.
+3. Actions → traffic → Run workflow, to check the token (the run creates the branch if it is missing; it already holds
+   the days from 30 November 2026).
+
+Until the secret exists the run is skipped with a notice and stays green. The workflow's own token pushes the data,
+so the push starts no other workflow. The branch begins at a commit of `main` and adds one commit a day, so
+`branch-cleanup.yml` keeps it.
