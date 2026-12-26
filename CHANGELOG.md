@@ -11,7 +11,9 @@ Lags of 1 or more give the same results as before.
 
 - **Drill down from a surveillance heatmap's cell to its series.** `SurveillanceHeatmap.drill(row, date)` draws that
   row over every date, normalised as the cells are coloured, with the thresholds and the date marked, and below it the
-  indicator's readings (a group's members; the rows the composite is made of); the footnote gives the cell's values.
+  indicator's readings (a group's members; the rows the composite is made of); the footnote gives the cell's values
+  and which reading it shows: the period it is for, the day it was released (the release calendar, else the period's
+  end plus the publication lag, as `as_of` dates it) and whether that was after the cell's date.
   In the app, double-clicking a cell of the heatmap or of its Normalised, Readings or Latest tables runs it as a step
   (`hm_drill = hm.drill(...)`) and opens the figure. Nothing else changes.
 

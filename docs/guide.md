@@ -3068,7 +3068,10 @@ hm.plot(); hm.latest_table(); hm.dendrogram()
   over `changes` periods (3, 6 and 12), and `latest_plot()` the one-column heatmap.
 - **Drill down from a cell**: `hm.drill("gip", "2024-03")` is that row over every date, normalised as the cells are
   coloured, with the thresholds and the date marked; below it an indicator's readings themselves, a group's members, or
-  the rows the composite is made of. The row is named as in the data or as the heatmap labels it. In the app,
+  the rows the composite is made of. The footnote says which reading the cell shows: the period it is for and the
+  day it was released, as `as_of` dates it (the release calendar, else the period's end plus the publication lag),
+  and whether that was only after the cell's date (as `fill="repeat"` can show); a group's lists each series'
+  reading. The row is named as in the data or as the heatmap labels it. In the app,
   double-click a cell of the heatmap or of its Normalised, Readings or Latest tables (a Latest cell gives the row's
   latest date): the drill-down is recorded as a step (`hm_drill = hm.drill(...)`) and opens in its own window.
 - **Regimes** above the dates: a `kmeans` result, any series (a recession dummy, an MS-VAR's most likely regime), the

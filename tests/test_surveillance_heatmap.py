@@ -415,3 +415,32 @@ def test_drill_down_from_a_cell_to_its_series():
     with pytest.raises(PyMetrixError, match="no date 1990-01"):
         hm.drill("ip", "1990-01")
     hm.drill("ip", date).draw()
+
+
+def _said(figure) -> str:
+    """A figure's footnote on one line (it is wrapped to the figure's width)."""
+    return " ".join(figure.footnote.split())
+
+
+def test_drill_down_says_which_reading_a_cell_shows_and_when_it_was_released():
+    """The footnote gives the reading's period and its release day, as as_of dates it (the release calendar, else the
+    period's end plus the publication lag), and says when it came out only after the cell's date; a group lists its
+    series' readings; the readings panel marks a release in another period with a dotted line."""
+    from pymetrix import ReleaseCalendar
+    from pymetrix.figures import Rule
+
+    monthly = _monthly()
+    quarterly = _quarterly().rename(gy="gdp").with_info("gdp", release_lag=30)
+    latest = surveillance_heatmap([monthly, quarterly], ["ip", "gdp"], fill="latest", groups={"all": ["ip", "gdp"]})
+    note = _said(latest.drill("gdp", "2012-02"))
+    assert "for 2011Q4, released 30 Jan 2012 (the period's end plus its publication lag)" in note  # out by February
+    rules = [layer for layer in latest.drill("gdp", "2012-02").panels[1].layers if isinstance(layer, Rule) and layer.vertical]
+    assert [str(r.y) for r in rules] == ["2012-02", "2012-01"]
+    assert "Readings: ip, for 2012-02, released 29 Feb 2012 (the period's end: no publication lag or release calendar given); " \
+           "gdp, for 2011Q4" in _said(latest.drill("all (average)", "2012-02"))
+    repeat = surveillance_heatmap([monthly, quarterly], ["ip", "gdp"], fill="repeat")
+    assert "for 2012Q1, released 30 Apr 2012 (the period's end plus its publication lag; after this date)" in _said(repeat.drill("gdp", "2012-02"))
+    table = pd.DataFrame({"series": ["gdp", "gdp"], "period": ["2011Q3", "2011Q4"], "date": ["2011-11-02", "2012-02-20"]})
+    dated = surveillance_heatmap([monthly, quarterly], ["ip", "gdp"], fill="latest", calendar=ReleaseCalendar.from_table(table))
+    assert "for 2011Q3, released 02 Nov 2011 (release calendar)" in _said(dated.drill("gdp", "2012-01"))  # Q4 not yet out
+    assert "for 2011Q4, released 20 Feb 2012 (release calendar)" in _said(dated.drill("gdp", "2012-02"))  # out in February: shown from February

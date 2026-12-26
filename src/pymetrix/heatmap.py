@@ -240,14 +240,60 @@ def _onto(s: pd.Series, calendar: pd.PeriodIndex, fill: str, lag: int, published
     return out.ffill() if fill == "latest" else out
 
 
+def _dated(d: Any, name: str, s: pd.Series, calendar: pd.PeriodIndex | None, target: Any, fill: str, lag: int,
+           published: pd.DatetimeIndex | None, releases: Any, by_data: dict[Any, Any]) -> pd.DataFrame:
+    """For each date of the calendar, the period of ``name``'s reading shown there, the day that reading was released
+    and how that day is known (see ``_aligned``); ``calendar`` None when the series is on the heatmap's own calendar
+    (``s`` its values there, perhaps converted down from a higher frequency)."""
+    from .nowcast import _published
+    from .release_calendar import release_days
+
+    try:  # as as_of dates it: the release calendar's day, else the period's end plus the publication lag
+        cal = by_data.setdefault(id(d), releases.for_data(d)) if releases is not None else None
+        key = ("release days", id(d))  # every series of the dataset at once: worked out once for it
+        if key not in by_data:
+            by_data[key] = release_days(d, None, cal)
+        days, listed, _ = by_data[key][name]
+        own = pd.PeriodIndex(d.frame.index)
+        day = pd.Series(days, index=own)
+        by = pd.Series(np.where(listed, "release calendar", "publication lag" if _lag_of(d, name) else "period end"), index=own)
+    except Exception:  # noqa: BLE001 - the days cannot be worked out: the period's end plus the lag
+        own = pd.PeriodIndex(s.index)
+        day = pd.Series(_published(own, lag), index=own)
+        by = pd.Series("publication lag" if lag else "period end", index=own)
+    if not own.equals(pd.PeriodIndex(s.index)):  # converted down: a period's reading is out when its last part is
+        keys = own.asfreq(pd.PeriodIndex(s.index).freq)
+        day, by = day.groupby(keys).max().reindex(s.index), by.groupby(keys).last().reindex(s.index)
+    periods = pd.PeriodIndex(s.index)
+    if published is not None:  # the release calendar the heatmap placed the readings by
+        day = pd.Series(published, index=periods)
+        by = pd.Series("release calendar", index=periods)
+    ordinal = pd.Series(np.where(np.isfinite(s.to_numpy(float)), np.arange(len(s)), np.nan), index=s.index, name=name)
+    at = ordinal if calendar is None else _onto(ordinal, calendar, fill, lag, published)
+    k = at.to_numpy(float)
+    ok = np.isfinite(k)
+    pick = np.where(ok, k, 0).astype(int)
+    return pd.DataFrame({"period": np.where(ok, [str(p) for p in periods[pick]], None),
+                         "released": pd.DatetimeIndex(day.reindex(periods).to_numpy("datetime64[ns]")[pick]).where(ok),
+                         "by": np.where(ok, by.reindex(periods).to_numpy()[pick], None)}, index=at.index)
+
+
+def _lag_of(d: Any, name: str) -> int:
+    var = d.variables.get(name) if hasattr(d.variables, "get") else None
+    return int(var.release_lag) if var is not None and var.release_lag is not None else 0
+
+
 def _aligned(data: Any, series: Sequence[str], frequency: str | None, fill: str, window: int | None, method: str,
-             reference: tuple[Any, Any] | None, gap_filter: str, releases: Any = None) -> tuple[pd.DataFrame, pd.DataFrame]:
+             reference: tuple[Any, Any] | None, gap_filter: str, releases: Any = None,
+             dated: dict[str, pd.DataFrame] | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
     """The raw values and their normalised values, every series on one calendar (``releases``: a ReleaseCalendar
-    dating the lower-frequency readings under ``fill="latest"``)."""
+    dating the lower-frequency readings under ``fill="latest"``). ``dated``, a dict, is given for each series a frame
+    on the calendar: the period of the reading shown at each date ("period"), the day it was released ("released")
+    and how that day is known ("by": "release calendar", "publication lag" or "period end"), as ``as_of`` dates it."""
     if fill not in _FILLS:
         raise SpecificationError(f"fill is one of {', '.join(_FILLS)}, not {fill!r}")
     sources = _sources(data, series)
-    by_data: dict[int, Any] = {}  # each dataset's calendar, with rows for its series made from others
+    by_data: dict[Any, Any] = {}  # each dataset's calendar (and its series' release days), with rows for its series made from others
     freqs = {name: d.frame.index.freq for name, d in sources.items()}
     target = pd.PeriodIndex([], freq=frequency).freq if frequency else max(freqs.values(), key=_per_year)
     raw, normalised = {}, {}
@@ -263,6 +309,8 @@ def _aligned(data: Any, series: Sequence[str], frequency: str | None, fill: str,
         z = normalise_series(s.rename(name), method, width, reference, gap_filter)
         if own == target:
             raw[name], normalised[name] = s, z
+            if dated is not None:
+                dated[name] = _dated(d, name, s, None, target, fill, 0, None, releases, by_data)
         else:
             lag = d.variables[name].release_lag if name in d.variables and d.variables[name].release_lag is not None else 0
             published = None
@@ -271,9 +319,14 @@ def _aligned(data: Any, series: Sequence[str], frequency: str | None, fill: str,
                 if name in set(cal.series):
                     published = cal.published(name, pd.PeriodIndex(s.index), fallback=int(lag))
             raw[name], normalised[name] = (_onto(x.rename(name), calendar_in(x.index, target), fill, int(lag), published) for x in (s, z))
+            if dated is not None:
+                dated[name] = _dated(d, name, s, calendar_in(s.index, target), target, fill, int(lag), published, releases, by_data)
     start = min(v.index[0] for v in raw.values() if len(v))
     end = max(v.index[-1] for v in raw.values() if len(v))
     index = pd.period_range(start, end, freq=target)
+    if dated is not None:
+        for name in list(dated):
+            dated[name] = dated[name].reindex(index)
     return (pd.DataFrame({k: v.reindex(index) for k, v in raw.items()}, index=index),
             pd.DataFrame({k: v.reindex(index) for k, v in normalised.items()}, index=index))
 
@@ -418,6 +471,7 @@ class SurveillanceHeatmap:
     bands: pd.DataFrame | None = None
     provenance: Any = None
     readings: pd.DataFrame | None = None  # every date's readings (before normalising), dates down the side, for drill
+    dated: Mapping[str, pd.DataFrame] = field(default_factory=dict)  # each series: its readings' periods and release days
 
 
     # the charts plot_data gives the numbers of: kind -> method
@@ -640,6 +694,26 @@ class SurveillanceHeatmap:
             return by_label[row]
         raise NotFoundError(f"no row {row!r} in the heatmap; rows: {', '.join(self._shown(self.history.columns))}")
 
+    def _released(self, name: str, when: Any) -> tuple[str, pd.Timestamp, str] | None:
+        """The reading of ``name`` shown at ``when``: its period, the day it was released and how that is known."""
+        frame = self.dated.get(name)
+        if frame is None or when not in frame.index or pd.isna(frame.loc[when, "period"]):
+            return None
+        row = frame.loc[when]
+        return str(row["period"]), row["released"], str(row["by"])
+
+    def _release_words(self, name: str, when: Any) -> str:
+        """", for 2024Q1, released 30 Apr 2024 (release calendar)", or "" when the heatmap does not know."""
+        out = self._released(name, when)
+        if out is None:
+            return ""
+        period, day, by = out
+        rule = {"release calendar": "release calendar", "publication lag": "the period's end plus its publication lag",
+                "period end": "the period's end: no publication lag or release calendar given"}.get(by, by)
+        after = isinstance(when, pd.Period) and pd.notna(day) and day > when.end_time
+        return f", for {period}" + (f", released {day:%d %b %Y} ({rule}" + ("; after this date" if after else "") + ")"
+                                    if pd.notna(day) else "")
+
     def _date(self, date: Any) -> Any:
         """A date of the heatmap's calendar, given as text or a period."""
         index = self.history.index
@@ -659,7 +733,10 @@ class SurveillanceHeatmap:
         as the heatmap labels it) over every date, normalised as the heatmap colours it, with the thresholds and
         ``date`` (the cell's) marked. Below, for an indicator its readings themselves; for a group's average its
         members; for the composite the rows it is made of (the groups' averages, or the series). The footnote gives
-        the cell's values (Data → Surveillance heatmap, double-click a cell)."""
+        the cell's values and which reading is shown there: the period it is for and the day it was released, by the
+        release calendar, else the period's end plus the series' publication lag, as ``as_of`` dates it (for a group
+        or the composite, each of its series'), and whether it came out only after the cell's date (as it can with
+        ``fill="repeat"``); on the readings, a dotted line marks a release in another period than the cell's (Data → Surveillance heatmap, double-click a cell)."""
         from .figures import Figure, Line, Panel, Rule
 
         name = self._row(row)
@@ -675,9 +752,16 @@ class SurveillanceHeatmap:
         top = Panel((Line(self.history[name], shown, color="#0072B2", width=1.8), *marks), title=f"{shown}: {self.label}",
                     legend=False)
         if kind == "series" and self.readings is not None and name in self.readings.columns:
+            out = self._released(name, when) if when is not None else None
+            earlier = []
+            if out is not None and pd.notna(out[1]):
+                at = pd.Period(out[1], freq=self.history.index.freq) if isinstance(self.history.index, pd.PeriodIndex) else None
+                if at is not None and at != when and at in self.history.index:
+                    earlier = [Rule(at, style=":", color="#444444", vertical=True)]
             below = Panel((Line(self.readings[name], shown, color="#333333"),
-                           *([Rule(when, style="--", color="#444444", vertical=True)] if when is not None else [])),
-                          title=f"{shown}: the readings", legend=False)
+                           *([Rule(when, style="--", color="#444444", vertical=True)] if when is not None else []), *earlier),
+                          title=f"{shown}: the readings" + (f" (dotted: released {out[1]:%d %b %Y})" if earlier else ""),
+                          legend=False)
         else:
             if kind == "group":
                 members = [n for n, g in self.groups.items() if g == self.groups.get(name) and self.kinds.get(n) == "series"]
@@ -696,8 +780,13 @@ class SurveillanceHeatmap:
             if kind == "series" and self.readings is not None and name in self.readings.columns:
                 reading = self.readings[name].get(when, np.nan)
                 if np.isfinite(reading):
-                    words.append(f"reading {reading:.4g}")
+                    words.append(f"reading {reading:.4g}" + self._release_words(name, when))
             notes.append("; ".join(words) + ".")
+            if kind != "series":
+                parts = [n for n, k in self.kinds.items() if k == "series" and (kind == "composite" or self.groups.get(n) == self.groups.get(name))]
+                said = [f"{self._shown([n])[0]}{self._release_words(n, when) or ': no reading'}" for n in parts[:8]]
+                if said:
+                    notes.append("Readings: " + "; ".join(said) + (f"; and {len(parts) - 8} more" if len(parts) > 8 else "") + ".")
         if name in self._flipped:
             notes.append("Flipped (higher is better): the normalised value runs the other way from the readings.")
         from .figures import _notes
@@ -860,7 +949,9 @@ def _draw(spec: SurveillanceSpec, data: Any, span: tuple[Any, Any] | None, regim
         if spec.fill != "latest":
             raise SpecificationError("a release calendar dates each reading from the day it was published: it is for "
                                      "fill='latest' (the latest value known at each date)")
-    raw, z = _aligned(data, names, spec.frequency, spec.fill, spec.window, spec.normalise, spec.reference, spec.gap_filter, calendar)
+    dated: dict[str, pd.DataFrame] = {}
+    raw, z = _aligned(data, names, spec.frequency, spec.fill, spec.window, spec.normalise, spec.reference, spec.gap_filter, calendar,
+                      dated)
     worse = _worse(spec.higher_is_worse, names)
     for n in names:
         if not worse[n]:
@@ -952,7 +1043,7 @@ def _draw(spec: SurveillanceSpec, data: Any, span: tuple[Any, Any] | None, regim
                            "cells without a value": f"{int(cells.isna().to_numpy().sum())} of {cells.size}",
                            **({"release calendar": getattr(calendar, "source", "") or "given"} if calendar is not None else {})})
     return SurveillanceHeatmap(spec, values, raw_shown, latest, history, weights, row_group, kinds, tree, leaves, bands, prov,
-                               raw[names].copy())
+                               raw[names].copy(), dated)
 
 
 def _pca_weights(z: pd.DataFrame) -> pd.Series:

@@ -2133,7 +2133,10 @@ add_topic("surveillance-heatmaps", "Surveillance heatmaps", """
     changed over 3, 6 and 12 periods. Double-click a cell, in the heatmap or its tables,
     to drill down to that row's series over time: where it stood at that date against the
     thresholds, with the readings themselves below it (a group's members, or the rows of
-    the composite). The drill-down is kept as a step. Reports export the tables with coloured cells
+    the composite). Its footnote says which reading the cell shows, the period it is
+    for and the day it was released (by the release calendar, else the period's end
+    plus the publication lag), and whether it came out only after the cell's date. The
+    drill-down is kept as a step. Reports export the tables with coloured cells
     (Excel, Word and HTML) and the heatmap as a picture. The settings are kept with the
     step (in code, a SurveillanceSpec): File → Refresh data… and replaying the project
     draw the same heatmap on the new data.
