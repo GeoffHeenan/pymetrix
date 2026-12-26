@@ -237,7 +237,7 @@ GROUPS: dict[str, Group] = {
         modules=("pymetrix_macro.linear", "pymetrix_macro.perturbation", "pymetrix_macro.third_order",
                  "pymetrix_macro.occbin", "pymetrix_macro.occbin_filter", "pymetrix_macro.particle",
                  "pymetrix_macro.regimes", "pymetrix_macro.bayes", "pymetrix_macro.sensitivity",
-                 "pymetrix_macro.dynare", "pymetrix_macro.iris", "pymetrix_macro.measurement", "pymetrix_ha",
+                 "pymetrix_macro.dynare", "pymetrix_macro.iris", "pymetrix_macro.inspection", "pymetrix_macro.measurement", "pymetrix_ha",
                  "pymetrix_macro.estimation", "pymetrix_macro.dsge_var"),
         names=("FirstOrder",),
         commands=("EstimateDSGEVAR", "EstimateModel", "ForecastModel", "HeterogeneousAgentModel", "CheckIdentification",

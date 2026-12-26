@@ -5005,6 +5005,22 @@ form until measurement equations are given). Parameter descriptions become the m
 (`qpm.model.spec("b1").label`), and those of `std_<shock>` the labels of the shock sizes (`sd_<shock>`).
 **Model → Import → IRIS file…** in the app.
 
+**Inspecting a file before reading it.** `inspect_model_file(path)` (pymetrix-macro; IRIS `.model` or Dynare `.mod`,
+or the text with `dialect=`) reads what a file declares without evaluating, solving or running anything: `symbols`
+(each name's role, spelling, description and line), `equations` by block with their lines, `mapping()` (endogenous
+variables, shocks, measurement shocks, parameters, exogenous variables, and each observable with the model
+variables it measures), Dynare's `commands` (listed, never run) and `diagnostics` (a stable code, a severity, a
+message, the line and the symbol: unknown sections or statements, unresolved names, names declared twice, equation
+counts, measurement variables with no equation). It uses `read_iris`'s and `read_mod`'s own parsing, and
+`compare(model)` checks its mapping against what the reader built. The file is not changed and nothing is recorded.
+
+```python
+report = inspect_model_file("qpm.model")
+report.ok, report.mapping()["observables"]       # {"obs_l_gdp": ["l_gdp"], ...}
+report.diagnostics                               # code, severity, message, line, symbol
+report.compare(read_iris("qpm.model"))           # [] when the mapping is the model's
+```
+
 ## Systems of equations
 
 ```python

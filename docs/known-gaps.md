@@ -822,7 +822,12 @@ an audit of the nowcasting workflow against central-bank practice):
   (Dynare's default, 1e-10, is not applied); a shifted `inv_gamma2_pdf` keeps the mean given, where Dynare 6.0 takes
   its scale from the mean before the shift (see the help on Dynare files); `weibull_pdf` is not read; correlations of
   measurement errors are not written back by `export_model`, and the particle filter refuses them; `@#line` is
-  accepted but messages keep the model file's lines. IRIS's correlations of measurement shocks are not read. Writing models in other
+  accepted but messages keep the model file's lines. IRIS's correlations of measurement shocks are not read.
+  `inspect_model_file` (issue #30) reports what a file declares and its diagnostics; not yet: lines inside text a
+  Dynare macro or an IRIS `!for` loop generated are those of the directive (or the name's first appearance); its
+  diagnostics are its own rows, not yet the `code` and `details` of model errors that issue #22 plans; there is no
+  dialog; and it reports what pymetrix's readers take, not every construct of IRIS's or Dynare's own
+  preprocessors (an IRIS `!import`, Dynare's `model_replace`, are listed as unknown or not run). Writing models in other
   syntaxes (`export_model`): Dynare's estimation blocks and commands, comments and IRIS's loops do not carry across,
   estimated equations must have named coefficients, IRIS models cannot have deterministic exogenous variables, and
   measurement transforms are written only in pymetrix's syntax (reported series in pymetrix's and IRIS's). The model

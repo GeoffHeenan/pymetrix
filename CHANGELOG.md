@@ -42,6 +42,14 @@ Lags of 1 or more give the same results as before.
   error now names the rows that cannot all hold and the fixed series in them; it and the infeasible-bounds error
   carry a `code` and `details`.
 
+- **Inspecting IRIS and Dynare files without running them** (pymetrix-macro, issue #30). `inspect_model_file(path)`
+  returns a `ModelFileInspection`: each name's role (endogenous, shock, measurement shock, parameter, exogenous,
+  reported), its spelling, description and line; the equations by block with their lines; what each measurement
+  variable measures; Dynare's commands, listed and not run; and diagnostics with a stable code, a severity, a message,
+  a line and a symbol (unknown sections and statements, unresolved names, names declared twice, equation counts). It
+  shares `read_iris`'s and `read_mod`'s parsing, evaluates and solves nothing, changes no file and records nothing;
+  `compare(model)` checks the mapping against the model a reader built.
+
 ### Fixed
 
 - **Johansen tests with no lagged differences used the current levels (results change).** With `lags=0`,
