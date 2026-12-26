@@ -305,6 +305,16 @@ blocking you, say so: that is how priorities get set.
   Euclidean distances only (no k-medoids, Gaussian mixtures or other linkages), drops or refuses dates with missing
   values rather than imputing them, and its silhouette is O(n²) in memory (fine to some thousands of dates). The
   standing functions (`movzscore`...) have no derivative and no centred forms; `movquantile` has no expanding form.
+- **Evidence for heatmaps and at-risk forecasts** (`SurveillanceHeatmap.diagnostics(max_age=)`, `coverage()`,
+  `AtRisk.calibration()`, `tail_calibration`, #29). An age limit flags stale cells but does not blank them: the
+  composite still averages every row with a value (`coverage` reports what it rests on). A heatmap drawn before
+  this release has no evidence kept, and says so (draw it again). The diagnostics cover the indicator rows; group
+  averages and the composite are covered by `coverage`. The heatmap's one-sided flag is about the normalisation and
+  the fill; a reading itself revised later is a matter of the data's vintage, which the heatmap does not track.
+  Tail calibration scores the quantiles one horizon at a time with an unconditional (Kupiec) test and a Newey-West
+  interval; there is no conditional coverage across horizons, no joint calibration of several tails, and in-sample
+  calibration is a check of the fit (quantile regression matches its level in sample by construction). Colour
+  bands, thresholds and overrides are left to the client.
 
 - **Interventions and transfer functions:** a transfer function's decays come from a short grid of the profile
   likelihood then a joint BFGS (a multimodal likelihood can need other starting decays, not settable yet); the
@@ -435,6 +445,14 @@ an audit of the nowcasting workflow against central-bank practice):
   tracking has no order-free split. Each series' revisions are applied together, so a bridge
   equation's revisions are by series, not by figure. Component bridges still split a non-factor component's change
   into new data and re-estimation only.
+- **Frozen-parameter refreshes** (`nowcast_refresh(update_policy="frozen", fitted=...)`, `update(..., refit=)`, #27)
+  hold a factor model's, bridge equation's or MIDAS model's estimated parameters, but a bridge equation's fill (the
+  autoregressions or VAR that forecast its missing months) is still estimated on each day's data, as part of reading
+  them: freezing those too would need the fill's coefficients kept with the fit. The refresh has no ensemble, so no
+  approved combination weights to hold (`nowcast.combine` takes weights as given); the command line cannot hold
+  parameters (fitted models are Python objects); and the transformations are recorded (provenance
+  `transformations`), not checked against those the fit was made with. The `parameters` part of the change reads
+  the previous day's data as known today, so a source without vintages folds its revisions to that day's figures into it.
 - **Fat tails after the pandemic.** Masks and the outlier rule set values to missing; there are no fat-tailed or
   stochastic-volatility idiosyncratic errors, and no dummies in the factor model. A bridge equation's or MIDAS
   model's mask leaves quarters out of the sample but keeps their values as lags.
@@ -543,6 +561,12 @@ an audit of the nowcasting workflow against central-bank practice):
 
 ## Forecasting and evaluation
 
+- **Revision decomposition** (`pymetrix.revision_decomposition.decompose_revision`, #31) reruns a forecast from
+  mixtures of two sets of inputs through a function the caller writes, so it is not a recorded call (a session cannot
+  write a Python function as a step) and it does not read a `ForecastStore` round's inputs for itself: the caller
+  passes the inputs that `ForecastStore.changes` names. It works for any model family the caller can rerun; no
+  family has a ready-made `evaluate` yet. Matched draws are one seed shared by every rerun (common random numbers),
+  not the draw IDs of #24, which is not built. The Shapley average is exact (2^k reruns) and limited to ten groups.
 - **Anchored and guarded combinations** ([design note](design/combination-anchor-guards.md)): the anchor weight is
   on a grid (no continuous weight); the spread guard's scale is the range of past outcomes, which loosens for a
   trending level; `nowcast.combine` has neither (combine a `NowcastBacktest` through `as_backtest()`); a guarded

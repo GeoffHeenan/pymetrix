@@ -138,6 +138,39 @@ Lags of 1 or more give the same results as before.
   `save`) were held this way; a plugin's dialog could mark its own step, but its call typed as code ran on opening.
 
 
+- **Nowcast refreshes with frozen parameters** (#27). `nowcast_refresh(..., update_policy="frozen", fitted={"dfm":
+  fit, ...})` (or `update_policy = "frozen"` in the specification) holds each model's estimated parameters instead of
+  re-estimating it: a factor model's Kalman filter runs on the day's data with them, so its state and nowcast move
+  while its parameters do not. A fitted model that cannot hold its parameters, or one of another specification, is
+  refused. Each store row records the policy and the parameters' fingerprint, and the change not explained by the
+  news and revisions (`other`, as before) is split into `parameters` (re-estimation: today's parameters on the
+  previous day's data, less the stored nowcast) and `residual`; the provenance records each model's fingerprint and
+  estimation sample and the data's transformations. `FittedDynamicFactor.update`, and new `FittedBridge.update` and
+  `FittedMIDAS.update`, take `as_of=` (the data as known on a day) and `refit=True` (a fresh fit, the old one
+  unchanged); each fit has `parameter_fingerprint` and `update_policies`. The default (`"refit"`) and its numbers
+  are unchanged; stores gain four columns.
+
+- **Evidence behind heatmap cells and at-risk tails** (#29). `SurveillanceHeatmap.diagnostics(max_age=)` gives each
+  indicator cell's reading, the period it was observed in and its age, how it was filled (observed, aggregated,
+  repeated, published, carried forward), its effective sample and reference window, whether it is one-sided (uses
+  no later reading), and its status (available, stale beyond `max_age`, unavailable); `coverage(max_age=)` gives each
+  date's count and share of available series and the share of the composite's weight they carry.
+  `AtRisk.calibration(horizon, level=, tail=, backtest=)` and `tail_calibration(backtest, ...)` return a
+  `TailCalibration`: each forecast's hit and quantile loss, the hit rate with a Newey-West interval that allows for
+  overlapping horizons, Kupiec's test, and counts of rearranged (crossing) quantiles and poorly fitted
+  distributions, with the target's definition (point, average or change), horizon and outcome source kept; its
+  chart's numbers come from `plot_data("calibration")`. `AtRisk.backtest` rows gain `crossed`, `knot gap` and
+  `interquartile range`; the heatmap's values and the backtest's scores are unchanged.
+
+- **Forecast revisions split by groups of inputs** (#31). `pymetrix.revision_decomposition.decompose_revision(before,
+  after, evaluate=, groups=, order=, seed=)` reruns a forecast from the earlier inputs with the caller's groups of
+  inputs (new data, an assumption, a re-estimated model) replaced by the later ones a group at a time, and returns
+  each group's contribution, the residual against the later forecast, each rerun's status and the order; with
+  `shapley=True`, each group's average over every order. Changed inputs left out of every group are refused;
+  outputs whose labels or units differ, endpoints that the reruns do not reproduce, and infeasible (`feasible=`) or
+  failed mixtures are flagged, and a failed rerun's contribution is missing, never zero (the joint contribution of
+  the groups around it is reported). A `seed` gives every rerun the same draws.
+
 ### Fixed
 
 - **A data read that fails is no longer kept in History.** A Load data or Load from connector step (or a recorded
