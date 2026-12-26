@@ -67,8 +67,9 @@
   `pymetrix>=0.1.0a31,<0.2`, as `new_plugin` now writes it.
 
 - **Every deprecation is listed with the version that removes it** (docs/design/beta-plan.md, item 11).
-  `tests/fixtures/deprecations.json` holds the 78: the 73 arguments and attributes renamed in 0.1.0a23 that a scan
-  of the public surface finds (`alpha=` as `coverage=`, `reps=` as `draws=`...), `pymetrix.simulation.Bootstrap`
+  `tests/fixtures/deprecations.json` holds the 84: the 79 arguments, fields and attributes renamed in 0.1.0a23
+  that a scan of the public surface finds (`alpha=` as `coverage=`, `reps=` as `draws=`...),
+  `pymetrix.simulation.Bootstrap`
   and `DoubleMLSensitivity.level` (all going in 0.1.0b1), and `Matrix`'s `**` as the matrix power, `PlannedError`
   and arguments by position after a function's lead (in 0.2). `tests/test_deprecations.py` fails on a deprecation
   not listed, on a listed one that no longer warns, on a removal that breaks the policy, and once a release reaches
@@ -83,6 +84,17 @@
   with those 0.1.0a31 gave (`release_0.1.0a31.json`), and saves and reopens it. Each release adds its own
   (`tests/fixtures/projects/make_release.py`; docs/releasing.md, step 9). The extension API's pin keeps type aliases
   as values, the same on every Python.
+
+- **Python 3.14 is supported** (docs/design/beta-plan.md, item 13): its classifier, and CI's everyday set (full on
+  Linux with 3.11, 3.13 and 3.14) and release set (no extras on 3.14 too). Every optional library and plugin installs
+  on it except gensim, a reference pymetrix-text's tests compare with, which has no wheel for 3.14 yet: those tests
+  skip there.
+- **The first beta's steps are written down** (docs/releasing.md, "The first beta"; beta plan, items 14 and 15): the
+  core's feature freeze for the last alpha, and the removal of the names deprecated in 0.1.0a23.
+  `python scripts/deprecations.py 0.1.0b1` lists the names due and each `renamed_arguments` and `deprecated_alias`
+  that keeps one (their migrations stay), and `--changelog` writes the "Removed (breaking)" entry. The deprecation
+  list gains the six settings-class fields renamed in 0.1.0a23 (`TreatmentEffect(reps=)`, `NowcastDensity(level=)`...),
+  which its scan had missed.
 
 ### Deprecated
 

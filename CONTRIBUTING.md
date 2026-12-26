@@ -33,7 +33,7 @@ pytest
 part of `[dev]`); `--dist loadfile` keeps each test file in one process, so the fits its fixtures
 share are made once. On four cores the whole suite takes about 10 minutes instead of 35.
 
-For the desktop app, add `[qt]`. A pull request runs the tests on Linux with Python 3.11 and 3.13;
+For the desktop app, add `[qt]`. A pull request runs the tests on Linux with Python 3.11, 3.13 and 3.14;
 Windows (Python 3.11) and every Python on Linux run once per release (docs/releasing.md).
 
 ## What a change needs

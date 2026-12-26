@@ -36,10 +36,10 @@ Each lab simulates its own data, so the answers are known, and checks pymetrix b
 
 ## Continuous integration
 
-GitHub Actions runs the tests on Windows, macOS and Linux with Python 3.11, 3.12
-and 3.13, with every optional library installed, and on Linux with the core
+GitHub Actions runs the tests on Windows, macOS and Linux with Python 3.11, 3.12,
+3.13 and 3.14, with every optional library installed, and on Linux with the core
 dependencies only (tests that need an optional library are skipped). That full
-set runs weekly and on demand; pull requests run Linux on Python 3.11 and 3.13,
+set runs weekly and on demand; pull requests run Linux on Python 3.11, 3.13 and 3.14,
 the core-only set, the installed wheel and the oldest supported versions, and
 each push to main adds Windows on Python 3.13.
 

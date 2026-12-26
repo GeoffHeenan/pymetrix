@@ -76,7 +76,7 @@ A checklist for tagging 0.1.0b1. Each item is small enough to check by a test or
 
 - [ ] The CHANGELOG has a fixed layout for every release: Added, Changed, Deprecated, Removed (breaking), Results that
   change, Fixed. Every entry that changes results is marked.
-- [ ] CI runs Python 3.14, as well as the versions in the support window.
+- [x] CI runs Python 3.14, as well as the versions in the support window.
 - [ ] The release gates pass (`pytest -m release_gate --run-slow`).
 - [ ] The first collaborators' must-fix findings are fixed (GOVERNANCE.md, Decided 5).
 - [x] The contribution terms are settled as the owner decides (section 8), and CONTRIBUTING.md and GOVERNANCE.md
@@ -436,13 +436,20 @@ public name and public method with its parameters, the same on Python 3.11 to 3.
 Item 10: `pymetrix.extension.SUPPORTED` (142) and `PROVISIONAL` (69: aliases of a private attribute that at most one
 first-party plugin uses, and pymetrix-macro's helpers from private modules); `tests/test_extension_api.py` pins each
 minor version from 1.23 (`tests/fixtures/extension_api.json`), checks the 91 private definitions name their alias, and
-the plugins' `pymetrix>=0.1.0a31,<0.2`. Item 11: `tests/fixtures/deprecations.json` (78 names: the 75 of 0.1.0a23,
+the plugins' `pymetrix>=0.1.0a31,<0.2`. Item 11: `tests/fixtures/deprecations.json` (84 names: the 81 of 0.1.0a23,
 going in 0.1.0b1, and three going in 0.2), `tests/test_deprecations.py` and `tests/test_changelog.py` (the newest
 section's layout, and a removal version in each Deprecated entry). Not done: switching a deprecation to `FutureWarning`
 in the last minor before its removal, which first applies to 0.1.x releases once 0.2 is near, and the plugins'
 deprecations (experimental, outside the list). Item 12: `tests/fixtures/projects/release_0.1.0a31.pymx`, saved by
 0.1.0a31 from PyPI with `tests/fixtures/projects/make_release.py`, and `tests/test_release_projects.py`, which opens,
 replays and compares every release's project in the ordinary test run; docs/releasing.md step 9 adds one per release.*
+
+*Phase 4, on `research/road-to-beta` (26 December 2026). Item 13: the 3.14 classifier, and 3.14 in CI's everyday
+and release sets (gensim, a test reference of pymetrix-text, has no 3.14 wheel, so that plugin's test extra is left
+out there; every other library and plugin installs, and a sample of 40 test files passes on 3.14). Items 14 and 15
+are written as steps (docs/releasing.md, "The first beta"), with `scripts/deprecations.py` listing what 0.1.0b1
+removes and where, and printing its CHANGELOG entry; the removal itself, the stability page, the README and the move
+from "alpha" to "beta" are the release commit's, so they wait for the owner's go-ahead.*
 
 **Phase 4: the support window and the beta (0.1.0a35, then 0.1.0b1).**
 

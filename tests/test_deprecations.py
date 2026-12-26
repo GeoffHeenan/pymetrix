@@ -20,6 +20,7 @@ import ast
 import importlib
 import inspect
 import json
+import re
 from pathlib import Path
 
 import numpy as np
@@ -48,6 +49,8 @@ def _found() -> dict[str, str]:
             for old, new in renamed.items():
                 out[f"{where}({old}=)"] = f"{new if isinstance(new, str) else new[0]}="
         if isinstance(obj, type) and (obj.__module__ or "").startswith("pymetrix."):
+            for old, new in (getattr(obj.__init__, "__renamed__", None) or {}).items():  # a settings class's fields
+                out[f"{where}({old}=)"] = f"{new if isinstance(new, str) else new[0]}="
             for name in dir(obj):
                 value = inspect.getattr_static(obj, name, None)
                 if isinstance(value, deprecated_alias):
@@ -145,3 +148,19 @@ def test_every_place_that_warns_deprecation_is_known():
 
 def test_each_entry_names_its_replacement():
     assert all(entry.keys() == {"since", "removal", "use"} and entry["use"] for entry in LISTED.values())
+
+
+def test_the_release_script_finds_where_each_name_due_is_kept():
+    """scripts/deprecations.py lists what the first beta removes and where (docs/releasing.md, the first beta)."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("deprecations", ROOT / "scripts" / "deprecations.py")
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    due = {name: entry for name, entry in script.due("0.1.0b1").items() if name not in BY_HAND}
+    assert len(due) == sum(entry["removal"] == "0.1.0b1" for entry in LISTED.values()) - 2
+    kept = "\n".join(script.places(due))
+    missing = sorted(old for old in {script._old(name)[0] for name in due} if not re.search(rf"\b{old}\b", kept))
+    assert not missing, f"no renamed_arguments or deprecated_alias found for {missing}"
+    entry = script.changelog(script.due("0.1.0b1"), "0.1.0b1")
+    assert "`alpha=` as `coverage=`" in entry and "`simulation.Bootstrap`" in entry

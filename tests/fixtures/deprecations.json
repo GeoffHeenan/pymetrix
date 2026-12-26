@@ -9,6 +9,11 @@
   "since": "0.1.0a23",
   "use": "draws="
  },
+ "pymetrix.DoubleMLSensitivity(level=)": {
+  "removal": "0.1.0b1",
+  "since": "0.1.0a23",
+  "use": "alpha="
+ },
  "pymetrix.DoubleMLSensitivity.level": {
   "removal": "0.1.0b1",
   "since": "0.1.0a23",
@@ -209,6 +214,11 @@
   "since": "0.1.0a10",
   "use": "A.power(n) for the matrix power; A ** n becomes element by element"
  },
+ "pymetrix.NowcastDensity(level=)": {
+  "removal": "0.1.0b1",
+  "since": "0.1.0a23",
+  "use": "coverage="
+ },
  "pymetrix.NowcastDensity.interval(level=)": {
   "removal": "0.1.0b1",
   "since": "0.1.0a23",
@@ -224,10 +234,25 @@
   "since": "0.1.0a23",
   "use": "coverage="
  },
+ "pymetrix.SpecificationResults(level=)": {
+  "removal": "0.1.0b1",
+  "since": "0.1.0a23",
+  "use": "diagnostics_alpha="
+ },
  "pymetrix.SpecificationResults.level": {
   "removal": "0.1.0b1",
   "since": "0.1.0a23",
   "use": ".diagnostics_alpha"
+ },
+ "pymetrix.TreatmentEffect(covariates=)": {
+  "removal": "0.1.0b1",
+  "since": "0.1.0a23",
+  "use": "controls="
+ },
+ "pymetrix.TreatmentEffect(reps=)": {
+  "removal": "0.1.0b1",
+  "since": "0.1.0a23",
+  "use": "draws="
  },
  "pymetrix.TreatmentEffect.covariates": {
   "removal": "0.1.0b1",
@@ -368,6 +393,11 @@
   "removal": "0.1.0b1",
   "since": "0.1.0a23",
   "use": "controls="
+ },
+ "pymetrix.stats.PerronBreak(reps=)": {
+  "removal": "0.1.0b1",
+  "since": "0.1.0a23",
+  "use": "draws="
  },
  "pymetrix.stats.PerronBreak.reps": {
   "removal": "0.1.0b1",
