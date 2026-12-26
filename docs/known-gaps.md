@@ -561,6 +561,12 @@ an audit of the nowcasting workflow against central-bank practice):
 
 ## Forecasting and evaluation
 
+- **Revision decomposition** (`pymetrix.revision_decomposition.decompose_revision`, #31) reruns a forecast from
+  mixtures of two sets of inputs through a function the caller writes, so it is not a recorded call (a session cannot
+  write a Python function as a step) and it does not read a `ForecastStore` round's inputs for itself: the caller
+  passes the inputs that `ForecastStore.changes` names. It works for any model family the caller can rerun; no
+  family has a ready-made `evaluate` yet. Matched draws are one seed shared by every rerun (common random numbers),
+  not the draw IDs of #24, which is not built. The Shapley average is exact (2^k reruns) and limited to ten groups.
 - **Anchored and guarded combinations** ([design note](design/combination-anchor-guards.md)): the anchor weight is
   on a grid (no continuous weight); the spread guard's scale is the range of past outcomes, which loosens for a
   trending level; `nowcast.combine` has neither (combine a `NowcastBacktest` through `as_backtest()`); a guarded

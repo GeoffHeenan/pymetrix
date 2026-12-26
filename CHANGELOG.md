@@ -55,6 +55,15 @@ Lags of 1 or more give the same results as before.
   chart's numbers come from `plot_data("calibration")`. `AtRisk.backtest` rows gain `crossed`, `knot gap` and
   `interquartile range`; the heatmap's values and the backtest's scores are unchanged.
 
+- **Forecast revisions split by groups of inputs** (#31). `pymetrix.revision_decomposition.decompose_revision(before,
+  after, evaluate=, groups=, order=, seed=)` reruns a forecast from the earlier inputs with the caller's groups of
+  inputs (new data, an assumption, a re-estimated model) replaced by the later ones a group at a time, and returns
+  each group's contribution, the residual against the later forecast, each rerun's status and the order; with
+  `shapley=True`, each group's average over every order. Changed inputs left out of every group are refused;
+  outputs whose labels or units differ, endpoints that the reruns do not reproduce, and infeasible (`feasible=`) or
+  failed mixtures are flagged, and a failed rerun's contribution is missing, never zero (the joint contribution of
+  the groups around it is reported). A `seed` gives every rerun the same draws.
+
 ### Fixed
 
 - **Johansen tests with no lagged differences used the current levels (results change).** With `lags=0`,
