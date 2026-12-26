@@ -1,20 +1,20 @@
-"""Reverse stress tests: the least severe shocks that bring an outcome to an adverse target; and bounded feedback
+"""Reverse stress tests: the least severe shocks that bring an outcome to an adverse threshold; and bounded feedback
 iteration, for second-round effects an outside model supplies (issue #32).
 
     def outcome(shocks):                       # any model: shocks by name in, one number out
         return model_loss(shocks["gdp"], shocks["rates"])
-    rs = reverse_stress(outcome, target=-5.0, instruments=["gdp", "rates"], bounds={"rates": (0, 3)},
+    rs = reverse_stress(outcome, threshold=-5.0, instruments=["gdp", "rates"], bounds={"rates": (0, 3)},
                         starts=8, seed=1)
     rs.status                                  # "found", "unreachable" or "failed"
     rs.shocks, rs.outcome, rs.binding          # the shocks, the outcome they give, the bounds that bind
-    rs.starts_table                            # every start: where it went, its severity, whether it reached the target
+    rs.starts_table                            # every start: where it went, its severity, whether it reached the threshold
 
     fb = iterate_feedback(step, initial, damping=0.5, tol=1e-8, max_iter=200)
     fb.state, fb.converged, fb.trace           # the fixed point (or where it stopped), the residual at each round
 
 **The problem.** ``evaluate`` maps shocks (``{instrument: value}``) to one number. ``reverse_stress`` finds the shocks
 that minimise a severity ``metric`` (how far the shocks are from ``baseline``) subject to the outcome reaching
-``target``: at most it (``side="below"``, the default: a loss as low as -5), at least it (``"above"``) or equal to it
+``threshold``: at most it (``side="below"``, the default: a loss as low as -5), at least it (``"above"``) or equal to it
 (``"equal"``), within ``bounds`` (``{instrument: (lower, upper)}``, None for no bound). The severity is
 ``"norm"``, the weighted sum of squared moves (``weights``, 1 each by default), or ``"mahalanobis"``, the moves'
 Mahalanobis distance under ``covariance`` (a plausibility ranking of scenarios), or a callable of the shocks.
@@ -25,15 +25,15 @@ either. Nothing here reports one.
 
 **Local, not global.** Each start (``starts``: the baseline, plus random points within the bounds, or a list of
 starting shocks) is solved by sequential quadratic programming (SciPy's SLSQP), and the least severe solution that
-reaches the target is reported, with every start's result beside it (``starts_table``). Different starts can end at
+reaches the threshold is reported, with every start's result beside it (``starts_table``). Different starts can end at
 different local solutions; the result says how many starts reached the best one, and never that it is the global
 minimum.
 
-**Unreachable or failed.** When no start reaches the target, the outcome is pushed as far towards it as the bounds
-allow (from each start). If even that stops short, the target is *unreachable* within the bounds: the status says
+**Unreachable or failed.** When no start reaches the threshold, the outcome is pushed as far towards it as the bounds
+allow (from each start). If even that stops short, the threshold is *unreachable* within the bounds: the status says
 so, with the closest outcome found and the shocks that give it. If the push itself fails (the outcome is not
 finite, the optimiser does not converge), the status is *failed*, with the solver's messages: a numerical failure,
-not a finding about the target.
+not a finding about the threshold.
 
 **Feedback.** ``iterate_feedback(step, initial)`` iterates ``x = (1 - damping) * step(x) + damping * x`` from
 ``initial`` (a number, an array, a ``{name: value}`` mapping or a Series) until the largest change is at most ``tol``
@@ -66,13 +66,13 @@ METRICS = ("norm", "mahalanobis")
 @dataclass(frozen=True, eq=False)
 class ReverseStress:
     """A reverse stress test's result: see ``pymetrix.reverse_stress``. ``status``: ``"found"`` (``shocks`` reach the
-    target), ``"unreachable"`` (no shocks within the bounds do: ``shocks`` give the closest outcome found) or
+    threshold), ``"unreachable"`` (no shocks within the bounds do: ``shocks`` give the closest outcome found) or
     ``"failed"`` (the optimiser could not tell: ``messages``)."""
 
     status: str
     shocks: pd.Series
     outcome: float
-    target: float
+    threshold: float
     side: str
     severity: float
     baseline: pd.Series
@@ -116,17 +116,17 @@ class ReverseStress:
         rows = [[float(self.baseline[k]), float(self.shocks[k]), float(self.shocks[k] - self.baseline[k]),
                  dict(self.binding).get(k, "")] for k in self.shocks.index]
         want = {"below": "at most", "above": "at least", "equal": "equal to"}[self.side]
-        notes = [f"Status: {self.status}. Target: the outcome {want} {self.target:g}; outcome {self.outcome:.6g} "
+        notes = [f"Status: {self.status}. Threshold: the outcome {want} {self.threshold:g}; outcome {self.outcome:.6g} "
                  f"(baseline {self.baseline_outcome:.6g})",
                  f"Severity ({self.metric}): {self.severity:.6g}. A severity ranks scenarios; it is not a probability",
-                 f"{len(self.starts_table)} starts; {int(self.starts_table['reached'].sum())} reached the target"
+                 f"{len(self.starts_table)} starts; {int(self.starts_table['reached'].sum())} reached the threshold"
                  + (f", {self.found_by} at this solution (a local optimum: not shown to be global)" if self.reached else ""),
                  *self.messages]
         return Table(["baseline", "shock", "move", "binding"], rows, index=list(self.shocks.index), title="Reverse stress test",
                      notes=notes)
 
     def __repr__(self) -> str:
-        return f"<ReverseStress {self.status}: outcome {self.outcome:.4g} for target {self.target:g} ({self.side})>"
+        return f"<ReverseStress {self.status}: outcome {self.outcome:.4g} for threshold {self.threshold:g} ({self.side})>"
 
     def _repr_html_(self) -> str:
         return self.summary()._repr_html_()
@@ -287,12 +287,12 @@ def _bounds(bounds: Any, names: Sequence[str]) -> tuple[np.ndarray, np.ndarray]:
 
 
 @api("pymetrix:reverse_stress")
-def reverse_stress(evaluate: Callable[[dict[str, float]], float], *, target: float, instruments: Sequence[str],
+def reverse_stress(evaluate: Callable[[dict[str, float]], float], *, threshold: float, instruments: Sequence[str],
                    side: str = "below", bounds: Mapping[str, Any] | None = None, baseline: Any = None,
                    weights: Any = None, metric: Any = "norm", covariance: Any = None, starts: Any = 1, seed: int = 0,
                    tol: float = 1e-8, max_iter: int = 200) -> ReverseStress:
     """The least severe shocks to ``instruments`` with which ``evaluate`` (``{instrument: value}`` to a number) reaches
-    ``target`` (``side``: ``"below"``, at most it; ``"above"``; ``"equal"``) within ``bounds``. ``metric``: ``"norm"``
+    ``threshold`` (``side``: ``"below"``, at most it; ``"above"``; ``"equal"``) within ``bounds``. ``metric``: ``"norm"``
     (weighted squared moves from ``baseline``), ``"mahalanobis"`` (under ``covariance``) or a callable of the shocks.
     ``starts``: how many (the baseline first, then random points within the bounds, drawn with ``seed``) or a list of
     starting shocks. See ``pymetrix.reverse_stress``."""
@@ -305,7 +305,7 @@ def reverse_stress(evaluate: Callable[[dict[str, float]], float], *, target: flo
         raise SpecificationError("evaluate is a function of {instrument: value} returning the outcome, a number")
     if side not in SIDES:
         raise SpecificationError(f"side is one of {', '.join(SIDES)}, not {side!r}")
-    target = float(target)
+    threshold = float(threshold)
     lo, hi = _bounds(bounds, names)
     base = _vector(baseline, names, "baseline", 0.0)
     if np.any(base < lo) or np.any(base > hi):
@@ -364,18 +364,18 @@ def reverse_stress(evaluate: Callable[[dict[str, float]], float], *, target: flo
         points = [np.clip(_vector(s, names, "a start", np.nan), lo, hi) for s in starts]
         if not points or any(np.isnan(p).any() for p in points):
             raise SpecificationError("each start gives a value for every instrument")
-    scale = max(1.0, abs(target))
+    scale = max(1.0, abs(threshold))
     sign = {"below": 1.0, "above": -1.0, "equal": 0.0}[side]
     if side == "equal":
-        cons = [{"type": "eq", "fun": lambda x: outcome(x) - target}]
+        cons = [{"type": "eq", "fun": lambda x: outcome(x) - threshold}]
     else:
-        cons = [{"type": "ineq", "fun": lambda x: sign * (target - outcome(x))}]
+        cons = [{"type": "ineq", "fun": lambda x: sign * (threshold - outcome(x))}]
     box = [(None if not np.isfinite(a) else a, None if not np.isfinite(b) else b) for a, b in zip(lo, hi, strict=True)]
 
     def met(value: float) -> bool:
         if not np.isfinite(value):
             return False
-        gap = value - target
+        gap = value - threshold
         return bool(abs(gap) <= 1e-6 * scale if side == "equal" else sign * gap <= 1e-6 * scale)
 
     rows = []
@@ -399,10 +399,10 @@ def reverse_stress(evaluate: Callable[[dict[str, float]], float], *, target: flo
         status = "found"
         x = best[names].to_numpy(float)
     else:
-        # how close can the outcome get within the bounds? push it towards the target from each start
+        # how close can the outcome get within the bounds? push it towards the threshold from each start
         direction = 1.0 if side != "above" else -1.0
         if side == "equal":
-            push = (lambda v: (outcome(v) - target) ** 2)
+            push = (lambda v: (outcome(v) - threshold) ** 2)
         else:
             push = (lambda v: direction * outcome(v))
         pushed = []
@@ -418,18 +418,18 @@ def reverse_stress(evaluate: Callable[[dict[str, float]], float], *, target: flo
         if finite and any(met(p[0]) for p in finite):
             status = "failed"  # reachable, but the constrained problem did not solve
             x = next(p[3] for p in finite if met(p[0]))
-            messages.append("The target can be reached within the bounds, but no start solved the least-severity problem: "
+            messages.append("The threshold can be reached within the bounds, but no start solved the least-severity problem: "
                             "try more starts, other starting shocks or a larger max_iter")
         elif finite and all(p[1] for p in finite):
             status = "unreachable"
-            key = (lambda p: abs(p[0] - target)) if side == "equal" else (lambda p: direction * p[0])
+            key = (lambda p: abs(p[0] - threshold)) if side == "equal" else (lambda p: direction * p[0])
             closest = min(finite, key=key)
             x = closest[3]
-            messages.append(f"No shocks within the bounds reach the target: the closest outcome found is {closest[0]:.6g}")
+            messages.append(f"No shocks within the bounds reach the threshold: the closest outcome found is {closest[0]:.6g}")
         else:
             status = "failed"
             x = finite[0][3] if finite else base
-            messages.append("The optimiser could not tell whether the target is reachable: "
+            messages.append("The optimiser could not tell whether the threshold is reachable: "
                             + "; ".join(sorted({p[2] for p in pushed if not p[1]}))[:300])
     y = outcome(x) if np.all(np.isfinite(x)) else float("nan")
     binding = tuple((nm, side_) for nm, v, a, b in zip(names, x, lo, hi, strict=True)
@@ -438,7 +438,7 @@ def reverse_stress(evaluate: Callable[[dict[str, float]], float], *, target: flo
     from ._version import __version__
     from .metadata import Provenance
 
-    spec = {"target": target, "side": side, "instruments": names, "bounds": {nm: (None if not np.isfinite(a) else float(a),
+    spec = {"threshold": threshold, "side": side, "instruments": names, "bounds": {nm: (None if not np.isfinite(a) else float(a),
                                                                                   None if not np.isfinite(b) else float(b))
                                                                              for nm, a, b in zip(names, lo, hi, strict=True)},
             "baseline": dict(zip(names, map(float, base), strict=True)), "metric": label, "starts": len(points),
@@ -446,7 +446,7 @@ def reverse_stress(evaluate: Callable[[dict[str, float]], float], *, target: flo
     prov = Provenance({}, spec, {"type": "reverse stress test", "method": "SLSQP from several starts"}, None, len(points), 0,
                       seed=seed if isinstance(starts, (int, np.integer)) and int(starts) > 1 else None,
                       package_version=__version__, converged=bool(table["converged"].any()), messages=tuple(messages))
-    return ReverseStress(status, pd.Series(x, index=names, name="shock"), float(y), target, side,
+    return ReverseStress(status, pd.Series(x, index=names, name="shock"), float(y), threshold, side,
                          float(severity(x)) if np.all(np.isfinite(x)) else float("nan"),
                          pd.Series(base, index=names, name="baseline"), float(base_out), binding, table, label,
                          tuple(messages), prov)

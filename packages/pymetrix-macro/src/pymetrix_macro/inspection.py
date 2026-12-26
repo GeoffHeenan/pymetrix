@@ -309,8 +309,8 @@ def _inspect_iris(original: str, r: _Report, params: Mapping[str, float]) -> Non
         except ModelError as exc:
             r.say("preprocessor", "error", f"{exc}; the !if blocks are read as written", _word_line(clean, "!if"))
 
-    def line_of(pos: int, token: str) -> int | None:
-        return _line(text, pos) if exact else _word_line(clean, token)
+    def line_of(pos: int, word: str) -> int | None:
+        return _line(text, pos) if exact else _word_line(clean, word)
 
     spellings: dict[str, set[str]] = {}
     declared_roles: dict[str, list[str]] = {}

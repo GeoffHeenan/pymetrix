@@ -138,13 +138,15 @@ def test_fixed_components_over_a_hard_total_name_the_rows_and_the_bound():
     assert err.value.code == "contradictory_constraints"
     assert err.value.details["fixed"] == ["a", "b"] and "total [2021, sum]" in err.value.details["rows"]
     assert set(err.value.details["groups"]) == {"total = a + b", "total"}
-    # the total held and the components bounded below: the bound that must give is named
-    with pytest.raises(SpecificationError, match="a's lower bound 55 down in 4 periods") as err:
+    # the total held and the components bounded below: the bounds that must give are named. The least relaxation
+    # (20 in all) is not unique, so which bounds give depends on the LP solver's version: check the total only
+    with pytest.raises(SpecificationError, match=r"the least relaxation that lets them \(in total 20\)") as err:
         reconcile(data, constraints=Constraints.from_identities(data, "total = a + b"), fixed="total",
                   bounds={"a": (55, None), "b": (50, None)})
     assert err.value.code == "infeasible_bounds"
-    assert err.value.details["bounds"][0] == {"series": "a", "side": "lower", "bound": 55.0,
-                                              "periods": ["2021Q1", "2021Q2", "2021Q3", "2021Q4"], "relaxation": 20.0}
+    given = err.value.details["bounds"]
+    assert given and sum(b["relaxation"] for b in given) == pytest.approx(20.0)
+    assert {b["series"] for b in given} <= {"a", "b", "total"}
 
 
 def test_bad_rules_and_arguments_are_refused():

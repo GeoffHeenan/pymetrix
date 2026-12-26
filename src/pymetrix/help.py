@@ -1234,9 +1234,9 @@ add_topic("fan-charts", "Fan charts and the balance of risks", """
           ("forecast-workflow", "at-risk"))
 add_topic("reverse-stress", "Reverse stress tests and feedback", """
     A stress test asks what an adverse scenario does; a reverse stress test asks which scenario does a given amount
-    of harm. reverse_stress(evaluate, target=-5, instruments=["gdp", "rates"]) takes any model as a function from
+    of harm. reverse_stress(evaluate, threshold=-5, instruments=["gdp", "rates"]) takes any model as a function from
     shocks by name to one outcome (a loss, a capital ratio, growth at risk) and finds the least severe shocks with which
-    the outcome reaches the target: at most it (side="below"), at least it ("above") or equal to it ("equal"), within
+    the outcome reaches the threshold: at most it (side="below"), at least it ("above") or equal to it ("equal"), within
     bounds={"rates": (0, 3)}. Severity is the weighted sum of squared moves from the baseline (metric="norm",
     weights=), the moves' Mahalanobis distance under a covariance (metric="mahalanobis", the plausibility measure of
     Breuer and others), or a function of your own. A severity ranks scenarios; it is not the probability of the

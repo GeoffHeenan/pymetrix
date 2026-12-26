@@ -4069,19 +4069,19 @@ model, written as a function from shocks by name to one number; the rules partic
 def loss(shocks):                                    # your model: shocks in, an outcome out
     return bank_loss(shocks["gdp"], shocks["rates"])
 
-rs = reverse_stress(loss, target=-5.0, instruments=["gdp", "rates"], bounds={"rates": (0, 3)}, starts=8, seed=1)
+rs = reverse_stress(loss, threshold=-5.0, instruments=["gdp", "rates"], bounds={"rates": (0, 3)}, starts=8, seed=1)
 rs.status                    # "found", "unreachable" (not within the bounds) or "failed" (a numerical problem)
 rs.shocks, rs.outcome        # the least severe shocks found, and the outcome they give
 rs.binding                   # the bounds the solution sits on: (("rates", "upper"),)
-rs.starts_table              # every start: where it ended, its severity and outcome, whether it reached the target
+rs.starts_table              # every start: where it ended, its severity and outcome, whether it reached the threshold
 ```
 
-`side` is `"below"` (the outcome at most the target, the default), `"above"` or `"equal"`. Severity is the weighted
+`side` is `"below"` (the outcome at most the threshold, the default), `"above"` or `"equal"`. Severity is the weighted
 sum of squared moves from `baseline` (`metric="norm"`, `weights=`), the moves' Mahalanobis distance under
 `covariance` (`metric="mahalanobis"`: the plausibility ranking of Breuer and others, 2009), or a function of the
 shocks. **A severity is not a probability**: it ranks scenarios, and says nothing of how likely the outcome is. The
-search is local: each start is solved by SLSQP and the least severe solution that reaches the target is reported,
-with how many starts found it; it is never called the global optimum. When no start reaches the target, the outcome
+search is local: each start is solved by SLSQP and the least severe solution that reaches the threshold is reported,
+with how many starts found it; it is never called the global optimum. When no start reaches the threshold, the outcome
 is pushed as far towards it as the bounds allow: if it still falls short the status is `"unreachable"`, with the
 closest outcome; if that push fails the status is `"failed"`, with the optimiser's messages.
 
@@ -4097,8 +4097,8 @@ def loss(shocks, feedback=True):
     first = -2.0 * shocks["gdp"]                                           # the first-round loss
     return iterate_feedback(lambda x: first + 0.5 * x, 0.0, feedback=feedback).state
 
-reverse_stress(loss, target=-4.0, instruments=["gdp"]).shocks              # gdp 1.0: the loss doubles with feedback
-reverse_stress(lambda s: loss(s, False), target=-4.0, instruments=["gdp"]).shocks   # gdp 2.0: first round only
+reverse_stress(loss, threshold=-4.0, instruments=["gdp"]).shocks              # gdp 1.0: the loss doubles with feedback
+reverse_stress(lambda s: loss(s, False), threshold=-4.0, instruments=["gdp"]).shocks   # gdp 2.0: first round only
 ```
 
 ## Tail forecasts on a panel against simpler baselines
