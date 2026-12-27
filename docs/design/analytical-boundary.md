@@ -32,6 +32,8 @@ Source snapshot [46de7d70](https://github.com/GeoffHeenan/pymetrix/tree/46de7d70
 | #28, #29 | `aggregate_paths`, heatmap diagnostics, tail calibration and quantile hit tests | Verify partial fiscal periods, stale indicators, small samples and missing mass. Clients choose thresholds. |
 | #30, #31 | `inspect_model_file` in macro, `decompose_revision` with caller evaluation | Check unsupported syntax, infeasible groups and matched draws. Inspection grants no execution rights. |
 | #32, #33 | `reverse_stress(..., threshold=..., instruments=...)`, `evaluate_tail_models` | Test feasibility and compare against simple out-of-sample benchmarks before adoption. |
+| #25 | Fiscal `DSA.project`, `decompose` and `stress` | Check joint path support and financing shortfalls against deterministic results. |
+| #37 | `LinearSolution.solve` with `Scenario(hold=..., free=..., unanticipated=...)` already supports conditional plans. See PyMetrix tests `test_plans.py` and `test_plans_least_norm.py` for timing, weighted minimum norm and soft holds. | Verify dated initial states, shock mapping, rank diagnostics and released-target replay before proposing a QPM wrapper. |
 
 Prioritise effective plans and structured failures (#22), joint innovation replay (#24), fiscal simulations (#25) and conditional linear solutions (#37). Demonstrate gaps against existing interfaces before extending them. #38 records the decision to keep the operational schedule in the client.
 
