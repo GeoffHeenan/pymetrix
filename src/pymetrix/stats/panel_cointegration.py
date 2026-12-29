@@ -28,6 +28,7 @@ import numpy as np
 
 from pymetrix._lazy import stats as sps
 
+from .._positional import positional
 from .._random import generator as make_rng
 from . import adf_arrays
 from ..data import Dataset
@@ -190,6 +191,7 @@ def _adf_lags(e: np.ndarray, max_lags: int, criterion: str) -> int:
     return best_p
 
 
+@positional()
 @register
 @dataclass(frozen=True)
 class Pedroni(Test):
@@ -284,6 +286,7 @@ class Pedroni(Test):
 
 
 
+@positional()
 @register
 @dataclass(frozen=True)
 class Kao(Test):
@@ -424,6 +427,7 @@ def _westerlund_null(T: int, m: int, trend: str, p: int, q: int, k: int, replica
     return M.mean(axis=0), np.cov(M, rowvar=False)
 
 
+@positional()
 @register
 @dataclass(frozen=True)
 class Westerlund(Test):
