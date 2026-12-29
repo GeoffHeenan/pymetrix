@@ -13,7 +13,8 @@
   The full macOS job took 81 minutes for 12,152 tests (run 52319490485). Per-test times therefore come from local
   runs of chosen files with `--durations=80 -p no:xdist`: 129 estimator test files from `tests/`, the
   release-gate files, and the test folders of the finance, macro, mixedfreq and official-stats plugins. The whole
-  suite was never run locally.
+  suite was never run locally. The plugin folders were run on their own, so tests marked `slow` (nightly in CI)
+  ran too; the tables say where a test is one of them.
 - **Estimators.** `scripts/perf/time_estimators.py` times 35 estimators on synthetic data with fixed seeds: a
   cross-section of 5,000, a quarterly VAR(2) of 200 periods, a 200 × 20 panel, and the example nowcasting data. Its
   `--profile NAME` option writes a cProfile file. cProfile inflates totals 1.5 to 3 times, so shares are quoted
@@ -72,11 +73,13 @@ These are local durations on one thread. Setup time is a module fixture shared b
 | `test_stochastic_simulation.py` (three tests and a fixture) | 11–19 each | per-draw solution and filter provenance about 35%; filter and solve the rest (P1) |
 | `test_nowcast_news_shapley.py` (two tests) | 15.5, 11.6 | the test's brute-force check; `to_freq` (N1) |
 | `pymetrix-mixedfreq: test_replications.py::test_dfm_against_statsmodels_dynamic_factor_mq` | 100.4 | `statespace_tv` univariate filter in a finite-difference L-BFGS-B (T1) |
-| `pymetrix-mixedfreq: test_experiment.py::test_direct_likelihood_beats_interpolation` | 49.7 | the same (T1) |
+| `pymetrix-mixedfreq: test_experiment.py::test_direct_likelihood_beats_interpolation` (marked slow: nightly only) | 49.7 | the same (T1) |
 | `pymetrix-mixedfreq: test_dfm.py` (fixture; one test) | 21.3; 19.5 | the same: `_univariate` 78% of the fit, `np.outer` alone 36% (T1) |
 | `pymetrix-macro: test_mvf_real_time.py` (fixture) | 19.2 | refilters 39%, `as_of` with recomputed derived series 31% |
 | `test_tvpvar.py`, `test_bvar_sv.py` (fixtures and tests) | 5.6–8.9 | `ffbs` (S1) |
 | `test_dynamic_error_forecasts.py::…[arma]` | 6.6 | `arma_predict`'s per-period Python loop (T2) |
+| `pymetrix-finance: test_finance_copula_gof_d.py::test_size_200_replications` (marked slow: nightly only) | 431.4 | `elliptical_cdf_d`, Genz's integration over a Sobol sample, for every bootstrap refit (F1) |
+| `pymetrix-finance: test_finance_copula_estimation.py::test_goodness_of_fit_size_200_replications` | 48.6 | copula goodness-of-fit bootstraps |
 
 **On macOS replay deferral.** A step that runs for 2 s or more (`EXPENSIVE` in `commands/project.py`) has its
 results saved with the project, and a reopened Manual project defers it. The two tests that hit this on macOS
@@ -125,6 +128,7 @@ The tests' workaround of saving steps as quick ones should stay whatever is fixe
 | **Q1** | `estimation/quantile.py:quantile_lp` (and `panel_quantile_lp`) | the exact quantile regression as a primal LP with 2n + k variables | n = 200: 6 ms. n = 4,000: 0.40 s. n = 10,000: 2.3 s, growing faster than n | HiGHS on the primal problem, with an n × n identity block twice | Solve the dual: n variables in [0, 1] and k equality constraints. The coefficients are the constraints' marginals. Keep the primal when there are restrictions, bounds or penalties, or translate those too | **Measured:** 2.4× (n = 200), 7× (1,000), 24× (4,000), 50× (10,000) | **could change estimates** where the minimiser is not unique (ties, tiny samples): the same objective at a different vertex. On the test data coefficients agreed to 1e-15 (`quantile_lp_check.py`): **owner's decision** | at-risk projections, panel at risk (n = entities × periods) and their bootstraps; quantile VAR; tail evaluation |
 | **T2** | `estimation/timeseries.py:arma_predict` (regressions with ARMA errors) | the exact Kalman filter in a Python loop, inside BFGS with a forward-difference gradient | ARMA(2,1) errors, T = 200: 1.0 s, 87% in `arma_predict` (842 calls × 200 periods) | per-period NumPy calls on 2 × 2 and 3 × 3 matrices | (a) Stop updating P once it repeats exactly. That was 2× on one model and none on two others, so it is not enough on its own. (b) After the first max(p, q + 1) periods, P is near steady state; run the innovations as one `lfilter` from there. (c) Or `numba` (`fast` extra) | (b) about 5× | (a) **none**. (b) **rounding → tolerance** | `Equation(..., errors=ARMA(...))` fits and dynamic forecasts; `test_dynamic_error_forecasts.py` |
 | **M1** | `estimation/limited.py:_multinomial` | multinomial logit | 0.70 s (n = 5,000, 4 outcomes, 12 parameters); `logsumexp` 67% | SciPy's `logsumexp` carries array-API overhead, and the numerical gradient costs 24 likelihoods | A hand-written max-shift `logsumexp` and the analytic score X'(D − P) | about 4× | **rounding → tolerance** | `Multinomial` |
+| **F1** | `pymetrix_finance/copulas.py:elliptical_cdf_d` (via `cramer_von_mises`, `gof_test`) | the Gaussian and t copulas' CDF in d dimensions, at every observation, for every bootstrap replication | 81% of `test_size_power_and_seed` (8.2 s of 11.3 s profiled); the nightly 200-replication test takes 431 s | It is already vectorised: the cost is `ndtr`/`ndtri` on n × N arrays (N Sobol points), inherent to Genz's method | (a) Fewer Sobol points inside the bootstrap than for the reported statistic. (b) SciPy's compiled `multivariate_normal.cdf` / `multivariate_t.cdf` (Genz–Bretz) | not measured; (a) is proportional to N | **could change results**: a different integration error changes the bootstrap p-values in the last digits. **Owner's decision** | copula goodness-of-fit (finance plugin), nightly size tests |
 | **R1** | `real_time_study.py:_estimate_ends` (macro MVF real-time) | each end date rebuilds the data as known, recomputes derived series, then refilters | 42 s fixture: `as_of` and `_recompute` 31%; the filter 39% | the derived series are recomputed from scratch at each end | N1–N3 first, then recompute derived series only from the first period that changed | about 1.3× after N1–N3 | **none** | `real_time` studies (macro plugin) |
 
 ## Decisions for the owner
@@ -137,7 +141,9 @@ These fixes could change estimates beyond rounding. Each needs your call before 
    minimiser is not unique.
 3. **ML1(c)**: reusing the last Newton Hessian for the covariance. Standard errors would differ by about 1e-9
    relative. Keeping the recomputation is fine.
-4. **A1(a)**, **T1(b)**, **T2(b)**, **M1** and **ML1(a)** are "rounding → tolerance". The mathematics is the same,
+4. **F1**: fewer Sobol points, or SciPy's integrator, inside the copula goodness-of-fit bootstrap. The bootstrap
+   p-values change in their last digits.
+5. **A1(a)**, **T1(b)**, **T2(b)**, **M1** and **ML1(a)** are "rounding → tolerance". The mathematics is the same,
    but an iterative optimiser may stop at a different point within its tolerance. If any change at the 1e-6 level
    in a reported estimate matters (a stored reference, a replication to many digits), these need approval too. Each
    PR should state the largest change seen.
@@ -169,6 +175,7 @@ Each PR should be small, change one place, and include a before/after check. Rer
 | 12 | `StateSpace` optimiser | SS1 | **owner's decision first**; the state-space tests' estimates and likelihoods, with a note of every model whose optimum improved | changes optima |
 | 13 | dual quantile LP | Q1 | **owner's decision first**; objectives equal to 1e-12; coefficients equal where the minimiser is unique; R's `quantreg` references | changes the solver |
 | 14 | ARMA errors' innovations by `lfilter` after the start-up periods | T2(b) | estimates within BFGS tolerance; statsmodels ARIMA references | one model |
+| 15 | copula goodness-of-fit integration | F1 | **owner's decision first**; statistics within the integration error; p-values reported before and after | nightly test time only |
 
 **Also worth doing, outside the library.** Add `--durations=30` to the `tests` workflow's pytest command. The CI
 logs would then carry per-test times, so the next audit can rank tests by macOS time instead of by local runs.
