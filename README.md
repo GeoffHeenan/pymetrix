@@ -10,24 +10,26 @@ openness without assembling their work from notebooks, spreadsheets, GUI package
 scripts. It covers much of what EViews and MATLAB/IRIS are used for, and it is open source
 (BSD-3-Clause).
 
-> **Status: development build (0.1.0a31, on PyPI as a pre-release).** One developer so far; public and open source (BSD-3-Clause).
+> **Status: beta (0.1.0b1, on PyPI as a pre-release).** One developer so far; public and open source (BSD-3-Clause).
+> What the beta promises, and to which features, is in [stability and versions](docs/stability.md).
 > Reviews, bug reports, validation cases and course material are welcome now; broad code contributions wait until the
 > project lead opens them; the terms are the DCO sign-off ([CONTRIBUTING.md](CONTRIBUTING.md)). The core
 > works and is tested on Windows and Linux; see [known gaps](docs/known-gaps.md) for what is missing or rough, and
 > the [changelog](CHANGELOG.md).
 
-**New in 0.1.0a31**, a release of analysis and data:
+**New in 0.1.0b1**, the first beta:
 
-- growth, inflation and unemployment at risk, on a panel too, with density calibration tests and tail-weighted scores
-- a horse race of learners and forecasting models, anchored and guarded forecast combinations, conformal intervals,
-  BART and partial least squares
-- temporal disaggregation with linear identities, bounds, intervals and many indicators, and an experimental
-  mixed-frequency plugin
-- vintages from six real-time databases, and rates, markets and emerging-market central banks in Get data
-- the numbers behind every chart (`plot_data`), SDMX output for official statistics, and `pymetrix.capabilities()` for
-  integration
-- a setup for Windows, for people without Python
-- pymetrix-eviews 0.1.0a6, pymetrix-finance 0.1.0a7, pymetrix-fiscal 0.1.0a4 and pymetrix-official-stats 0.1.0a2
+- the beta's promises, per maturity tier: what is public, what may change and how ([stability and
+  versions](docs/stability.md)); every public name, dialog and plugin has a tier, experimental commands are marked in
+  the menus, and each result records the tier of the code that made it
+- options by keyword: passing one by position warns, and 0.2 makes it keyword-only; the optimisers' starting values
+  are `start_params`
+- the names renamed in 0.1.0a23 are gone (projects and recorded calls that use them still open and replay)
+- shared innovations across models and scenarios, multi-target conditional paths, at-risk scenarios and benchmarks,
+  financial conditions indices, and SDMX output
+- xtabond2's conventions for Arellano-Bond and system GMM, NB1 and NBP negative binomials, Driscoll-Kraay fixed
+  effects, and a replication gallery
+- a stochastic debt sustainability analysis in pymetrix-fiscal; Python 3.14
 
 The [changelog](CHANGELOG.md) has every detail.
 
@@ -53,7 +55,7 @@ econometrics, debt sustainability analysis, heterogeneous-agent models and more:
 
 ## Install
 
-On PyPI as a pre-release, for Python 3.11 or later:
+On PyPI as a beta (a pre-release, so `--pre`), for Python 3.11 or later:
 
 ```bash
 pip install --pre "pymetrix[all]"
@@ -210,7 +212,7 @@ Background notes:
 If you use pymetrix in published work, please cite the version you used. [CITATION.cff](CITATION.cff) has the
 details, and GitHub's **Cite this repository** button gives them as APA or BibTeX:
 
-> Heenan, G. (2026). *pymetrix: applied macroeconometrics in Python, from data to forecast report* (Version 0.1.0a31)
+> Heenan, G. (2026). *pymetrix: applied macroeconometrics in Python, from data to forecast report* (Version 0.1.0b1)
 > [Computer software]. https://github.com/GeoffHeenan/pymetrix
 
 A project records the pymetrix version behind each result (its provenance), so the version to cite is in the work

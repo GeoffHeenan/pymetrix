@@ -5,7 +5,7 @@ Draft roadmap for discussion, October 2026.
 This roadmap is founder-led until the project has active maintainers beyond the project lead. It is intended to make early review more concrete, not to lock the project into a fixed public plan.
 
 > **Where things stand (22 December 2026): Stage 0 done; the repository is public and open source (BSD-3-Clause);
-> the development build 0.1.0a31 is on PyPI as a pre-release (`pip install --pre pymetrix`), with twelve first-party
+> the first beta, 0.1.0b1, is on PyPI as a pre-release (`pip install --pre pymetrix`), with twelve first-party
 > plugins (pymetrix-finance 0.1.0a7; pymetrix-eviews 0.1.0a6; pymetrix-macro, pymetrix-guide and pymetrix-fiscal
 > 0.1.0a4; pymetrix-labbook, pymetrix-assistant and pymetrix-seasonal 0.1.0a3; pymetrix-official-stats 0.1.0a2;
 > pymetrix-ha, pymetrix-r and pymetrix-text 0.1.0a1). The first demos have not been scheduled yet.** The three demos, built from a wheel into

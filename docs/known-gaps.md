@@ -7,11 +7,12 @@ blocking you, say so: that is how priorities get set.
 
 ## Project and release
 
-- **A development build, pre-release on PyPI.** pymetrix 0.1.0a31 is on PyPI (`pip install --pre pymetrix`), and so
+- **A beta, pre-release on PyPI.** pymetrix 0.1.0b1 is on PyPI (`pip install --pre pymetrix`), and so
   are the plugins pymetrix-finance (0.1.0a6), pymetrix-eviews (0.1.0a5), pymetrix-macro and pymetrix-guide (0.1.0a4),
   pymetrix-labbook, pymetrix-assistant, pymetrix-fiscal and pymetrix-seasonal (0.1.0a3; `pip install --pre pymetrix-seasonal`, say),
   and pymetrix-ha, pymetrix-r, pymetrix-official-stats and pymetrix-text (0.1.0a1); pymetrix-psets is installed from
-  the repository. Alpha versions: APIs may still change. The Windows setup (`pymetrix-setup-<version>.exe`, see
+  the repository. The core is a beta: what may still change, feature by feature, is in [stability and
+  versions](stability.md); the plugins are alpha versions, whose APIs may still change. The Windows setup (`pymetrix-setup-<version>.exe`, see
   [installing pymetrix](install.md)) installs the desktop app for one account without administrator rights, but it is
   not yet signed, so SmartScreen warns before it runs, and it downloads Python and the libraries as it installs, so it
   needs the internet (no offline setup for locked-down machines yet). There is no installer for macOS or Linux:

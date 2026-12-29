@@ -214,7 +214,7 @@ independent reference.
 
 ## Where it stands
 
-PyMetrix is a development build, on PyPI as a pre-release, led by its founder. Much of the workflow is there and
+PyMetrix is in beta, on PyPI as a pre-release, led by its founder. Much of the workflow is there and
 tested; the newest parts are marked *beta* or *experimental*, and [known gaps](known-gaps.md) says what is missing or
 rough. The most useful help now is outside testing: a replication, a course pilot, or a real task done in the app.
 
