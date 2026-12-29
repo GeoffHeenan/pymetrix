@@ -5002,6 +5002,7 @@ next steps after the fits; help topics *Conditional logit* and *Nested and mixed
 Equation("visits ~ age + income", family=NegativeBinomial()).fit(data, method=ML())        # overdispersed counts
 Equation("visits ~ age", family=NegativeBinomial(form="nbp")).fit(data, method=ML())       # variance mu + alpha mu^P
 Equation("visits ~ age", family=ZeroInflatedPoisson(inflate="age")).fit(data, method=ML())  # extra zeros
+Equation("visits ~ age + income", family=PanelPoisson(effects="fixed")).fit(panel, method=ML())  # a person effect
 Equation("rating ~ x1 + x2", family=OrderedProbit()).fit(data, method=ML())                 # cut points, no constant
 Equation("rating ~ x1 + x2", family=OrderedCLogLog()).fit(data, method=ML())                # extreme-value errors
 Equation("inlf ~ educ + kidslt6", family=CLogLog()).fit(mroz, method=ML())                  # complementary log-log
@@ -5015,12 +5016,21 @@ The likelihoods are pymetrix's own (checked against statsmodels, and against Woo
 and Heckman). Parameters with a range are reported on their own scale: the negative binomial's alpha, Tobit's
 sigma, the ordered cut points, Heckman's rho and sigma. The negative binomial's `form` sets how its variance grows
 with the mean: `"nb2"` (the default) mu + alpha mu^2, `"nb1"` mu (1 + alpha), and `"nbp"` mu + alpha mu^P with P
-estimated too (Greene 2008's NEGBIN P, which nests the other two). `predict` gives E[y], or each outcome's probability for
+estimated too (Greene 2008's NEGBIN P, which nests the other two). `PanelPoisson` takes counts on a panel with an
+effect for each entity that multiplies the mean: `effects="fixed"` conditions the effects out (Hausman, Hall and
+Griliches 1984: an entity's counts given their total are multinomial), so the slopes stay consistent when the
+effects are correlated with the regressors, but there is no constant, a regressor that does not vary within an
+entity cannot be estimated, and entities with one observation or only zeros add nothing; `effects="random"` draws
+them from a gamma with mean 1 and variance alpha, independent of the regressors (alpha = 0 is the pooled Poisson).
+`exposure="months"` makes the mean proportional to a variable (its log enters with coefficient 1, as Stata's
+`exposure()`). With `cov="white"` the scores are summed by entity, so the standard errors are clustered by it. A
+fixed-effects fit has no predictions or marginal effects (they need the effects; exp(b) - 1 is the proportional
+change in E[y]). Both reproduce Stata's xtpoisson manual in the replication gallery. `predict` gives E[y], or each outcome's probability for
 ordered and multinomial models. Marginal effects are the change in E[y] or in the probabilities for a unit change
 in each regressor (0 to 1 for a dummy), averaged over the sample or at the means, with delta-method standard
 errors; logit, probit and Poisson fits have them too, and the result window shows them. In the app: the family
-choice under ML in **Estimate → Equation…** (the negative binomial as NB2, NB1 or NBP), and Heckman among the
-methods.
+choice under ML in **Estimate → Equation…** (the negative binomial as NB2, NB1 or NBP; the Poisson with fixed or
+random effects on a panel, without an exposure), and Heckman among the methods.
 
 Margins, as Stata's `margins` (**Estimate → After estimation → Margins…**, also for linear equations):
 
@@ -5039,6 +5049,24 @@ A variable that is a term on its own needs nothing more; one that is not (age ab
 log(faminc)) needs `data=`, the estimation data, and without it the term is taken as a variable of its own, as the
 table's note says. `terms=True` varies each term on its own instead (the old behaviour). A lagged variable
 (`x[-1]`) is a variable of its own. Models whose terms are all plain variables give the numbers they always did.
+
+### A regressor estimated by another model (Murphy-Topel)
+
+```python
+kids = Equation("kids ~ wa + we + income", family=Poisson()).fit(data, method=ML())
+data = data.with_series(lam=kids.fitted)                                   # the first model's prediction
+lfp = Equation("lfp ~ wa + we + income + lam", family=Logit()).fit(data, method=ML())
+murphy_topel(kids, lfp, generated="lam")                                   # same estimates, corrected errors
+```
+
+When one model's prediction is a regressor in another, the second fit's standard errors treat it as known and are
+too small. `murphy_topel(first, second, generated, of="mean")` returns the second fit with Murphy and Topel's (1985)
+covariance, which adds the first model's estimation error (with the C and R matrices from outer products of the
+scores, as Greene computes them); its summary says so. `of` says which prediction the column `generated` holds: the
+fitted values (`"mean"`), the index x'b (`"index"`) or the residual (`"resid"`, a control function); it is checked.
+Each fit is least squares or a fit by `ML()` of the Poisson, logit, probit or complementary log-log family, with
+classic or opg standard errors, unweighted and on the same rows. Greene's two-step logit on Mroz's data, with the
+fitted number of children as a regressor, is reproduced to every printed digit in the replication gallery.
 
 ## Structural breaks at unknown dates
 

@@ -184,19 +184,21 @@
   xtabond2's output in Roodman 2009 is a second check, every coefficient to the digits printed), Greene's (2008)
   Poisson and negative binomial models for doctor visits in the German health care data (NB1, NB2 and his NBP with
   the new `NegativeBinomial(form=...)`, his Vuong statistic for NB2 against NB1 with the new `vuong()`, and his
-  NLOGIT output for the same data in his course slides, with the new `ML(cov="opg")` for the negative binomials),
-  and, in part, Hansen, McMahon and Prat's (2018) difference regressions on how FOMC members spoke once the
-  transcripts were to be published (`FixedEffects` with Driscoll-Kraay errors, on counts rebuilt from the Fed's
-  1989-1997 transcripts). **Against the reference software's printed output:** Smets and Wouters (2007) against
-  Dynare, Bai and Perron's (2003) breaks in the US real interest rate against the authors' GAUSS program (every
-  date, the sums of squares to eight decimals), the GARCH benchmark on Bollerslev and Ghysels's DEM/GBP returns as
-  rugarch and fGarch record it (five or more significant digits, with the new `GARCH(start="sample")`), quantile
-  regression on Engel's food-expenditure data against the output in Koenker's quantreg vignette (every printed
-  digit, with the new `Quantile(vcov="nid")`), Train and Croissant's logit exercises against mlogit's output (the
-  heating logits to the seventh decimal; the mixed logit within simulation error, its Halton draws not being
-  documented), and probit and logit of married women's labour force participation on Mroz's (1987) data against
-  Greene's NLOGIT output, partial effects included, and Heckman's (1979) selection model for their hours of work
-  against the same (the two steps to every printed digit; maximum likelihood with the new `Heckman(cov="opg")`). **A
+  NLOGIT output for the same data in his course slides, with the new `ML(cov="opg")` for the negative binomials, and
+  his two-step logit with Murphy and Topel's standard errors, the new `murphy_topel()`), and, in part, Hansen,
+  McMahon and Prat's (2018) difference regressions on how FOMC members spoke once the transcripts were to be
+  published (`FixedEffects` with Driscoll-Kraay errors, on counts rebuilt from the Fed's 1989-1997 transcripts).
+  **Against the reference software's printed output:** Smets and Wouters (2007) against Dynare, Bai and Perron's
+  (2003) breaks in the US real interest rate against the authors' GAUSS program (every date, the sums of squares to
+  eight decimals), the GARCH benchmark on Bollerslev and Ghysels's DEM/GBP returns as rugarch and fGarch record it
+  (five or more significant digits, with the new `GARCH(start="sample")`), quantile regression on Engel's
+  food-expenditure data against the output in Koenker's quantreg vignette (every printed digit, with the new
+  `Quantile(vcov="nid")`), Train and Croissant's logit exercises against mlogit's output (the heating logits to the
+  seventh decimal; the mixed logit within simulation error, its Halton draws not being documented), and probit and
+  logit of married women's labour force participation on Mroz's (1987) data against Greene's NLOGIT output, partial
+  effects included, and Heckman's (1979) selection model for their hours of work against the same (the two steps to
+  every printed digit; maximum likelihood with the new `Heckman(cov="opg")`), and random- and fixed-effects Poisson
+  models of McCullagh and Nelder's ship accidents against Stata's xtpoisson manual (the new `PanelPoisson`). **A
   sketch** (labelled as such, not a replication, since the paper does not publish its tools, text or samples) of
   Haldane and McMahon's (2018) readability grades and survey regressions on central bank communication
   (pymetrix-text's `complexity`, OLS on the Bank of England's Inflation Attitudes Survey). Documented differences:
@@ -225,6 +227,21 @@
   `"nb2"`, is unchanged. **Estimate → Equation…** offers both as families beside the negative binomial (NB2), so
   projects saved before keep their steps as they were. NB1 is checked against statsmodels, and both against Greene's
   Table 2 and his NLOGIT output in the gallery.
+- **Panel Poisson models.** `PanelPoisson(effects="fixed")` is the conditional fixed-effects Poisson (Hausman, Hall
+  and Griliches 1984) and `effects="random"` the gamma random-effects Poisson, fitted by `ML()` on a panel, with
+  `exposure=` for a variable the mean is proportional to (Stata's xtpoisson, fe and re). **Estimate → Equation…**
+  offers both as families. Fixed effects are checked against the Poisson with a dummy for each entity (estimates,
+  standard errors and the entity-clustered sandwich), random effects against numerical integration of the gamma
+  mixture and, with one observation per entity, the NB2 negative binomial; both reproduce Stata's xtpoisson manual
+  on McCullagh and Nelder's ship accidents, standard errors included, to every printed digit, in the replication
+  gallery. Their standard errors differentiate the models' analytic scores: a second difference of the log
+  likelihood, which sums large log-gamma terms, lost digits to rounding (about 1e-6 here).
+- **Murphy-Topel standard errors for two-step estimation.** `murphy_topel(first, second, generated)` corrects the
+  standard errors of a model with a regressor that another model estimated (its fitted values, index or residuals):
+  the second fit comes back with Murphy and Topel's (1985) covariance, and its summary says so. Each fit is least
+  squares or a Poisson, logit, probit or complementary log-log fit by `ML()`. Checked against the stacked two-step
+  sandwich, and against Greene's two-step logit on Mroz's data to every printed digit, now part of the count models'
+  replication entry.
 - **Vuong's test for non-nested models.** `vuong(fit1, fit2)` compares two models fitted by `ML()` that need not
   nest, from each observation's log likelihood under each: the Poisson, logit, probit, complementary log-log and the
   limited dependent variable families (negative binomial, zero-inflated Poisson, ordered, multinomial, Tobit), with
