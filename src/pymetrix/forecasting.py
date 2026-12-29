@@ -41,7 +41,7 @@ from pymetrix._lazy import stats as sps
 
 from .estimation.specification import FitSpecification
 
-from ._api import api, call_migration, renamed_arguments, renamed_call
+from ._api import api, call_migration, renamed_call
 from ._lineage import Forecast
 from .errors import DataError, NotFoundError, SpecificationError
 from .output import Table
@@ -2012,7 +2012,6 @@ class Backtest:
         result = encompassing(both["y"], both["f1"], both["f2"], horizon)
         return replace(result, details={**dict(result.details), "outturn": _outturn_text(outturn)}) if outturn is not None else result
 
-    @renamed_arguments(reps="draws")
     @api(version=2)
     def spa(self, models: Mapping[str, Backtest], variable: str, horizon: int = 1, loss: str = "squared", tau: float = 0.5,
             a: float = 1.0, draws: int = 1000, block: int | None = None, seed: int = 0, outturn: Any = None) -> TestResult:

@@ -21,7 +21,7 @@ from pymetrix._lazy import stats as sps
 
 from ._lineage import SHOCKS_AND_PARAMETERS, SHOCKS_ONLY, records_forecast
 from ._lineage import intervals as _intervals
-from ._api import api, call_migration, check_coverage, complement, renamed_arguments, renamed_call
+from ._api import api, call_migration, check_coverage, complement, renamed_call
 from ._capture import (
     _sample_fields,
     data_fingerprint,
@@ -899,7 +899,6 @@ class FittedVAR:
 
         return heteroskedasticity_svar(self, breaks)
 
-    @renamed_arguments(alpha=("coverage", complement))
     @api(version=3)
     def proxy_svar(self, data: Dataset, instrument: str, normalise_on: str | None = None, periods: int = 20,
                    scale: Literal["sd", "unit"] = "sd", draws: int = 500, block: int | None = None, coverage: float = 0.95,
@@ -964,7 +963,6 @@ class FittedVAR:
         return IRF(np.median(point, axis=0), self.variables, self.shocks, lower, upper, cumulative, f"{label} ({detail})", 1 - alpha,
                    labels=labels_of(self))
 
-    @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)
     def irf(self, periods: int = 20, orthogonal: bool = True, cumulative: bool = False, draws: int = 500, coverage: float = 0.95, seed: int = 0,
             bootstrap: Any = None) -> IRF:
@@ -996,7 +994,6 @@ class FittedVAR:
         return self._reported(IRF(values, self.variables, shocks, lower, upper, cumulative, label, 1 - alpha, labels=labels_of(self)),
                               report, alpha)
 
-    @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)
     def girf(self, periods: int = 20, cumulative: bool = False, draws: int = 500, coverage: float = 0.95, seed: int = 0,
              bootstrap: Any = None) -> IRF:
@@ -1079,7 +1076,6 @@ class FittedVAR:
             else:
                 yield _lag_matrices(est.B, d, K, p), est.sigma
 
-    @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)
     def fevd(self, periods: int = 20, bootstrap: Any = None, coverage: float = 0.95) -> FEVD:
         """Forecast-error variance decomposition under the current identification. With ``bootstrap`` (a
@@ -1106,7 +1102,6 @@ class FittedVAR:
         result = replace(result, lower=lower, upper=upper, coverage=1 - alpha, band_source=f"{report.succeeded} draws of the {report.procedure}")
         return self._reported(result, report, alpha)
 
-    @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)
     @records_forecast
     def forecast(self, data: Dataset, span: tuple[Any, Any], coverage: float = 0.95, dynamic: bool = True) -> Dataset:
@@ -1143,7 +1138,6 @@ class FittedVAR:
                            extra=_intervals(alpha, SHOCKS_ONLY))
         return Dataset(pd.DataFrame(cols, index=periods), data.axes, meta=meta)
 
-    @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)
     @records_forecast
     def conditional_forecast(self, data: Dataset, span: tuple[Any, Any], conditions: Mapping[str, Any], coverage: float = 0.95,
@@ -1331,7 +1325,6 @@ class FittedVAR:
             D.append(terms)
         return periods, D, history
 
-    @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)
     def historical_decomposition(self, draws: int = 0, coverage: float = 0.95, seed: int = 0, bootstrap: Any = None) -> Any:
         """Each variable over the estimation sample, split into the contributions of the identified structural shocks

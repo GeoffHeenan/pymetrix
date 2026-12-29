@@ -41,7 +41,7 @@ from scipy import linalg, sparse
 
 from pymetrix._lazy import stats
 
-from ._api import api, renamed_arguments, renamed_call
+from ._api import api, renamed_call
 from ._random import generator as make_rng
 from .bvar import Minnesota, _niw, _prior, _Setup
 from .errors import DataError, SpecificationError
@@ -585,7 +585,6 @@ class FittedMixedFrequencyBVAR:
             raise SpecificationError(f"{variable!r} is not a variable of the model ({', '.join(self.names)})")
         return variable
 
-    @renamed_arguments(level="coverage")
     def monthly(self, variable: str | None = None, coverage: float = 0.9) -> pd.DataFrame:
         """A variable's monthly path: the posterior mean and the central ``coverage`` band of the draws, by month (for a
         quarterly variable, the monthly series the model infers)."""
@@ -641,7 +640,6 @@ class FittedMixedFrequencyBVAR:
         draws = self.predictive_draws(variable, low, high, through=through)
         return pd.Series(draws.mean(axis=0).to_numpy(float), index=draws.columns, name=self._variable(variable))
 
-    @renamed_arguments(level="coverage")
     @api("pymetrix:fitted_mixed_frequency_bvar.nowcast_density", version=2)
     def nowcast_density(self, low: Dataset | None = None, high: Dataset | None = None, through: Any = None, coverage: float = 0.9,
                         variable: str | None = None) -> Any:

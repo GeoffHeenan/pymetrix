@@ -28,7 +28,7 @@ from typing import TYPE_CHECKING, Any, Literal
 import numpy as np
 import pandas as pd
 
-from ._api import api, complement, renamed_arguments, renamed_call
+from ._api import api, complement, renamed_call
 from .errors import SpecificationError
 from .themes import OKABE_ITO, Theme, get_theme
 from ._positional import positional
@@ -3410,7 +3410,6 @@ def contributions_figure(parts: Mapping[str, pd.Series] | pd.DataFrame, total: p
     return Figure((Panel(contribution_layers(parts, total, total_label), ylabel=ylabel),), title=title)
 
 
-@renamed_arguments(level=("alpha", complement))
 @api("pymetrix:coefficient_figure", version=2)
 def coefficient_figure(results: Any, terms: Sequence[str] | None = None, alpha: float = 0.05, title: str = "") -> Figure:
     """A coefficient plot: each estimate with its ``1 - alpha`` interval, from one result or several (a mapping of names

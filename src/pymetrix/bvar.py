@@ -32,7 +32,7 @@ from pymetrix._lazy import stats
 
 from ._lineage import SHOCKS_AND_PARAMETERS, records_forecast
 from ._lineage import intervals as _intervals
-from ._api import api, complement, renamed_arguments, renamed_call
+from ._api import api, complement, renamed_call
 from ._capture import _sample_fields, data_fingerprint
 from ._random import generator as make_rng
 from ._serial import to_jsonable
@@ -560,7 +560,6 @@ class FittedBVAR(FittedVAR):
     def __repr__(self) -> str:
         return f"<FittedBVAR BVAR({self.lags}) in {', '.join(self.variables)}; {self.provenance.nobs if self.provenance else '?'} observations>"
 
-    @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)
     def irf(self, periods: int = 20, orthogonal: bool = True, cumulative: bool = False, draws: int | None = None,
             coverage: float = 0.95, seed: int = 0) -> IRF:
@@ -605,7 +604,6 @@ class FittedBVAR(FittedVAR):
         """Variance decomposition at the posterior mean."""
         return super().fevd(periods)
 
-    @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)
     @records_forecast
     def forecast(self, data: Dataset, span: tuple[Any, Any], coverage: float = 0.95, dynamic: bool = True, draws: int | None = None,
@@ -623,7 +621,6 @@ class FittedBVAR(FittedVAR):
             description=f"Predictive mean and {1 - alpha:.0%} interval from {len(paths)} posterior draws, including parameter uncertainty.",
             extra=_intervals(alpha, SHOCKS_AND_PARAMETERS)))
 
-    @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)
     @records_forecast
     def conditional_forecast(self, data: Dataset, span: tuple[Any, Any], conditions: Mapping[str, Any], coverage: float = 0.95,

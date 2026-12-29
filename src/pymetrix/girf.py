@@ -47,7 +47,6 @@ from typing import TYPE_CHECKING, Any, Callable
 import numpy as np
 import pandas as pd
 
-from ._api import renamed_arguments
 from ._random import generator as make_rng
 from .errors import SpecificationError
 from .output import Table
@@ -387,7 +386,6 @@ def _start_regimes(sim: _Simulator, label: str, rows: np.ndarray, rng: np.random
     return np.minimum((rng.uniform(size=len(rows))[:, None] > np.cumsum(p, axis=1)).sum(axis=1), p.shape[1] - 1)
 
 
-@renamed_arguments(horizons="periods")
 def generalised_irf(sim: _Simulator, shock: Any = None, size: Any = 1.0, history: Any = "regimes", periods: int = 20,
                     draws: int = 500, seed: int = 0, regime: str = "evolve", bands: int = 0, coverage: float = 0.68) -> GeneralisedIRF:
     """The generalised responses of the model ``sim`` (see the module's notes)."""

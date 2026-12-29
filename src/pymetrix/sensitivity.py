@@ -54,8 +54,7 @@ from typing import Any, Literal
 import numpy as np
 import pandas as pd
 
-from .results import deprecated_alias
-from ._api import api, renamed_arguments, renamed_call
+from ._api import api, renamed_call
 from .errors import NotFoundError, SpecificationError
 from .output import Table
 from typing import ClassVar
@@ -156,7 +155,6 @@ def coefficient(name: str) -> EstimateOf:
     return EstimateOf(str(name))
 
 
-@renamed_arguments(h="horizon")
 def irf(shock: str = "", response: str = "", horizon: int | None = None, periods: int | None = None, cumulative: bool = False,
         draws: int = 0, seed: int = 0) -> ResponseAt:
     """The response of ``response`` to a shock to ``shock``: ``irf("r", "y", horizon=8)`` at horizon 8, ``irf("r", "y")`` the
@@ -831,7 +829,6 @@ class SpecificationResults:
     choices: Mapping[str, tuple[Any, ...]] = field(default_factory=dict)  # each dimension's choices as given
     provenance: Any = field(default=None, repr=False)  # the base specification's data and sample, with the grid under its method (pymetrix.metadata.Provenance)
 
-    level = deprecated_alias("diagnostics_alpha", "level", since="0.1.0a23", why="level is its old name")
 
     def __setstate__(self, state: dict[str, Any]) -> None:  # pickled (in a project's cache) before the rename
         for old, new in {"level": "diagnostics_alpha"}.items():
@@ -1078,7 +1075,6 @@ class SpecificationResults:
         return self.summary()._repr_html_()
 
 
-SpecificationResults.__init__ = renamed_arguments(level="diagnostics_alpha")(SpecificationResults.__init__)  # type: ignore[method-assign]
 
 
 # --- the grid ---------------------------------------------------------------------------------------------
@@ -1110,7 +1106,6 @@ def _expand(dim: str, values: Any, base: _Base, base_fit: Any) -> list[Any]:
 
 
 @maturity("experimental")
-@renamed_arguments(level="diagnostics_alpha")
 @api("pymetrix:specification_grid", version=2)
 def specification_grid(base: Any, data: Any, vary: Mapping[str, Any] | None = None, quantity: Any = None,
                        specifications: Sequence[Mapping[str, Any]] | None = None, span: Any = None, method: Any = None,

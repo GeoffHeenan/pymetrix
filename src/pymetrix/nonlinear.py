@@ -25,7 +25,7 @@ import pandas as pd
 from pymetrix._lazy import stats as sps
 
 from ._lineage import records_forecast
-from ._api import api, complement, renamed_arguments, renamed_call
+from ._api import api, complement, renamed_call
 from ._random import generator as make_rng
 from .errors import SpecificationError
 from .forms import Widget
@@ -212,7 +212,6 @@ class FittedThresholdAR:
         return Table(["low regime", "std err", "high regime", "std err "], rows, index=names, index_name="coefficient",
                      title=f"Threshold autoregression for {self.dependent}", notes=notes)
 
-    @renamed_arguments(reps="draws")
     def linearity_test(self, draws: int = 500, seed: int = 0) -> Any:
         """Hansen's (1996, 1997) test of the linear AR against the threshold model: sup-F over the thresholds (and
         delays, when chosen), F = n (SSR_linear - SSR_threshold) / SSR_threshold, with a fixed-regressor bootstrap
@@ -263,7 +262,6 @@ class FittedThresholdAR:
             hist = np.column_stack([hist, new])
         return periods, paths[:, :, None]
 
-    @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)
     @records_forecast
     def forecast(self, data: Dataset, span: tuple[Any, Any], coverage: float = 0.95, dynamic: bool = True, draws: int = 2000, seed: int = 0) -> Any:
@@ -281,7 +279,6 @@ class FittedThresholdAR:
         frame["actual"] = data[self.dependent].reindex(periods).to_numpy(float)
         return _Dataset(frame, data.axes)
 
-    @renamed_arguments(horizons="periods")
     @api(version=2)
     def girf(self, shock: Any = None, size: Any = 1.0, history: Any = "regimes", periods: int = 20, draws: int = 500, seed: int = 0,
              regime: str = "evolve", bands: int = 0, coverage: float = 0.68) -> Any:

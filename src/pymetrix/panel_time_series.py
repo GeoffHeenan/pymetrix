@@ -32,7 +32,7 @@ from scipy import optimize
 
 from pymetrix._lazy import stats as sps
 
-from ._api import api, renamed_arguments, renamed_call
+from ._api import api, renamed_call
 from ._calendar import calendar_trend, put_on_calendar
 from .errors import SpecificationError
 from .output import Table
@@ -127,7 +127,6 @@ def _mg_summary(B: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 
 
 @maturity("beta")
-@renamed_arguments(y="outcome", x="regressors")
 @api("pymetrix:mean_group", version=2)
 def mean_group(data: Dataset, outcome: str, regressors: Sequence[str], trend: bool = False) -> PanelMeanGroup:
     """Pesaran and Smith's mean group: least squares of ``outcome`` on ``regressors`` (a constant, and a trend with ``trend``) unit by
@@ -153,7 +152,6 @@ def mean_group(data: Dataset, outcome: str, regressors: Sequence[str], trend: bo
 
 
 @maturity("beta")
-@renamed_arguments(y="outcome", x="regressors")
 @api("pymetrix:cce", version=2)
 def cce(data: Dataset, outcome: str, regressors: Sequence[str], pooled: bool = False) -> PanelMeanGroup:
     """Pesaran's common correlated effects: each unit's regression with the cross-section averages of ``outcome`` and ``regressors``
@@ -327,7 +325,6 @@ class PooledMeanGroup:
 
 
 @maturity("beta")
-@renamed_arguments(y="outcome", x="regressors")
 @api("pymetrix:pooled_mean_group", version=2)
 def pooled_mean_group(data: Dataset, outcome: str, regressors: Sequence[str], lags: int = 1) -> PooledMeanGroup:
     """The pooled mean group estimator of an ARDL(lags, lags) in error-correction form, by concentrated maximum likelihood.

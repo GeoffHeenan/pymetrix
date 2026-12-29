@@ -17,16 +17,15 @@ error kept; it does not stop the others. With ``workers`` above 1 the replicatio
 functions can be sent there (defined at the top level of a module, not lambdas); otherwise here, with a note.
 
 Bootstrap settings are ``pymetrix.Bootstrap`` (``pymetrix.bootstrap``). The ``Bootstrap`` this module once held, with
-``reps`` for its replications, is deprecated: ``pymetrix.simulation.Bootstrap(kind, reps=999, block_length, seed)``
-warns and gives ``pymetrix.Bootstrap(kind, draws=reps, block_length=..., seed=...)``, and settings saved with it are
-read as that.
+``reps`` for its replications, was removed in 0.1.0b1; settings saved with it are read as ``pymetrix.Bootstrap`` with
+``reps`` as its ``draws`` (``codec.TYPE_ALIASES``).
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -39,23 +38,6 @@ from ._positional import positional
 
 __all__ = ["MonteCarlo", "MonteCarloResult"]
 
-
-def _deprecated_bootstrap(kind: Literal["residual", "wild", "block"] = "residual", reps: int = 999,
-                          block_length: int | None = None, seed: int | None = None) -> Any:
-    """The old settings class: now ``pymetrix.Bootstrap`` with ``reps`` as its ``draws``."""
-    from .bootstrap import Bootstrap as _Bootstrap
-
-    return _Bootstrap(kind, draws=reps, block_length=block_length, seed=seed)
-
-
-def __getattr__(name: str) -> Any:
-    if name == "Bootstrap":
-        import warnings
-
-        warnings.warn("pymetrix.simulation.Bootstrap is deprecated: use pymetrix.Bootstrap (its replications are draws=, "
-                      "not reps=)", DeprecationWarning, stacklevel=2)
-        return _deprecated_bootstrap
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def _values(out: Any) -> dict[str, float]:

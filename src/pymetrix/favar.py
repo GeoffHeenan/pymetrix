@@ -30,7 +30,7 @@ from typing import TYPE_CHECKING, Any, Literal
 import numpy as np
 import pandas as pd
 
-from ._api import api, complement, renamed_arguments
+from ._api import api, complement
 from .errors import SpecificationError
 from .metadata import labels_of
 from .output import Table
@@ -150,7 +150,6 @@ class FittedFAVAR:
             raise SpecificationError(f"{', '.join(unknown)} are not in the FAVAR's panel")
         return series
 
-    @renamed_arguments(alpha=("coverage", complement))
     def irf(self, series: Sequence[str] | None = None, periods: int = 20, draws: int = 0, bootstrap: Literal["favar", "var"] = "favar",
             coverage: float = 0.95, seed: int = 0) -> Any:
         """Responses of panel ``series`` (default: all) to the VAR's (recursively identified) shocks, in their units,

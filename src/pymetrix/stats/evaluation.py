@@ -37,7 +37,7 @@ import pandas as pd
 
 from pymetrix._lazy import stats as sps
 
-from .._api import api, renamed_arguments
+from .._api import api
 from ..errors import SpecificationError
 from .base import TestResult
 from .._maturity import maturity
@@ -444,7 +444,6 @@ def _block(n: int, block: int | None, horizon: int) -> int:
 
 
 @maturity("beta")
-@renamed_arguments(reps="draws")
 @positional()
 def spa(benchmark: Any, models: Mapping[str, Any], horizon: int = 1, draws: int = 1000, block: int | None = None, seed: int = 0) -> TestResult:
     """Hansen's (2005) test for superior predictive ability: does any of ``models`` have lower expected loss than
@@ -481,7 +480,6 @@ def spa(benchmark: Any, models: Mapping[str, Any], horizon: int = 1, draws: int 
 
 
 @maturity("beta")
-@renamed_arguments(reps="draws")
 @positional()
 def model_confidence_set(losses: Mapping[str, Any], alpha: float = 0.1, horizon: int = 1, draws: int = 1000, block: int | None = None,
                          seed: int = 0) -> Any:
@@ -512,7 +510,6 @@ def model_confidence_set(losses: Mapping[str, Any], alpha: float = 0.1, horizon:
                         f"length {size} and {draws} replications.", _computed_by(run.record)))
 
 
-@renamed_arguments(reps="draws")
 def stepm(benchmark: Any, models: Mapping[str, Any], alpha: float = 0.05, horizon: int = 1, draws: int = 1000, block: int | None = None,
           seed: int = 0) -> Any:
     """Romano and Wolf's (2005) stepwise multiple test (StepM): which of ``models`` have lower expected loss than the

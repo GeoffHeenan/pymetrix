@@ -29,7 +29,7 @@ import pandas as pd
 
 from pymetrix._lazy import stats as sps
 
-from ._api import api, complement, renamed_arguments, renamed_call
+from ._api import api, complement, renamed_call
 from ._random import generator as make_rng
 from .errors import SpecificationError
 from .metadata import labels_of
@@ -269,7 +269,6 @@ class FittedPanelVAR:
 
         return _impact(self.identification or Cholesky(), self.sigma, self.coefs, self.variables)
 
-    @renamed_arguments(alpha=("coverage", complement))
     @api()
     def irf(self, periods: int = 10, orthogonal: bool = True, cumulative: bool = False, draws: int = 500, coverage: float = 0.95,
             seed: int = 0, bootstrap: Any = None) -> IRF:
@@ -365,7 +364,6 @@ class FittedPanelVAR:
         return FEVD(contributions / contributions.sum(axis=2, keepdims=True), self.variables, list(self.variables),
                     _scheme_label(self.identification or Cholesky()), labels=labels_of(self))
 
-    @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)
     def historical_decomposition(self, draws: int = 0, coverage: float = 0.95, seed: int = 0, entity: Any = None,
                                  bootstrap: Any = None) -> Any:

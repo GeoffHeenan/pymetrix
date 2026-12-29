@@ -26,7 +26,7 @@ import pandas as pd
 from pymetrix._lazy import stats as sps
 
 from ._lineage import records_forecast
-from ._api import api, complement, renamed_arguments, renamed_call
+from ._api import api, complement, renamed_call
 from .adapters import require
 from .adapters import statsmodels as statsmodels_adapter
 from .adapters.base import (
@@ -340,7 +340,6 @@ class FittedSARIMA(BackendResult):
         notes = with_status(notes, getattr(self, "provenance", None))  # did not converge; warnings
         return replace(self.params_table(), notes=tuple(notes))
 
-    @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)
     @records_forecast
     def forecast(self, data: Any = None, span: tuple[Any, Any] | None = None, coverage: float = 0.95, dynamic: bool = True,
@@ -489,7 +488,6 @@ class FittedTheta(BackendResult):
         notes = with_status(notes, getattr(self, "provenance", None))  # did not converge; warnings
         return Table(["estimate"], rows, index=list(p.names), index_name="parameter", title=f"Theta method for {self.dependent}", notes=notes)
 
-    @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)
     @records_forecast
     def forecast(self, data: Any = None, span: tuple[Any, Any] | None = None, coverage: float = 0.95, dynamic: bool = True,
@@ -637,7 +635,6 @@ class FittedSTLForecast(BackendResult):
         return Table(["estimate"], rows, index=list(p.names), index_name="parameter", title=f"{self.spec.describe()} for {self.dependent}",
                      notes=notes)
 
-    @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)
     @records_forecast
     def forecast(self, data: Any = None, span: tuple[Any, Any] | None = None, coverage: float = 0.95, dynamic: bool = True,

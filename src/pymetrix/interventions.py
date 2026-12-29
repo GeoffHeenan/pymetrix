@@ -42,7 +42,7 @@ import pandas as pd
 from pymetrix._lazy import stats as sps
 
 from ._lineage import records_forecast
-from ._api import api, complement, renamed_arguments, renamed_call
+from ._api import api, complement, renamed_call
 from .adapters import require
 from .errors import SpecificationError
 from .forms import Widget
@@ -534,7 +534,6 @@ class FittedTransferFunction(BackendResult):
         return Table.from_frame(frame, title="Effect path", notes=(f"After the sample ({self.data.index[-1]}): forecast periods, "
                                                                    "the inputs extended (dates are known in advance).",))
 
-    @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)
     @records_forecast
     def forecast(self, data: Any = None, span: tuple[Any, Any] | None = None, coverage: float = 0.95, horizon: int | None = None) -> Any:

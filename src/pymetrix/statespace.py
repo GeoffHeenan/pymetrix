@@ -1471,7 +1471,6 @@ class FittedStateSpace:
         estimation = self.provenance.method["estimation"] if self.provenance else ""
         return Table(["parameter", "value", "std err"], rows, title=f"State space ({estimation}): {', '.join(self.model.states)}", notes=notes)
 
-    @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)
     @records_forecast
     def forecast(self, data: Dataset, span: tuple[Any, Any], coverage: float = 0.95, dynamic: bool = True) -> Dataset:

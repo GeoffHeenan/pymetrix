@@ -543,6 +543,26 @@
   (`start=b0=0.5`) written before read as before. A parameter's own starting value stays `Param(name, start=...)`. No
   result changes.
 
+### Removed (breaking)
+
+- **The names deprecated in 0.1.0a23, removed in 0.1.0b1.** Code that uses them gets a `TypeError` or an `AttributeError`; projects and recorded calls with them still open and replay unchanged, since their migrations stay:
+  - `.covariates` as `.controls`: `TreatmentEffect`.
+  - `.level` as `.alpha (= 1 - level)`: `DoubleMLSensitivity`.
+  - `.level` as `.coverage`: `NowcastDensity`.
+  - `.level` as `.diagnostics_alpha`: `SpecificationResults`.
+  - `.reps` as `.draws`: `TreatmentEffect`, `stats.PerronBreak`.
+  - `alpha=` as `coverage=`: `FittedBMA.forecast`, `FittedBVAR.conditional_forecast`, `FittedBVAR.forecast`, `FittedBVAR.irf`, `FittedEquation.forecast`, `FittedExponentialSmoothing.forecast`, `FittedFAVAR.irf`, `FittedLearner.forecast`, `FittedSARIMA.forecast`, `FittedSTLForecast.forecast`, `FittedSmoothTransitionAR.forecast`, `FittedStateSpace.forecast`, `FittedTheta.forecast`, `FittedThresholdAR.forecast`, `FittedTransferFunction.forecast`, `FittedVAR.conditional_forecast`, `FittedVAR.fevd`, `FittedVAR.forecast`, `FittedVAR.girf`, `FittedVAR.historical_decomposition`, `FittedVAR.irf`, `FittedVAR.proxy_svar`, `FittedVECM.forecast`, `FittedVECM.irf`, `LocalProjection.fit`, `LocalProjection.fit_smooth`, `ProxySVAR.historical_decomposition`.
+  - `covariates=` as `controls=`: `TreatmentEffect`, `staggered_did`, `treatment_effect`.
+  - `h=` as `horizon=`: `sensitivity.irf`.
+  - `horizons=` as `periods=`: `FittedMSVAR.girf`, `FittedSmoothTransitionAR.girf`, `FittedThresholdAR.girf`, `FittedThresholdVAR.girf`.
+  - `level=` as `alpha=`: `DoubleMLSensitivity`, `FittedDoubleML.sensitivity`, `coefficient_figure`, `dml_sensitivity`.
+  - `level=` as `coverage=`: `FittedBridge.nowcast_density`, `FittedDynamicFactor.nowcast_density`, `FittedMIDAS.nowcast_density`, `FittedMixedFrequencyBVAR.monthly`, `FittedMixedFrequencyBVAR.nowcast_density`, `FittedTargetedPredictors.nowcast_density`, `NowcastDensity`, `NowcastDensity.interval`.
+  - `level=` as `diagnostics_alpha=`: `SpecificationResults`, `specification_grid`.
+  - `reps=` as `draws=`: `Backtest.spa`, `FittedThresholdAR.linearity_test`, `TreatmentEffect`, `gregory_hansen`, `model_confidence_set`, `spa`, `stats.PerronBreak`, `stats.stepm`, `treatment_effect`.
+  - `x=` as `regressors=`: `cce`, `cointegrating_regression`, `gregory_hansen`, `kernel_regression`, `mean_group`, `pooled_mean_group`, `spatial_diagnostics`, `spatial_regression`.
+  - `y=` as `outcome=`: `cce`, `cointegrating_regression`, `gregory_hansen`, `kernel_regression`, `mean_group`, `pooled_mean_group`, `spatial_diagnostics`, `spatial_regression`.
+- **`simulation.Bootstrap`** (deprecated since 0.1.0a23): use pymetrix.Bootstrap(kind, draws=...).
+
 ### Results that change
 
 - **MIDAS standard errors of weight parameters that are not identified** (`MIDAS(...).fit`, the MIDAS dialog

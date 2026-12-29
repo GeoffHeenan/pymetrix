@@ -68,7 +68,7 @@ def test_the_extension_api_and_its_private_aliases(surface):
 
 def test_deprecated_callables_are_found_by_their_renames(surface):
     rows = {r["where"]: r["renamed"] for r in surface.deprecated()}
-    assert "alpha" in rows["pymetrix.estimation.fitted.FittedEquation.forecast"]
+    assert "start" in rows["pymetrix.estimation.methods.OLS.__init__"]  # deprecated until 0.2 (the a23 renames went in b1)
 
 
 def test_imports_are_read_from_python_notebooks_and_markdown(surface):

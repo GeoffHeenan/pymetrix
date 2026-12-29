@@ -24,7 +24,7 @@ import pandas as pd
 
 from pymetrix._lazy import stats
 
-from ._api import complement, renamed_arguments
+from ._api import complement
 from .errors import SpecificationError
 from .output import Table
 
@@ -148,7 +148,6 @@ def _solve(X: np.ndarray, y: np.ndarray, P: np.ndarray, lam: float) -> tuple[np.
     return theta, A
 
 
-@renamed_arguments(alpha=("coverage", complement))
 def fit_smooth(spec: LocalProjection, data: Dataset, span: Any = None, penalty: float | None = None, order: int = 2,
                folds: int = 5, coverage: float = 0.9) -> FittedSmoothLocalProjection:
     alpha = complement(coverage)

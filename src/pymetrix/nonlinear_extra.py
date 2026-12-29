@@ -26,7 +26,7 @@ import pandas as pd
 from scipy import optimize
 
 
-from ._api import api, renamed_arguments, renamed_call
+from ._api import api, renamed_call
 from ._random import generator as make_rng
 from .errors import SpecificationError
 from .output import Table
@@ -170,7 +170,6 @@ class FittedThresholdVAR:
         return TestResult("Threshold VAR sup-LR (Tsay)", "the VAR is linear (one regime)", float(self.LR), None, p_value,
                           "bootstrap", details={"draws": len(stats), "threshold": self.gamma})
 
-    @renamed_arguments(horizons="periods")
     @api(version=2)
     def girf(self, shock: Any = None, size: Any = 1.0, history: Any = "regimes", periods: int = 20, draws: int = 500, seed: int = 0,
              regime: str = "evolve", bands: int = 0, coverage: float = 0.68) -> Any:

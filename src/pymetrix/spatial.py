@@ -25,7 +25,7 @@ from scipy import optimize
 
 from pymetrix._lazy import stats as sps
 
-from ._api import api, renamed_arguments, renamed_call
+from ._api import api, renamed_call
 from .errors import SpecificationError
 from .output import Table
 from ._maturity import maturity
@@ -80,7 +80,6 @@ def _arrays(data: Dataset, y: str, x: Sequence[str], W: Any, row_standardise: bo
 
 
 @maturity("beta")
-@renamed_arguments(y="outcome", x="regressors")
 @api("pymetrix:spatial_diagnostics", version=2)
 def spatial_diagnostics(data: Dataset, outcome: str, regressors: Sequence[str], W: Any, row_standardise: bool = True) -> Table:
     """Moran's I of the OLS residuals and Anselin's LM tests for a spatial lag and a spatial error, with robust forms."""
@@ -166,7 +165,6 @@ class SpatialModel:
 
 
 @maturity("beta")
-@renamed_arguments(y="outcome", x="regressors")
 @positional(5)
 @api("pymetrix:spatial_regression", version=2)
 def spatial_regression(data: Dataset, outcome: str, regressors: Sequence[str], W: Any, model: Literal["lag", "error"] = "lag",

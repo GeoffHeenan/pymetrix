@@ -33,7 +33,7 @@ from typing import TYPE_CHECKING, Any, Literal
 import numpy as np
 import pandas as pd
 
-from ._api import api, renamed_arguments, renamed_call
+from ._api import api, renamed_call
 from .errors import SpecificationError
 from .output import Table
 from typing import ClassVar
@@ -251,7 +251,6 @@ class FittedTargetedPredictors:
             return self.model.update(low, high).nowcast(self.spec.variable, through=through)
         return self.model.nowcast(low, high, through=through)
 
-    @renamed_arguments(level="coverage")
     @api("pymetrix:fitted_targeted_predictors.nowcast_density", version=2)
     def nowcast_density(self, low: Dataset, high: Dataset, through: Any = None, coverage: float = 0.9) -> Any:
         """The nowcast with its standard error and a ``coverage`` interval (the model's own ``nowcast_density``)."""

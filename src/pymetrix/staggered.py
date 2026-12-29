@@ -53,7 +53,7 @@ import pandas as pd
 
 from pymetrix._lazy import stats as sps
 
-from ._api import api, renamed_arguments, renamed_call
+from ._api import api, renamed_call
 from ._calendar import missing_periods
 from ._random import generator as make_rng
 from .errors import SpecificationError
@@ -317,7 +317,6 @@ def _sun_abraham(Y: pd.DataFrame, G: np.ndarray) -> tuple[dict[int, tuple[float,
 
 
 @maturity("beta")
-@renamed_arguments(covariates="controls")
 @api("pymetrix:staggered_did", version=2)
 def staggered_did(data: Dataset, outcome: str, treatment: str, method: Literal["callaway_santanna", "sun_abraham"] = "callaway_santanna",
                   control: Literal["never", "notyet"] = "never", window: tuple[int, int] | None = None, draws: int = 499,

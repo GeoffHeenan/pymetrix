@@ -39,7 +39,7 @@ import pandas as pd
 
 from pymetrix._lazy import stats as sps
 
-from ._api import api, renamed_arguments, renamed_call
+from ._api import api, renamed_call
 from ._random import generator as make_rng
 from .errors import SpecificationError
 from .output import Table
@@ -202,7 +202,6 @@ def _r2(y: np.ndarray, resid: np.ndarray, trend: str) -> float:
 
 
 @maturity("beta")
-@renamed_arguments(y="outcome", x="regressors")
 @api("pymetrix:cointegrating_regression", version=2)
 def cointegrating_regression(data: Dataset, outcome: str, regressors: Sequence[str], method: Literal["fmols", "ccr", "dols"] = "fmols",
                              trend: Literal["n", "c", "ct", "ctt"] = "c", bandwidth: float | None = None,
@@ -367,7 +366,6 @@ def _gh_statistic(Y: np.ndarray, X: np.ndarray, model: str, lags: int, trim: flo
 
 
 @maturity("beta")
-@renamed_arguments(y="outcome", x="regressors", reps="draws")
 @api("pymetrix:gregory_hansen", version=2)
 def gregory_hansen(data: Dataset, outcome: str, regressors: Sequence[str], model: Literal["level", "trend", "regime"] = "level", lags: int = 1,
                    trim: float = 0.15, draws: int = 500, seed: int = 0, span: Any = None, where: str | None = None) -> Any:

@@ -28,7 +28,7 @@ from scipy import optimize
 
 from pymetrix._lazy import stats as sps
 
-from ._api import api, renamed_arguments, renamed_call
+from ._api import api, renamed_call
 from ._random import generator as make_rng
 from .errors import SpecificationError
 from .output import Table
@@ -341,7 +341,6 @@ def _regression(frame: pd.DataFrame, y_name: str, x_names: Sequence[str], kind: 
 
 
 @maturity("beta")
-@renamed_arguments(y="outcome", x="regressors")
 @api("pymetrix:kernel_regression", version=2)
 def kernel_regression(data: Dataset, outcome: str, regressors: Sequence[str], kind: Literal["ll", "lc"] = "ll",
                       bandwidth: Any = "cv", span: Any = None) -> KernelRegression:

@@ -338,7 +338,6 @@ pymetrix.DisaggregationStudy.table method (self)
 pymetrix.DisaggregationStudy.to_frame method (self, view=None)
 pymetrix.DoubleMLSensitivity class (fit, cf_y, cf_d, rho, alpha, null, bounds, rv, rva, benchmark=None, provenance=None)
 pymetrix.DoubleMLSensitivity.grid method (self, cf_y=None, cf_d=None, value='theta')
-pymetrix.DoubleMLSensitivity.level property
 pymetrix.DoubleMLSensitivity.plot method (self, value='theta')
 pymetrix.DoubleMLSensitivity.summary method (self)
 pymetrix.DoubleMLSensitivity.table method (self)

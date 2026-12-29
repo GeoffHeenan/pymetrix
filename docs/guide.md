@@ -4274,8 +4274,8 @@ resamples the residuals in a dynamic forecast's simulation, as before (the resid
 no `bootstrap=`, for the reasons in the bootstrap design note's section 10). A panel VAR's `irf(..., bootstrap="pairs")`
 and `historical_decomposition(..., bootstrap="pairs")` resample whole entities and re-estimate; a VAR's
 `conditional_forecast(..., bootstrap=Bootstrap(...))` draws one conditioned path under each re-estimated VAR, so its
-intervals include parameter uncertainty. The old `pymetrix.simulation.Bootstrap`
-(with `reps`) is deprecated: it warns and gives `pymetrix.Bootstrap` with `reps` as `draws`.
+intervals include parameter uncertainty. The old `pymetrix.simulation.Bootstrap` (with `reps`) was removed in
+0.1.0b1; settings saved with it open as `pymetrix.Bootstrap` with `reps` as `draws`.
 
 ## More unit-root tests
 

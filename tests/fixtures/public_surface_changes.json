@@ -6,6 +6,7 @@
   "pymetrix.Backtest.quantile_hits",
   "pymetrix.Dataset.from_frame",
   "pymetrix.Dataset.johansen",
+  "pymetrix.DoubleMLSensitivity.level",
   "pymetrix.FittedBridge",
   "pymetrix.FittedBridge.update",
   "pymetrix.FittedDynamicFactor",

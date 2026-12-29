@@ -51,7 +51,7 @@ from scipy.linalg import solve_discrete_lyapunov
 from pymetrix._lazy import signal
 
 from .._lineage import records_forecast
-from .._api import complement, renamed_arguments
+from .._api import complement
 from .._random import generator as make_rng, seed_sequence
 from ..errors import SpecificationError
 from ..output import Table
@@ -597,7 +597,6 @@ class FittedBayesARMA(FittedBayesEquation):
             out[i] = Xp[n0:] @ beta + path
         return periods, out
 
-    @renamed_arguments(alpha=("coverage", complement))
     @records_forecast
     def forecast(self, data: Dataset, span: tuple[Any, Any], dynamic: bool = False, coverage: float = 0.95, uncertainty: str = "auto",
                  draws: int | None = None, seed: int | None = 0, errors: str = "normal", coefficients: bool = True,

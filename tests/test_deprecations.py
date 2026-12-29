@@ -67,16 +67,8 @@ def _found() -> dict[str, str]:
     return out
 
 
-def _plain_test_result():
-    from pymetrix.dml import DoubleMLSensitivity
-
-    return DoubleMLSensitivity.__new__(DoubleMLSensitivity)
-
-
 # the deprecations no scan finds, each with a call that warns while it stays
 BY_HAND = {
-    "pymetrix.simulation.Bootstrap": lambda: pymetrix.simulation.Bootstrap,
-    "pymetrix.DoubleMLSensitivity.level": lambda: object.__setattr__(r := _plain_test_result(), "alpha", 0.05) or r.level,
     "pymetrix.Matrix.__pow__ (a square matrix to a whole power)": lambda: pymetrix.Matrix(np.eye(2)) ** 2,
     "pymetrix.errors.PlannedError": lambda: type("Mine", (pymetrix.errors.PlannedError,), {}),
     "arguments by position after a function's lead": lambda: pymetrix.diebold_mariano(
@@ -85,8 +77,7 @@ BY_HAND = {
 
 # where pymetrix warns DeprecationWarning or FutureWarning: a module here either holds a deprecation listed by hand
 # or is a mechanism the scan covers (renamed_arguments, deprecated_alias, renamed parameters, positional arguments)
-SITES = {"_api.py", "_positional.py", "results.py", "estimation/params.py", "simulation.py", "dml.py", "matrix.py",
-         "errors.py"}
+SITES = {"_api.py", "_positional.py", "results.py", "estimation/params.py", "matrix.py", "errors.py"}
 
 
 def test_every_deprecated_name_is_listed():
@@ -151,16 +142,16 @@ def test_each_entry_names_its_replacement():
 
 
 def test_the_release_script_finds_where_each_name_due_is_kept():
-    """scripts/deprecations.py lists what the first beta removes and where (docs/releasing.md, the first beta)."""
+    """scripts/deprecations.py lists what a release removes and where (docs/releasing.md, the first beta). 0.1.0b1
+    removed the names due in it, so the script finds none; 0.2's are the ones deprecated since."""
     import importlib.util
 
     spec = importlib.util.spec_from_file_location("deprecations", ROOT / "scripts" / "deprecations.py")
     script = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(script)
-    due = {name: entry for name, entry in script.due("0.1.0b1").items() if name not in BY_HAND}
-    assert len(due) == sum(entry["removal"] == "0.1.0b1" for entry in LISTED.values()) - 2
+    assert not script.due("0.1.0b1")
+    due = {name: entry for name, entry in script.due("0.2").items() if name not in BY_HAND}
+    assert len(due) == sum(entry["removal"] == "0.2" for name, entry in LISTED.items() if name not in BY_HAND)
     kept = "\n".join(script.places(due))
     missing = sorted(old for old in {script._old(name)[0] for name in due} if not re.search(rf"\b{old}\b", kept))
     assert not missing, f"no renamed_arguments or deprecated_alias found for {missing}"
-    entry = script.changelog(script.due("0.1.0b1"), "0.1.0b1")
-    assert "`alpha=` as `coverage=`" in entry and "`simulation.Bootstrap`" in entry

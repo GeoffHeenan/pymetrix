@@ -32,7 +32,7 @@ from scipy.special import logsumexp
 from pymetrix._lazy import stats as sps
 
 from ._lineage import records_forecast
-from ._api import api, complement, renamed_arguments, renamed_call
+from ._api import api, complement, renamed_call
 from .errors import SpecificationError
 from .forms import Widget
 from .output import Table
@@ -204,7 +204,6 @@ class FittedBMA:
         Z = np.column_stack([np.ones(len(frame)), frame[list(self.spec.always)].to_numpy(float)]) if self.spec.always else np.ones((len(frame), 1))
         return frame.index, Z, frame[list(self.spec.candidates)].to_numpy(float)
 
-    @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)
     @records_forecast
     def forecast(self, data: Dataset, span: tuple[Any, Any], coverage: float = 0.95, dynamic: bool = False) -> Any:

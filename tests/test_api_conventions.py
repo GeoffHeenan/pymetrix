@@ -66,6 +66,9 @@ ALLOWED: dict[tuple[str, str], str] = {
 }
 
 # The renames docs/notes/api-conventions.md proposes: (group, where, old, new). A group joins LANDED when it is done.
+# the groups renamed in 0.1.0a23, whose old names 0.1.0b1 removed from pymetrix (a plugin keeps its own until its
+# release; S4 came in 0.1.0a30, so its old names stay until 0.2); recorded calls and saved steps still migrate
+REMOVED_IN_B1: set[str] = {"I1", "I2", "I3", "I4", "I6", "H1", "H3", "S1", "S5", "R1", "R2", "R3"}
 LANDED: set[str] = {"I1", "I2", "I3", "I4", "I5", "I6", "H1", "H2", "H3", "S1", "S2", "S3", "S4", "S5", "R1", "R2", "R3", "R4"}
 PROPOSED = [
     ("I1", "pymetrix.var.FittedVAR.irf", "alpha", "coverage"),
@@ -345,6 +348,9 @@ def test_a_landed_rename_keeps_the_old_name_as_a_deprecated_alias(group, where, 
     assert new in params and old not in params, f"{where}: expected {new!r} and no {old!r}, got {params}"
     fn = obj.__init__ if inspect.isclass(obj) else obj
     alias = getattr(fn, "__renamed__", {}).get(old)  # recorded by renamed_arguments (the note's phase 0)
+    if group in REMOVED_IN_B1 and not (getattr(fn, "__module__", "") or "").startswith("pymetrix_"):  # not a plugin's
+        assert alias is None, f"{where}: {old!r} was renamed in 0.1.0a23 and goes in 0.1.0b1 (its migrations stay)"
+        return
     assert alias == new or (isinstance(alias, tuple) and alias[0] == new), f"{where}: {old!r} is not an alias of {new!r}"
 
 

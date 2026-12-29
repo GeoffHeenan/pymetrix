@@ -25,7 +25,7 @@ import pandas as pd
 from ._lineage import SHOCKS_ONLY, records_forecast
 from ._lineage import intervals as _intervals
 from .results import BackendResult
-from ._api import api, complement, renamed_arguments, renamed_call
+from ._api import api, complement, renamed_call
 from .errors import SpecificationError
 from ._serial import to_jsonable
 from ._capture import data_fingerprint, records_warnings, with_effective_sample
@@ -783,7 +783,6 @@ class FittedVECM(BackendResult):
     def impact(self) -> np.ndarray:
         return _impact(self.identification, np.asarray(self.results.sigma_u), self.coefs, self.variables)
 
-    @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)
     def irf(self, periods: int = 20, orthogonal: bool = True, cumulative: bool = False, draws: int = 0, coverage: float = 0.95,
             seed: int = 0, bootstrap: Any = None, **_: Any) -> IRF:
@@ -930,7 +929,6 @@ class FittedVECM(BackendResult):
         return FEVD(contributions / contributions.sum(axis=2, keepdims=True), self.variables, self.variables, _scheme_label(self.identification),
                     labels=labels_of(self))
 
-    @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)
     @records_forecast
     def forecast(self, data: Dataset, span: tuple[Any, Any], coverage: float = 0.95, dynamic: bool = True) -> Dataset:

@@ -31,7 +31,7 @@ from typing import TYPE_CHECKING, Any, Literal
 import numpy as np
 import pandas as pd
 
-from ._api import api, renamed_arguments, renamed_call
+from ._api import api, renamed_call
 from ._positional import positional
 from .errors import SpecificationError
 from .metadata import labels_of
@@ -248,7 +248,6 @@ class FittedMSVAR:
         return IRF(values, self.variables, self.variables, lo, hi, False, f"{label}; bands from {band_source(self, draws)}", coverage,
                    labels=labels_of(self))
 
-    @renamed_arguments(horizons="periods")
     @api(version=2)
     def girf(self, shock: Any = None, size: Any = 1.0, history: Any = "regimes", periods: int = 20, draws: int = 500, seed: int = 0,
              regime: str = "evolve", bands: int = 0, coverage: float = 0.68) -> Any:

@@ -50,7 +50,7 @@ import pandas as pd
 
 from pymetrix._lazy import stats
 
-from ._api import api, complement, renamed_arguments, renamed_call
+from ._api import api, complement, renamed_call
 from .errors import FormulaWarning, NotFoundError, SpecificationError
 from .estimation import IV, OLS, Cluster, Equation
 from .expr import BinOp, parse_expression
@@ -146,7 +146,6 @@ class LocalProjection:
             terms.append(f"fe({panel_entity})")
         return f"{lhs} ~ " + " + ".join(terms).replace("+ - 1", "- 1")
 
-    @renamed_arguments(alpha=("coverage", complement))
     @api("pymetrix:local_projection.fit_smooth", version=2)
     def fit_smooth(self, data: Dataset, span: Any = None, penalty: float | None = None, order: int = 2, folds: int = 5,
                    coverage: float = 0.9) -> Any:
@@ -157,7 +156,6 @@ class LocalProjection:
 
         return fit_smooth(self, data, span, penalty, order, folds, coverage)
 
-    @renamed_arguments(alpha=("coverage", complement))
     @api("pymetrix:local_projection.fit", version=2)
     def fit(self, data: Dataset, span: Any = None, coverage: float = 0.9, bootstrap: Any = None) -> FittedLocalProjection:
         """Estimate the regression at every horizon. ``coverage`` sets the wide bands (68% bands are always given).

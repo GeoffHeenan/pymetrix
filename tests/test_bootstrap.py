@@ -252,10 +252,8 @@ def test_settings_are_checked(var):
         Bootstrap(block_length=0)
     assert resolve(None, 0, 0, "parametric") is None and resolve(Bootstrap(draws=0), 100, 0, "residual") is None
     assert resolve("wild", 0, 4, "parametric") == Bootstrap("wild", draws=500, seed=4)
-    with pytest.warns(DeprecationWarning, match="pymetrix.Bootstrap"):
-        from pymetrix.simulation import Bootstrap as Old  # deprecated: the new settings, reps as draws
-
-    assert resolve(Old("block", reps=99, block_length=5), 0, 0, "residual") == Bootstrap("block", draws=99, block_length=5, seed=0)
+    with pytest.raises(ImportError):
+        from pymetrix.simulation import Bootstrap as Old  # noqa: F401  (the old settings class, removed in 0.1.0b1)
     signs = var.identify(__import__("pymetrix").SignRestrictions({"s": {"dy": "+", "dc": "+"}}, rotations=20))
     with pytest.raises(SpecificationError, match="percentile"):
         signs.irf(4, draws=10, bootstrap=Bootstrap(interval="hall"))

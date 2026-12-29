@@ -24,7 +24,7 @@ import pandas as pd
 from pymetrix._lazy import stats as sps
 
 from ._lineage import records_forecast
-from ._api import api, complement, renamed_arguments, renamed_call
+from ._api import api, complement, renamed_call
 from .adapters import require
 from .adapters import statsmodels as statsmodels_adapter
 from .adapters.base import (
@@ -204,7 +204,6 @@ class FittedExponentialSmoothing(BackendResult):
         notes = with_status(notes, getattr(self, "provenance", None))  # did not converge; warnings
         return replace(table, notes=tuple(notes))
 
-    @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)
     @records_forecast
     def forecast(self, data: Any = None, span: tuple[Any, Any] | None = None, coverage: float = 0.95, dynamic: bool = True,

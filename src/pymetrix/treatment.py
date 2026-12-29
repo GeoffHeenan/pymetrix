@@ -22,8 +22,7 @@ from scipy import optimize
 
 from pymetrix._lazy import stats as sps
 
-from .results import deprecated_alias
-from ._api import api, renamed_arguments, renamed_call
+from ._api import api, renamed_call
 from ._random import generator as make_rng
 from .errors import SpecificationError
 from .output import Table
@@ -434,8 +433,6 @@ class TreatmentEffect:
     treated: pd.Series | None = field(default=None, repr=False)  # the 0/1 treatment, on the propensity score's rows
     provenance: Any = field(default=None, repr=False)  # data, sample and method
 
-    covariates = deprecated_alias("controls", "covariates", since="0.1.0a23", why="covariates is its old name")
-    reps = deprecated_alias("draws", "reps", since="0.1.0a23", why="reps is its old name")
 
     def __setstate__(self, state: dict[str, Any]) -> None:  # pickled (in a project's cache) before the rename
         for old, new in {"covariates": "controls", "reps": "draws"}.items():
@@ -472,7 +469,6 @@ class TreatmentEffect:
         return f"<TreatmentEffect {self.estimand} {self.estimate:.4g} (s.e. {self.se:.3g}) by {self.method}>"
 
 
-TreatmentEffect.__init__ = renamed_arguments(covariates="controls", reps="draws")(TreatmentEffect.__init__)  # type: ignore[method-assign]
 
 
 def _ipw_point(y: np.ndarray, d: np.ndarray, X: np.ndarray, estimand: str, method: str) -> tuple[float, np.ndarray]:
@@ -497,7 +493,6 @@ def _ipw_point(y: np.ndarray, d: np.ndarray, X: np.ndarray, estimand: str, metho
 
 
 @maturity("beta")
-@renamed_arguments(covariates="controls", reps="draws")
 @api("pymetrix:treatment_effect", version=2)
 def treatment_effect(data: Dataset, outcome: str, treatment: str, controls: Sequence[str], estimand: Literal["ATE", "ATT"] = "ATE",
                      method: Literal["ipw", "aipw"] = "ipw", draws: int = 200, seed: int = 0) -> TreatmentEffect:

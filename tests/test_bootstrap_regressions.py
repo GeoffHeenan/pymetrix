@@ -5,8 +5,8 @@
 - Under heteroskedasticity the wild bootstrap's intervals cover far better than the residual bootstrap's.
 - Local projections: bootstrap bands of every kind, the report on the result, its provenance, notes and view; coverage
   near nominal on a simple AR(1); the analytic bands are unchanged, bit for bit, by default.
-- The dialogs record Bootstrap(...) only when asked and replay; the old pymetrix.simulation.Bootstrap is a deprecated
-  alias, and settings saved with it are read."""
+- The dialogs record Bootstrap(...) only when asked and replay; the old pymetrix.simulation.Bootstrap is gone (0.1.0b1),
+  and settings saved with it are read."""
 
 import numpy as np
 import pandas as pd
@@ -243,13 +243,10 @@ def test_an_equation_offers_bootstrap_intervals_next(macro):
     assert "Bootstrap intervals…" in labels
 
 
-def test_the_old_settings_class_is_a_deprecated_alias():
+def test_the_old_settings_class_is_gone_and_what_was_saved_with_it_reads_back():
     import pymetrix.simulation as simulation
     from pymetrix.codec import decode
 
-    with pytest.warns(DeprecationWarning, match="draws="):
-        old = simulation.Bootstrap
-    assert old("wild", reps=99, seed=2) == Bootstrap("wild", draws=99, seed=2)
-    assert "Bootstrap" not in simulation.__all__
+    assert not hasattr(simulation, "Bootstrap")  # deprecated in 0.1.0a23, removed in 0.1.0b1
     saved = {"$type": "pymetrix.simulation:Bootstrap", "kind": "block", "reps": 199, "block_length": 4, "seed": None}
     assert decode(saved) == Bootstrap("block", draws=199, block_length=4)

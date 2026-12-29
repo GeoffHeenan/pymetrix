@@ -31,7 +31,7 @@ import pandas as pd
 
 from pymetrix._lazy import stats as sps
 
-from ._api import api, complement, renamed_arguments, renamed_call
+from ._api import api, complement, renamed_call
 from ._random import generator as make_rng
 from .errors import SpecificationError
 from .metadata import labels_of
@@ -130,7 +130,6 @@ class ProxySVAR:
     def plot(self) -> Any:
         return self.irf.plot()
 
-    @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)
     def historical_decomposition(self, draws: int = 0, coverage: float = 0.95, seed: int = 0) -> Any:
         """Each variable over the VAR's sample, split into the identified shock's contribution, the other shocks'
@@ -167,7 +166,6 @@ class ProxySVAR:
 
 
 
-@renamed_arguments(alpha=("coverage", complement))
 def proxy_svar(var: FittedVAR, data: Dataset, instrument: str, normalise_on: str | None = None, periods: int = 20, scale: Literal["sd", "unit"] = "sd",
                draws: int = 500, block: int | None = None, coverage: float = 0.95, seed: int = 0) -> ProxySVAR:
     alpha = complement(coverage)

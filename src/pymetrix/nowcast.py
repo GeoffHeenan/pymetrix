@@ -26,10 +26,10 @@ from typing import TYPE_CHECKING, Annotated, Any, ClassVar
 import numpy as np
 import pandas as pd
 
-from ._api import api, renamed_arguments, renamed_call
+from ._api import api, renamed_call
 from ._maturity import maturity
 from ._calendar import put_on_calendar
-from .results import BackendResult, deprecated_alias
+from .results import BackendResult
 from .adapters import statsmodels as statsmodels_adapter
 from .adapters.base import AdapterSpec, BackendOptions, check_backend_options, with_backend
 from .data.sample import active_frame, history_frame  # noqa: F401  (the mixed-frequency estimators import them from here)
@@ -788,7 +788,6 @@ class NowcastDensity:
     past_errors: Mapping[str, tuple[float, ...]] = field(default_factory=dict, repr=False)  # by period: errors (actual less nowcast)
     errors_source: str = ""  # where the past errors come from, in words
 
-    level = deprecated_alias("coverage", "level", since="0.1.0a23", why="level is its old name")
 
     def __setstate__(self, state: dict[str, Any]) -> None:  # pickled (in a project's cache) before the rename
         for old, new in {"level": "coverage"}.items():
@@ -809,7 +808,6 @@ class NowcastDensity:
             for period in self.forecast.index:  # enough errors for the density's own coverage
                 error_band(self.past_errors[str(period)], self.coverage)
 
-    @renamed_arguments(level="coverage")
     def interval(self, coverage: float | None = None) -> pd.DataFrame:
         """The central interval with probability ``coverage`` (default the density's own): columns lower and upper.
         Normal (forecast plus and minus the normal quantile times ``se``), or from past errors (``with_past_errors``)."""
@@ -991,7 +989,6 @@ class NowcastDensity:
         return self.summary()._repr_html_()
 
 
-NowcastDensity.__init__ = renamed_arguments(level="coverage")(NowcastDensity.__init__)  # type: ignore[method-assign]
 
 NORMAL, PAST_ERRORS = "normal", "past errors"
 BANDS = (NORMAL, PAST_ERRORS)  # how a nowcast's band is made
@@ -1277,7 +1274,6 @@ class FittedBridge:
             out.attrs["nowcast"] = note
         return out
 
-    @renamed_arguments(level="coverage")
     @api("pymetrix:fitted_bridge.nowcast_density", version=2)
     def nowcast_density(self, low: Dataset, high: Dataset, through: Any = None, coverage: float = 0.9) -> NowcastDensity:
         """The nowcast (as ``nowcast``) with its standard error and a ``coverage`` interval.
@@ -1736,7 +1732,6 @@ class FittedDynamicFactor(BackendResult):
         end = self._end_month(through)
         return self._after(variable, self.result.get_prediction(end=end, information_set="smoothed").predicted_mean[variable])
 
-    @renamed_arguments(level="coverage")
     @api("pymetrix:fitted_dynamic_factor.nowcast_density", version=2)
     def nowcast_density(self, variable: str, through: Any = None, coverage: float = 0.9) -> NowcastDensity:
         """The nowcast (as ``nowcast``) with its standard error and a ``coverage`` interval: statsmodels' own variance of

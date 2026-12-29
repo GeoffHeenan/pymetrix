@@ -32,8 +32,6 @@ from typing import Annotated, Any, ClassVar, Literal
 import numpy as np
 import pandas as pd
 
-from ..results import deprecated_alias
-from .._api import renamed_arguments
 from ..data import Dataset
 from ..errors import SpecificationError
 from ..forms import Widget, advanced
@@ -239,7 +237,6 @@ def _perron_regression(y: np.ndarray, tb: int, model: str, k: int) -> float:
     return float(b[j] / np.sqrt(s2 * XtX[j, j]))
 
 
-@renamed_arguments(reps="draws")
 def perron_simulated(T: int, tb: int, model: str, k: int, draws: int = 2000, seed: int = 0) -> np.ndarray:
     rng = make_rng(seed)
     return np.array([_perron_regression(np.cumsum(rng.standard_normal(T)), tb, model, k) for _ in range(draws)])
@@ -269,7 +266,6 @@ class PerronBreak(Test):
     draws: Annotated[int, advanced(help="replications for the simulated p-value; more, less simulation error")] = 2000
     seed: Annotated[int, advanced(help="random seed for the simulated p-value")] = 0
 
-    reps = deprecated_alias("draws", "reps", since="0.1.0a23", why="reps is its old name")
 
     def __setstate__(self, state: dict[str, Any]) -> None:  # pickled (in a project's cache) before the rename
         for old, new in {"reps": "draws"}.items():
@@ -308,4 +304,3 @@ class PerronBreak(Test):
                           details={"break fraction": (tb + 1) / T, "break date": self.date, "lags": self.lags, "replications": self.draws})
 
 
-PerronBreak.__init__ = renamed_arguments(reps="draws")(PerronBreak.__init__)  # type: ignore[method-assign]

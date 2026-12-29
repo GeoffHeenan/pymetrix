@@ -41,7 +41,6 @@ need LightGBM or XGBoost (``pip install "pymetrix[lightgbm]"``, ``"pymetrix[xgbo
 
 from __future__ import annotations
 
-import warnings
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
@@ -53,7 +52,7 @@ import pandas as pd
 from pymetrix._lazy import stats as sps
 
 from . import _micro
-from ._api import api, complement, renamed_arguments, renamed_call
+from ._api import api, complement, renamed_call
 from ._random import generator as make_rng
 from .errors import SpecificationError
 from .output import Table
@@ -465,7 +464,6 @@ class FittedDoubleML:
         upper = pd.concat([t["upper"], pd.Series([hi], index=["aggregate"])])
         return Figure((Panel((Estimates(est, lower, upper, f"{self.treatment}"),), title=f"Double ML: {self.treatment} on {self.outcome}, by sample split"),))
 
-    @renamed_arguments(level=("alpha", complement))
     def sensitivity(self, cf_y: float = 0.03, cf_d: float = 0.03, rho: float = 1.0, alpha: float = 0.05, null: float = 0.0,
                     benchmark: Sequence[str] | None = None, data: Dataset | None = None) -> DoubleMLSensitivity:
         """Sensitivity of the estimate to omitted confounding (Chernozhukov, Cinelli, Newey, Sharma and Syrgkanis
@@ -680,11 +678,6 @@ class DoubleMLSensitivity:
     provenance: Any = field(default=None, repr=False)
 
     @property
-    def level(self) -> Any:  # the old name, as it read: 1 - alpha
-        warnings.warn(f"{type(self).__name__}.level is deprecated; use .alpha (= 1 - level)", DeprecationWarning, stacklevel=2)
-        return complement(self.alpha)
-
-    @property
     def _level(self) -> float:  # the bounds' confidence level, 1 - alpha
         return complement(self.alpha)
 
@@ -758,11 +751,9 @@ class DoubleMLSensitivity:
         return f"<DoubleMLSensitivity {self.fit.treatment}: [{b['theta lower']:.4g}, {b['theta upper']:.4g}], RV {self.rv:.3g}>"
 
 
-DoubleMLSensitivity.__init__ = renamed_arguments(level=("alpha", complement))(DoubleMLSensitivity.__init__)  # type: ignore[method-assign]
 
 
 @maturity("beta")
-@renamed_arguments(level=("alpha", complement))
 @api("pymetrix:dml_sensitivity", version=2)
 def dml_sensitivity(fit: FittedDoubleML, cf_y: float = 0.03, cf_d: float = 0.03, rho: float = 1.0, alpha: float = 0.05, null: float = 0.0,
                     benchmark: Sequence[str] | None = None, data: Dataset | None = None) -> DoubleMLSensitivity:

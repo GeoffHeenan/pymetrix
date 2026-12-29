@@ -27,7 +27,7 @@ from scipy import optimize
 
 from pymetrix._lazy import stats as sps
 
-from ._api import api, renamed_arguments
+from ._api import api
 from .errors import NotFoundError, SpecificationError
 from .output import Table
 from ._positional import positional
@@ -325,7 +325,6 @@ class FittedMIDAS:
         out, _ = self._predict(self.params.as_dict(), X, y)
         return pd.Series(out, index=periods, name=f"{target} (MIDAS)").dropna()
 
-    @renamed_arguments(level="coverage")
     def nowcast_density(self, low: Dataset, high: Dataset, through: Any = None, coverage: float = 0.9) -> Any:
         """The nowcasts (as ``nowcast``) with forecast standard errors and a ``coverage`` interval (a ``NowcastDensity``).
 

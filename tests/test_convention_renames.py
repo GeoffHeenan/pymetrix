@@ -1,7 +1,8 @@
-"""The renames of docs/notes/api-conventions.md keep the old names working, group by group, as tests/
-test_target_renames.py does for ``target``: the old keyword gives the same result with a DeprecationWarning; a value
-saved under the old field name, a recorded call saved at the old version and a dialog step saved at the old schema all
-read back silently and give the same numbers."""
+"""The renames of docs/notes/api-conventions.md, group by group, as tests/test_target_renames.py does for ``target``.
+A value saved under the old field name, a recorded call saved at the old version and a dialog step saved at the old
+schema all read back silently and give the same numbers. The old keyword gives the same result with a
+DeprecationWarning while it is deprecated; the old names of pymetrix's own groups renamed in 0.1.0a23 were removed in
+0.1.0b1, so passing one is a TypeError (a plugin keeps its own until its release)."""
 
 import importlib.util
 import warnings
@@ -21,6 +22,11 @@ FINANCE = importlib.util.find_spec("pymetrix_finance") is not None
 
 def _old(name, old, new):
     return pytest.warns(DeprecationWarning, match=rf"argument '{old}' of {name}\(\) is now called '{new}'")
+
+
+def _removed(old):
+    """An old keyword pymetrix removed in 0.1.0b1 (renamed in 0.1.0a23)."""
+    return pytest.raises(TypeError, match=rf"\b{old}\b")
 
 
 def _silent():
@@ -75,9 +81,8 @@ def test_h1_girf_horizons():
 
     tar = _build("FittedThresholdAR")
     new = tar.girf(size=(1, -1), periods=4, draws=20, seed=1)
-    with _old(r"FittedThresholdAR\.girf", "horizons", "periods"):
-        old = tar.girf(size=(1, -1), horizons=4, draws=20, seed=1)
-    pd.testing.assert_frame_equal(old.to_frame(), new.to_frame())
+    with _removed("horizons"):
+        tar.girf(size=(1, -1), horizons=4, draws=20, seed=1)
     s = Session()
     s.objects["tar"] = tar
     a, b, _ = _replay_old(s, "g = tar.girf(size=(1, -1), periods=4, draws=20, seed=1)", 1, {"horizons": "periods"})
@@ -101,8 +106,9 @@ def test_h2_finance_forecasts():
 def test_h3_sensitivity_irf():
     from pymetrix.sensitivity import irf
 
-    with _old("irf", "h", "horizon"):
-        assert irf("r", "y", h=8) == irf("r", "y", horizon=8)
+    with _removed("h"):
+        irf("r", "y", h=8)
+    assert irf("r", "y", horizon=8).horizon == 8
 
 
 # -- S1: reps -> draws --------------------------------------------------------------------------------------------------
@@ -115,21 +121,15 @@ def test_s1_bootstrap_counts():
 
     rng = np.random.default_rng(0)
     losses = {k: pd.Series(rng.normal(size=120) ** 2 * s) for k, s in (("a", 1.0), ("b", 1.3), ("c", 1.1))}
-    with _old("spa", "reps", "draws"):
-        old = spa(losses["a"], {"b": losses["b"]}, reps=100, seed=1)
-    assert old.p_value == spa(losses["a"], {"b": losses["b"]}, draws=100, seed=1).p_value
-    with _old("model_confidence_set", "reps", "draws"):
-        old = model_confidence_set(losses, reps=100, seed=1)
-    assert str(old) == str(model_confidence_set(losses, draws=100, seed=1))
-    with _old("stepm", "reps", "draws"):
-        old = stepm(losses["a"], {"b": losses["b"], "c": losses["c"]}, reps=100, seed=1)
-    assert str(old) == str(stepm(losses["a"], {"b": losses["b"], "c": losses["c"]}, draws=100, seed=1))
     tar = _build("FittedThresholdAR")
-    with _old(r"FittedThresholdAR\.linearity_test", "reps", "draws"):
-        assert tar.linearity_test(reps=19, seed=2).p_value == tar.linearity_test(draws=19, seed=2).p_value
-    with _old("gregory_hansen", "reps", "draws"):
-        old = gregory_hansen(_walks(), "y", ["x"], reps=30, seed=1)
-    assert old.p_value == gregory_hansen(_walks(), "y", ["x"], draws=30, seed=1).p_value
+    for call in (lambda: spa(losses["a"], {"b": losses["b"]}, reps=100, seed=1),
+                 lambda: model_confidence_set(losses, reps=100, seed=1),
+                 lambda: stepm(losses["a"], {"b": losses["b"], "c": losses["c"]}, reps=100, seed=1),
+                 lambda: tar.linearity_test(reps=19, seed=2),
+                 lambda: gregory_hansen(_walks(), "y", ["x"], reps=30, seed=1)):
+        with _removed("reps"):
+            call()
+    assert spa(losses["a"], {"b": losses["b"]}, draws=100, seed=1).p_value is not None
 
 
 def test_s1_backtest_spa_replays_and_dialog_steps_open():
@@ -200,10 +200,11 @@ def test_s4_panel_tests_and_s5_perron():
             assert decode(saved) == value
         finally:
             w.__exit__(None, None, None)
-    with _old("PerronBreak", "reps", "draws"):
-        assert PerronBreak("y", reps=300) == PerronBreak("y", draws=300)
-    with _old("perron_simulated", "reps", "draws"):
-        assert np.array_equal(perron_simulated(60, 30, "A", 0, reps=20, seed=1), perron_simulated(60, 30, "A", 0, draws=20, seed=1))
+    with _removed("reps"):
+        PerronBreak("y", reps=300)
+    with _removed("reps"):
+        perron_simulated(60, 30, "A", 0, reps=20, seed=1)
+    assert perron_simulated(60, 30, "A", 0, draws=20, seed=1).shape[0] == 20
 
 
 # -- R1, R2: y, x -> outcome, regressors --------------------------------------------------------------------------------
@@ -214,10 +215,8 @@ def test_r1_r2_outcome_and_regressors():
     from pymetrix.commands import Session
 
     data = _walks()
-    new = cointegrating_regression(data, outcome="y", regressors=["x"])
-    with pytest.warns(DeprecationWarning, match="argument 'y' of cointegrating_regression"):
-        old = cointegrating_regression(data, y="y", x=["x"])
-    assert np.allclose(old.params, new.params)
+    with _removed("y"):
+        cointegrating_regression(data, y="y", x=["x"])
     s = Session()
     s.objects["data"] = data
     a, b, _ = _replay_old(s, "c = cointegrating_regression(data, 'y', ['x'])", 1, {"y": "outcome", "x": "regressors"})
@@ -241,11 +240,9 @@ def test_r3_controls():
     d = (rng.random(n) < np.where(z == 1, 0.7, 0.3)).astype(float)
     data = Dataset.from_frame(pd.DataFrame({"i": range(n), "y": 1 + 2 * z + 1.5 * d + rng.normal(size=n), "d": d, "z": z}), entity="i")
     new = treatment_effect(data, "y", "d", controls=["z"], draws=5)
-    with pytest.warns(DeprecationWarning, match="argument 'covariates' of treatment_effect"):
-        old = treatment_effect(data, "y", "d", covariates=["z"], reps=5)
-    assert (old.estimate, old.se) == (new.estimate, new.se) and new.controls == ("z",) and new.draws == 5
-    with pytest.warns(DeprecationWarning, match=r"TreatmentEffect\.covariates is deprecated"):
-        assert new.covariates == ("z",)
+    with _removed("covariates"):
+        treatment_effect(data, "y", "d", covariates=["z"], reps=5)
+    assert new.controls == ("z",) and new.draws == 5 and not hasattr(new, "covariates")
     state = dict(new.__dict__)
     state["covariates"], state["reps"] = state.pop("controls"), state.pop("draws")  # pickled before the rename
     restored = object.__new__(TreatmentEffect)
@@ -272,8 +269,7 @@ def test_i5_vine_alpha():
 
 def test_i6_specification_grid():
     grid = _build("SpecificationResults")
-    with pytest.warns(DeprecationWarning, match=r"SpecificationResults\.level is deprecated"):
-        assert grid.level == grid.diagnostics_alpha == 0.05
+    assert grid.diagnostics_alpha == 0.05 and not hasattr(grid, "level")
     saved = grid.__dict__.copy()
     saved["level"] = saved.pop("diagnostics_alpha")
     restored = object.__new__(type(grid))
@@ -299,11 +295,9 @@ def test_i1_band_alpha_converts():
 
     var = _var()
     new = var.irf(6, draws=40, coverage=0.68, seed=1)
-    with pytest.warns(DeprecationWarning, match=r"argument 'alpha' of FittedVAR\.irf\(\) is now called 'coverage', with coverage = "
-                                                 r"1 - alpha: alpha=0\.32 is coverage=0\.68"):
-        old = var.irf(6, draws=40, alpha=0.32, seed=1)
-    assert old.coverage == new.coverage == pytest.approx(0.68)
-    assert np.array_equal(old.lower, new.lower) and np.array_equal(old.upper, new.upper)
+    with _removed("alpha"):
+        var.irf(6, draws=40, alpha=0.32, seed=1)
+    assert new.coverage == pytest.approx(0.68)
     s = Session()
     s.objects["var"] = var
     a, b, call = _replay_old(s, "r = var.irf(6, draws=40, coverage=0.68, seed=1)", 1, {"alpha": "coverage"})
@@ -330,10 +324,8 @@ def test_i2_forecast_alpha_converts():
     data = _gallery._macro()
     fit = Equation("c ~ y + c[-1]").fit(data, span=("1960Q1", "2015Q4"))
     span = ("2016Q1", "2017Q4")
-    new = fit.forecast(data, span, coverage=0.9).frame
-    with pytest.warns(DeprecationWarning, match=r"argument 'alpha' of FittedEquation\.forecast\(\) is now called 'coverage'"):
-        old = fit.forecast(data, span, alpha=0.1).frame
-    pd.testing.assert_frame_equal(old, new)
+    with _removed("alpha"):
+        fit.forecast(data, span, alpha=0.1)
     s = Session()
     s.objects.update(data=data, fit=fit)
     a, b, _ = _replay_old(s, "f = fit.forecast(data, ('2016Q1', '2017Q4'))", 1, {"alpha": "coverage"})
@@ -359,13 +351,11 @@ def test_i3_nowcast_density_coverage():
 
     density = NowcastDensity("gy", pd.Series([1.0, 2.0]), pd.Series([0.5, 0.5]), 0.8)
     assert density.coverage == 0.8
-    with pytest.warns(DeprecationWarning, match=r"NowcastDensity\.level is deprecated"):
-        assert density.level == 0.8
-    with _old("NowcastDensity", "level", "coverage"):
-        assert NowcastDensity("gy", pd.Series([1.0]), pd.Series([0.5]), level=0.8).coverage == 0.8
-    with _old(r"NowcastDensity\.interval", "level", "coverage"):
-        old = density.interval(level=0.5)
-    pd.testing.assert_frame_equal(old, density.interval(coverage=0.5))
+    assert not hasattr(density, "level")
+    with _removed("level"):
+        NowcastDensity("gy", pd.Series([1.0]), pd.Series([0.5]), level=0.8)
+    with _removed("level"):
+        density.interval(level=0.5)
     state = dict(density.__dict__)
     state["level"] = state.pop("coverage")  # pickled (a project's cache) before the rename
     restored = object.__new__(NowcastDensity)
@@ -380,10 +370,9 @@ def test_i4_coefficient_figure_and_its_dialog():
     from pymetrix import Equation, coefficient_figure
 
     fit = Equation("c ~ y").fit(_gallery._macro())
-    with _old("coefficient_figure", "level", "alpha"):
-        old = coefficient_figure(fit, level=0.9)
-    new = coefficient_figure(fit, alpha=0.1)
-    assert [(l.lower.tolist(), l.upper.tolist()) for l in old.panels[0].layers] == [(l.lower.tolist(), l.upper.tolist()) for l in new.panels[0].layers]
+    with _removed("level"):
+        coefficient_figure(fit, level=0.9)
+    assert coefficient_figure(fit, alpha=0.1).panels
     step = from_json({"kind": "command", "id": "pymetrix:coefficient_plot", "version": 1, "fields": {"results": "fit", "level": "90"}})
     assert step.alpha == "0.1" and not hasattr(step, "level")
     step = from_json({"kind": "command", "id": "pymetrix:double_ml_sensitivity_analysis", "version": 1,
