@@ -88,6 +88,16 @@
   "steps": -1,
   "tab": "Graph"
  },
+ "command pymetrix:at_risk_scenarios (schema 1)": {
+  "covariance": "sample",
+  "draws": 0,
+  "entity": "",
+  "model": "<required>",
+  "name": "atrisk_scenarios",
+  "period": "",
+  "scenarios": "<required>",
+  "threshold": 0.0
+ },
  "command pymetrix:backtest_at_risk (schema 1)": {
   "data": "data",
   "first": "<required>",
@@ -130,6 +140,17 @@
   "name": "balanced",
   "series": ""
  },
+ "command pymetrix:benchmark_at_risk (schema 1)": {
+  "data": "data",
+  "draws": 0,
+  "first": "",
+  "kind": "garch",
+  "lags": 2,
+  "last": "",
+  "model": "<required>",
+  "name": "atrisk_benchmark",
+  "window": 0
+ },
  "command pymetrix:binary_forecast_scores (schema 1)": {
   "data": "data",
   "name": "binary_scores_result",
@@ -147,6 +168,29 @@
   "name": "boot",
   "seed": 0,
   "wild_dist": "rademacher"
+ },
+ "command pymetrix:build_global_index (schema 1)": {
+  "data": "data",
+  "end": "",
+  "name": "global_fci",
+  "series_name": "global",
+  "sign": "mean",
+  "start": "",
+  "variable": "<required>"
+ },
+ "command pymetrix:build_partitions (schema 1)": {
+  "cutoff": 0.3,
+  "data": "data",
+  "end": "",
+  "fill": "em",
+  "groups": "<required>",
+  "horizon": 4,
+  "method": "pca",
+  "name": "fci",
+  "outcome": "",
+  "sign": "",
+  "standardize": true,
+  "start": ""
  },
  "command pymetrix:calendar_regressors (schema 1)": {
   "data": "data",
@@ -748,6 +792,7 @@
   "trend": "c"
  },
  "command pymetrix:fit_at_risk (schema 1)": {
+  "bayes": false,
   "bounds": "",
   "data": "data",
   "draws": 0,
@@ -1468,6 +1513,7 @@
   "lags": 1,
   "name": "vecm",
   "rank": "trace",
+  "rank_test_terms": false,
   "seasons": 0,
   "signif": 0.05,
   "start": "",
@@ -1731,8 +1777,10 @@
  "command pymetrix:johansen (schema 1)": {
   "data": "data",
   "end": "",
+  "first_season": 0,
   "lags": 1,
   "name": "johansen_result",
+  "seasons": 0,
   "signif": 0.05,
   "start": "",
   "trend": "constant",
@@ -1798,6 +1846,7 @@
   "end": "",
   "entity": "",
   "first_period": "",
+  "fiscal_label": "end",
   "freq": "",
   "name": "data",
   "path": "<required>",
@@ -1881,6 +1930,7 @@
   "labels": "",
   "last": 0,
   "legend": "",
+  "max_age": 0,
   "more_data": "",
   "name": "heatmap",
   "normalise": "zscore",
@@ -2181,6 +2231,13 @@
   "seed": 0,
   "var": "var"
  },
+ "command pymetrix:quantile_hit_tests (schema 1)": {
+  "backtest": "",
+  "lags": 4,
+  "name": "hit_tests",
+  "quantiles": "",
+  "variables": ""
+ },
  "command pymetrix:quantile_process_plot (schema 1)": {
   "alpha": 0.1,
   "data": "data",
@@ -2307,6 +2364,8 @@
   "fit": "<required>",
   "horizon": 8,
   "name": "backtest_result",
+  "outturn": "latest",
+  "release": 2,
   "start": "<required>",
   "vintages": "",
   "window": 0
@@ -2798,7 +2857,10 @@
   "lags": "2:",
   "system": false,
   "time_effects": true,
-  "two_step": true
+  "time_instruments": "both",
+  "two_step": true,
+  "weight": "dpd",
+  "windmeijer": true
  },
  "methods bagging": {
   "block": 0,
@@ -2816,13 +2878,24 @@
   "sampler": "auto",
   "seed": 0
  },
+ "methods bayes_quantile": {
+  "burn": 1000,
+  "chains": 2,
+  "draws": 2000,
+  "prior_sd": 10.0,
+  "q": 0.5,
+  "seed": 0
+ },
  "methods blundell_bond": {
   "collapse": false,
   "gmm": "",
   "lags": "2:",
   "system": false,
   "time_effects": true,
-  "two_step": true
+  "time_instruments": "both",
+  "two_step": true,
+  "weight": "dpd",
+  "windmeijer": true
  },
  "methods cochraneorcutt": {
   "iterate": true,
@@ -2836,7 +2909,7 @@
   "hac_lags": null,
   "instruments": "()",
   "max_iter": 100,
-  "start": null,
+  "start_params": null,
   "steps": "two",
   "tol": 1e-08,
   "weights": "optimal"
@@ -2855,13 +2928,13 @@
   "hac_lags": null,
   "instruments": "<required>",
   "restrictions": null,
-  "start": null
+  "start_params": null
  },
  "methods ml": {
   "cov": "classic",
   "max_iter": 100,
   "optimizer": "newton",
-  "start": null,
+  "start_params": null,
   "tol": 1e-10,
   "weight_kind": "sampling"
  },
@@ -2875,7 +2948,7 @@
   "hac_correction": true,
   "hac_lags": null,
   "restrictions": null,
-  "start": null
+  "start_params": null
  },
  "methods praiswinsten": {
   "iterate": true,
@@ -3089,13 +3162,15 @@
   "asym": 0,
   "backend": "native",
   "dist": "normal",
-  "garch": 1
+  "garch": 1,
+  "start": "backcast"
  },
  "variances gjr_garch": {
   "arch": 1,
   "asym": 0,
   "backend": "native",
   "dist": "normal",
-  "garch": 1
+  "garch": 1,
+  "start": "backcast"
  }
 }

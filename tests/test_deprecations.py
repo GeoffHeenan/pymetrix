@@ -114,8 +114,8 @@ def test_each_removal_version_follows_the_policy():
         if since == "0.1.0a23":
             if removal != Version("0.1.0b1"):
                 wrong.append(f"{name}: the 0.1.0a23 renames go in 0.1.0b1 (decision 10)")
-        elif since != "Unreleased" and Version(since) >= Version("0.1.0a23"):
-            wrong.append(f"{name}: since {since}, which is neither 0.1.0a23 nor before it")
+        elif since != "Unreleased" and Version(since) > Version(pymetrix.__version__):
+            wrong.append(f"{name}: since {since}, after this release ({pymetrix.__version__}); say Unreleased")
         elif removal < Version("0.2"):
             wrong.append(f"{name}: deprecated in 0.1, it stays until 0.2 at least (decision 9)")
     assert not wrong, "\n".join(wrong)

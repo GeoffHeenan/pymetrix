@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0b1: the first beta, with its promises per tier, options by keyword and the 0.1.0a23 renames removed (29 December 2026)
 
 ### Added
 

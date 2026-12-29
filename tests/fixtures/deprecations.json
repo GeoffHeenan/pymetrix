@@ -1,22 +1,22 @@
 {
  "arguments by position after a function's lead": {
   "removal": "0.2",
-  "since": "Unreleased",
+  "since": "0.1.0b1",
   "use": "pass them by keyword"
  },
  "pymetrix.GMM(start=)": {
   "removal": "0.2",
-  "since": "Unreleased",
+  "since": "0.1.0b1",
   "use": "start_params="
  },
  "pymetrix.IV(start=)": {
   "removal": "0.2",
-  "since": "Unreleased",
+  "since": "0.1.0b1",
   "use": "start_params="
  },
  "pymetrix.ML(start=)": {
   "removal": "0.2",
-  "since": "Unreleased",
+  "since": "0.1.0b1",
   "use": "start_params="
  },
  "pymetrix.Matrix.__pow__ (a square matrix to a whole power)": {
@@ -26,27 +26,27 @@
  },
  "pymetrix.MomentGMM(start=)": {
   "removal": "0.2",
-  "since": "Unreleased",
+  "since": "0.1.0b1",
   "use": "start_params="
  },
  "pymetrix.OLS(start=)": {
   "removal": "0.2",
-  "since": "Unreleased",
+  "since": "0.1.0b1",
   "use": "start_params="
  },
  "pymetrix.StateSpace.fit(start=)": {
   "removal": "0.2",
-  "since": "Unreleased",
+  "since": "0.1.0b1",
   "use": "start_params="
  },
  "pymetrix.System.fit(start=)": {
   "removal": "0.2",
-  "since": "Unreleased",
+  "since": "0.1.0b1",
   "use": "start_params="
  },
  "pymetrix.errors.PlannedError": {
   "removal": "0.2",
-  "since": "Unreleased",
+  "since": "0.1.0b1",
   "use": "catch SpecificationError (pymetrix raises it for a request it cannot meet)"
  }
 }
