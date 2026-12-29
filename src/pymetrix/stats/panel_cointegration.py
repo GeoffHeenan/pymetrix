@@ -28,8 +28,6 @@ import numpy as np
 
 from pymetrix._lazy import stats as sps
 
-from ..results import deprecated_alias
-from .._api import renamed_arguments
 from .._random import generator as make_rng
 from . import adf_arrays
 from ..data import Dataset
@@ -214,8 +212,6 @@ class Pedroni(Test):
     draws: Annotated[int, advanced(help="simulated entities for the moments under the null")] = 20_000
     seed: Annotated[int, advanced()] = 0
 
-    replications = deprecated_alias("draws", "replications", since="0.1.0a23", why="replications is its old name")
-
     def __setstate__(self, state: dict[str, Any]) -> None:  # pickled (in a project's cache) before the rename
         for old, new in {"replications": "draws"}.items():
             if old in state:
@@ -286,7 +282,6 @@ class Pedroni(Test):
                           details=details)
 
 
-Pedroni.__init__ = renamed_arguments(replications="draws")(Pedroni.__init__)  # type: ignore[method-assign]
 
 
 @register
@@ -453,8 +448,6 @@ class Westerlund(Test):
     draws: Annotated[int, advanced(help="simulated entities for the moments under the null")] = 20_000
     seed: Annotated[int, advanced()] = 0
 
-    replications = deprecated_alias("draws", "replications", since="0.1.0a23", why="replications is its old name")
-
     def __setstate__(self, state: dict[str, Any]) -> None:  # pickled (in a project's cache) before the rename
         for old, new in {"replications": "draws"}.items():
             if old in state:
@@ -510,4 +503,3 @@ class Westerlund(Test):
                           float(sps.norm.cdf(z["Gt"])), "normal", details=details)
 
 
-Westerlund.__init__ = renamed_arguments(replications="draws")(Westerlund.__init__)  # type: ignore[method-assign]

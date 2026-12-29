@@ -188,10 +188,9 @@ def test_s4_panel_tests_and_s5_perron():
     from pymetrix.stats.panel_tests import CIPS
     from pymetrix.stats.unit_root_extra import PerronBreak, perron_simulated
 
-    with _old("CIPS", "replications", "draws"):
-        assert CIPS("y", replications=200) == CIPS("y", draws=200)
-    with pytest.warns(DeprecationWarning, match=r"CIPS\.replications is deprecated .* use \.draws"):
-        assert CIPS("y", draws=200).replications == 200
+    with _removed("replications"):
+        CIPS("y", replications=200)
+    assert not hasattr(CIPS("y", draws=200), "replications")
     for value, old in ((CIPS("y", draws=200), "replications"), (PerronBreak("y", draws=300), "reps")):
         saved = encode(value)
         saved[old] = saved.pop("draws")  # as a project saved before the rename has it

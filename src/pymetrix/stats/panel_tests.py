@@ -49,8 +49,6 @@ import numpy as np
 
 from pymetrix._lazy import stats as sps
 
-from ..results import deprecated_alias
-from .._api import renamed_arguments
 from .._random import generator as make_rng
 from ..adapters import require
 from ..adapters import statsmodels as statsmodels_adapter
@@ -286,8 +284,6 @@ class ImPesaranShin(Test):
     draws: Annotated[int, advanced(help="random walks simulated for the null mean and variance of each t-statistic; more, less simulation error")] = 100_000
     seed: Annotated[int, advanced()] = 0
 
-    replications = deprecated_alias("draws", "replications", since="0.1.0a23", why="replications is its old name")
-
     def __setstate__(self, state: dict[str, Any]) -> None:  # pickled (in a project's cache) before the rename
         for old, new in {"replications": "draws"}.items():
             if old in state:
@@ -323,7 +319,6 @@ class ImPesaranShin(Test):
         )
 
 
-ImPesaranShin.__init__ = renamed_arguments(replications="draws")(ImPesaranShin.__init__)  # type: ignore[method-assign]
 
 
 # Levin, Lin and Chu (2002), Table 2: mean and standard-deviation adjustments by T~ = T - p - 1, with
@@ -615,8 +610,6 @@ class CIPS(Test):
     draws: Annotated[int, advanced(help="simulations of the null distribution for this panel's N, T and lags")] = 10_000
     seed: Annotated[int, advanced()] = 0
 
-    replications = deprecated_alias("draws", "replications", since="0.1.0a23", why="replications is its old name")
-
     def __setstate__(self, state: dict[str, Any]) -> None:  # pickled (in a project's cache) before the rename
         for old, new in {"replications": "draws"}.items():
             if old in state:
@@ -661,4 +654,3 @@ class CIPS(Test):
         )
 
 
-CIPS.__init__ = renamed_arguments(replications="draws")(CIPS.__init__)  # type: ignore[method-assign]

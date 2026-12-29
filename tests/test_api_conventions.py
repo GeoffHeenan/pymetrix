@@ -67,8 +67,8 @@ ALLOWED: dict[tuple[str, str], str] = {
 
 # The renames docs/notes/api-conventions.md proposes: (group, where, old, new). A group joins LANDED when it is done.
 # the groups renamed in 0.1.0a23, whose old names 0.1.0b1 removed from pymetrix (a plugin keeps its own until its
-# release; S4 came in 0.1.0a30, so its old names stay until 0.2); recorded calls and saved steps still migrate
-REMOVED_IN_B1: set[str] = {"I1", "I2", "I3", "I4", "I6", "H1", "H3", "S1", "S5", "R1", "R2", "R3"}
+# release); recorded calls and saved steps still migrate
+REMOVED_IN_B1: set[str] = {"I1", "I2", "I3", "I4", "I6", "H1", "H3", "S1", "S4", "S5", "R1", "R2", "R3"}
 LANDED: set[str] = {"I1", "I2", "I3", "I4", "I5", "I6", "H1", "H2", "H3", "S1", "S2", "S3", "S4", "S5", "R1", "R2", "R3", "R4"}
 PROPOSED = [
     ("I1", "pymetrix.var.FittedVAR.irf", "alpha", "coverage"),
