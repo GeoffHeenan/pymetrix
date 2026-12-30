@@ -1,8 +1,10 @@
 # Two-way model and estimation exchange
 
+See [analytical responsibilities and the a32 baseline](analytical-boundary.md) for current scope and implementation status. PyMetrix owns portable specifications, numerical replay and inspection. The client binds series, checks permissions and promotes revisions. Test both a checked-out edit and a new notebook model. Each import must reproduce labelled outputs before promotion and preserve the previous approved revision.
+
 **P1 requirement for the first economist pilot · Companion to the [framework design](macro-frameworks.md)**
 
-> **Status (21 December 2026).** Drafted by Codex for the owner, with the framework note; accepted by the owner with
+> **Original scope (21 December 2026).** Drafted by Codex for the owner, with the framework note; accepted by the owner with
 > the decisions below. Much of this describes the client application's side: its catalogue, checkout, review,
 > promotion, permissions and round bindings stay in the client (client-integration R7). What pymetrix builds is the
 > "PyMetrix core" and "pymetrix-macro" rows of the table under *Transport and implementation boundary*. X01–X03 and

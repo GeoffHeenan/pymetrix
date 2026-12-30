@@ -1,11 +1,6 @@
 # Client applications: what they can rely on
 
-> **Status (21 December 2026).** The owner's four questions are answered, and R9–R12, the framework stream and the
-> phases are added from the owner's review, which recommends this note as the foundation for client integration.
-> In 0.1.0a31, #20, #21, #23 and #26 are built (the table below); the rest is not yet built beyond what is marked
-> *exists*. Prompted by fourteen issues (#20–#33) drafted for a planned client application, a separate program
-> that would use pymetrix for its analysis. This note sets the rules those issues are built to and the order to
-> build them in. That client is the first in view; the rules are for any.
+See [analytical responsibilities and the a32 baseline](analytical-boundary.md) for current scope and implementation status. Keep notebook stores and refresh helpers usable independently. The client selects eligible rounds and releases, persists the official revision and controls publication. The original plan below records sequencing at the time of design.
 
 ## Why a note first
 
@@ -155,7 +150,7 @@ differently by each result rather than in one form; a retry with the same seed r
 result records its seed (R9).
 
 
-## The issues, in order
+## Original issue sequence (historical)
 
 | Order | Issue | What | Depends on | Size | Notes |
 |---|---|---|---|---|---|

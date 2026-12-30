@@ -1,8 +1,10 @@
 # Macroeconomic frameworks in PyMetrix
 
+See [analytical responsibilities and the a32 baseline](analytical-boundary.md) for current scope and implementation status. The library can solve a complete framework from supplied equations, dated targets and closure rules. The client chooses permitted adjustments, freezes accepted add factors and decides how to handle unmet financing. Country calendars and auction schedules belong in the client profile.
+
 **Design proposal · For review · Companion to [client-integration.md](client-integration.md)**
 
-> **Status (21 December 2026).** Drafted by Codex for the owner (v2, replacing an earlier draft of this note) and
+> **Original scope (21 December 2026).** Drafted by Codex for the owner (v2, replacing an earlier draft of this note) and
 > accepted by the owner with the sequencing below. The four-sector
 > reference files are in `examples/four-sector-framework`. The work starts after a31, once the disaggregation PRs
 > #16–#18 have landed (owner, 21 December 2026): C1, M1 and M2 need their `Constraints`, bounds and smoothing.
