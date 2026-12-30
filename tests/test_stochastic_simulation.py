@@ -176,11 +176,11 @@ def test_coefficient_draws_keep_a_shrinkage_fits_coefficients():
     quantiles = dict(sections(mixed.solve(macro, span, draws=50, seed=5, coefficients=True)))["Quantiles"]
     assert any(n.startswith("Coefficients drawn") and "not drawn for 'c', 'i'" in n for n in quantiles.notes)  # the view says so
 
-    # only shrinkage fits: nothing to draw, so the draws are exactly those of the errors alone
+    # only shrinkage fits: the same shocks, allowing for rounding in the nonlinear solve
     only = Model([lasso])
     with_draws = only.solve(macro, span, draws=200, seed=5, coefficients=True).simulation
     errors_only = only.solve(macro, span, draws=200, seed=5).simulation
-    np.testing.assert_array_equal(with_draws.values, errors_only.values)
+    np.testing.assert_allclose(with_draws.values, errors_only.values, rtol=1e-14, atol=0, equal_nan=False)
     assert with_draws.info["coefficients"].startswith("not drawn for 'c'") and "its parameter uncertainty" in with_draws.info["coefficients"]
     assert "coefficients not drawn" not in Model([ols]).solve(macro, span, draws=20, seed=5, coefficients=True).simulation.info
 
