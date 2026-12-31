@@ -13,7 +13,7 @@ import warnings
 import pandas as pd
 import pytest
 
-from pymetrix import Dataset
+from pymetrix import Dataset, Equation
 from pymetrix.commands import LoadData, Session
 from pymetrix.commands.project import load_project, save_project
 from pymetrix.errors import DataError
@@ -61,6 +61,60 @@ def test_excel_numbers_stay_numbers_and_text_codes_stay_text(tmp_path):
     data = Dataset.read(str(file), time="t", freq="Q")
     assert data["code"].tolist() == ["007", "7"]
     assert data["num"].tolist() == [7, 8]
+
+
+@pytest.mark.parametrize("extension", ["csv", "xlsx"])
+@pytest.mark.parametrize("ids", [("NA", "NULL", "UK"), ("1", "1.0", "2"), ("9007199254740992", "9007199254740993", "0.5")])
+def test_import_does_not_join_lags_across_entities(tmp_path, extension, ids):
+    if extension == "xlsx":
+        pytest.importorskip("openpyxl")
+    # The second panel starts immediately after the first ends. Merging their keys creates a spurious tenth lag.
+    rows = [(code, start + t, t, slope * t + offset)
+            for code, start, slope, offset in zip(ids, [2000, 2010, 2000], [7, 1, 1], [0, 150, 0])
+            for t in range(10)]
+    axes = dict(entity="id", time="year", freq="Y")
+    original = Dataset.from_frame(pd.DataFrame(rows, columns=["id", "year", "x", "y"]), **axes)
+    path = str(tmp_path / f"panel.{extension}")
+    original.write(path)
+    loaded = Dataset.read(path, **axes)
+    assert loaded.frame.index.equals(original.frame.index)
+    assert loaded.derive(lag="x[-1]").frame["lag"].count() == 27
+    fitted = Equation("y ~ x[-1]").fit(loaded)
+    assert len(fitted.fitted) == 27
+    assert fitted.params.values[-1] == pytest.approx(3, abs=1e-12)
+
+
+def test_entity_markers_are_literal_only_in_keys(tmp_path):
+    file = csv_file(tmp_path, "country,group,t,x\nNA,1,2020,NA\nUK,1,2020,3\n")
+    data = Dataset.read(str(file), entity=["country", "group"], time="t", freq="Y")
+    assert data.frame.index.get_level_values("country").tolist() == ["NA", "UK"]
+    assert data.frame.index.get_level_values("group").tolist() == [1, 1]
+    assert data.frame.x.isna().tolist() == [True, False]
+
+
+@pytest.mark.parametrize("missing", [None, "", "  "])
+def test_panel_rejects_missing_entity_even_when_dates_are_unique(missing):
+    frame = pd.DataFrame({"id": ["A", missing], "t": [2020, 2021], "x": [1, 2]})
+    with pytest.raises(DataError, match="id"):
+        Dataset.from_frame(frame, entity="id", time="t", freq="Y")
+
+
+def test_panel_refuses_empty_identifier_in_file(tmp_path):
+    file = csv_file(tmp_path, "id,t,x\nA,2020,1\n,2021,2\n")
+    with pytest.raises(DataError, match="id"):
+        Dataset.read(str(file), entity="id", time="t", freq="Y")
+
+
+def test_explicit_entity_converter_is_respected(tmp_path):
+    file = csv_file(tmp_path, "id,t,x\n1,2020,1\n1.0,2021,2\n")
+    data = Dataset.read(str(file), entity="id", time="t", freq="Y", converters={"id": float})
+    assert data.frame.index.get_level_values("id").tolist() == [1., 1.]
+
+
+def test_custom_missing_entity_marker_is_rejected(tmp_path):
+    file = csv_file(tmp_path, "id,t,x\nA,2020,1\nunknown,2021,2\n")
+    with pytest.raises(DataError, match="id"):
+        Dataset.read(str(file), entity="id", time="t", freq="Y", na_values={"id": ["unknown"]})
 
 
 # row width and headers
