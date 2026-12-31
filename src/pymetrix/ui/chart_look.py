@@ -43,6 +43,22 @@ def look(widget: Any = None) -> tuple[str | None, Surface]:
     return family, replace(surface if surface.dark else LIGHT, text_scale=factor())
 
 
+def canvas_minimum(canvas: Any, rows: int, scale: float) -> tuple[int, int]:
+    """Room for the labels and a readable plot in each stacked row, in logical pixels.
+    Figure titles and notes span the canvas and cannot wrap when the window narrows."""
+    if rows <= 1:
+        return 320, 220
+    from math import ceil
+
+    renderer = canvas.get_renderer()
+    ratio = canvas.devicePixelRatioF()
+    labels = [text.get_window_extent(renderer) for text in canvas.figure.texts if text.get_visible()]
+    width = max((box.width for box in labels), default=0) / ratio
+    height = sum(box.height for box in labels) / ratio
+    # Per row allow space for the panel title, legend and ticks as well as the data.
+    return max(320, ceil(width * 1.04)), ceil(height + rows * 150 * scale)
+
+
 def sharpen(canvas: Any) -> float:
     """Draw ``canvas`` at its screen's device pixel ratio (2 on most high-resolution screens): matplotlib then renders
     that many pixels per logical pixel, the figure's dpi scaled and its size in inches kept. Returns the ratio."""

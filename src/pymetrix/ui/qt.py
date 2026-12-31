@@ -1065,6 +1065,24 @@ def command_dialog(command_cls: type[Command], session: Session, parent: Any = N
     class StepDialog(Qt.QDialog):  # type: ignore[misc, name-defined]
         running = False
         focused = False
+        _fit_pending = False
+
+        def resizeEvent(self, event: Any) -> None:  # noqa: N802
+            super().resizeEvent(event)
+            self._schedule_fit()
+
+        def _schedule_fit(self) -> None:
+            from .timers import single_shot
+
+            if not self._fit_pending:
+                self._fit_pending = True
+                single_shot(0, self, self._fit)
+
+        def _fit(self) -> None:
+            from .fit import contain_dialog
+
+            self._fit_pending = False
+            contain_dialog(self)
 
         def showEvent(self, event: Any) -> None:  # noqa: N802 - the first field takes the keys, not the scroll area
             super().showEvent(event)
@@ -1072,6 +1090,7 @@ def command_dialog(command_cls: type[Command], session: Session, parent: Any = N
                 self.focused = True
                 _open_without_scrolling(self)
                 focus_first_field(self)
+            self._schedule_fit()
 
         def reject(self) -> None:  # Cancel, Esc or the title bar's close: while the step runs, stop it instead
             if self.running:
@@ -1355,8 +1374,12 @@ def command_dialog(command_cls: type[Command], session: Session, parent: Any = N
     pane.on_change.append(lambda: update_help() if pane.current() == "context" else None)  # Back: refresh the context
 
     def toggle_help() -> None:
+        # With Help beside the form, allow the form to scroll on narrow screens.
+        form_scroll.keep_minimum = pane.isVisible()
+        form_scroll.updateGeometry()
         pane.setVisible(not pane.isVisible())
         if pane.isVisible():
+            dialog.resize(dialog.size().expandedTo(dialog.sizeHint()))
             pane.history.clear()
             update_help()
 
@@ -2299,12 +2322,12 @@ def figure_view(figure: Any, name: str = "figure", parent: Any = None, on_edit: 
     except ImportError:
         layout.addWidget(Qt.QLabel("Figures need matplotlib, which PyMetrix requires: pip install matplotlib"))
         return page
-    from .chart_look import look, sharpen
+    from .chart_look import canvas_minimum, look, sharpen
 
     font, surface = look(page)
     canvas = FigureCanvasQTAgg(figure.draw(font=font, surface=surface))  # the app's font and colours; copies stay light
     sharpen(canvas)  # every pixel of a high-resolution screen, the size in inches kept
-    canvas.setMinimumSize(320, 220)  # the smallest it is readable at; the window scrolls below it
+    canvas.setMinimumSize(*canvas_minimum(canvas, figure.rows, surface.text_scale))
     page.toolbar = _navigation_toolbar(canvas, body)
     layout.addWidget(page.toolbar)
     layout.addWidget(canvas, 1)
