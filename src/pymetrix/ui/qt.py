@@ -14,7 +14,7 @@ from typing import Any
 
 from pymetrix_app import NAME
 
-from ..commands import COMMANDS, Command, FieldSpec, Session, form_spec
+from ..commands import COMMANDS, Command, FieldSpec, FitEquation, Session, form_spec
 from .keys import key_text
 from .messages import EMPTY_STATES, titled
 from . import metrics, theme
@@ -1367,6 +1367,10 @@ def command_dialog(command_cls: type[Command], session: Session, parent: Any = N
     # by hand; the fields filled in by the Next menu, and every field of a saved step reopened, count as changed. Each
     # field hears of its change before the refresh that follows it does
     given = getattr(initial, "_prefilled", None)  # a step from a result's Next menu: the fields it filled in
+    if command_cls is FitEquation and (initial is None or (given is not None and "name" not in given)):
+        from ..commands.matrices import unique_name
+
+        editors["name"].set(unique_name(editors["name"].get(), session.objects))
     touched: set[str] = set(given or ()) if (initial is None or given is not None) else set(editors)
     following = [True]  # while the dialog sets its fields itself (until the suggestions below are in)
 
@@ -1478,6 +1482,17 @@ def command_dialog(command_cls: type[Command], session: Session, parent: Any = N
                 missing = missing_now(current)[0]
             gate.set("required", missing or (advanced.problem() if bad else None))
             return
+        if command_cls is FitEquation and current["name"] in session.objects:
+            choice = Qt.QMessageBox.StandardButton
+            answer = Qt.QMessageBox.question(
+                dialog, "Replace existing object?",
+                f"Replace {current['name']} with this equation? Choose Cancel to change Save as and keep both.",
+                choice.Yes | choice.Cancel, choice.Cancel,
+            )
+            if answer != choice.Yes:
+                editors["name"].widget.setFocus()
+                editors["name"].widget.selectAll()
+                return
         try:
             dialog.command = command_cls(**current)
             if type(dialog.command).__name__ == "RunCode":  # typed code may draw in the window: on its own thread
@@ -5674,7 +5689,12 @@ def main_window(session: Session) -> Any:
                 if action.menu() is not None:
                     walk(action.menu(), f"{path} → {text}")
                 elif text and action.isEnabled() and action is not palette_action:
-                    out.append(PaletteEntry(f"{path} → {text}", "Menu", action.trigger, terms=search_terms_of(action)))
+                    if action is undo_action or action is redo_action:
+                        # The Edit menu includes the step's code. Searching for a formula must never run it.
+                        verb = "Undo" if action is undo_action else "Redo"
+                        out.append(PaletteEntry(f"{path} → {verb}", "Menu", action.trigger, explicit=True))
+                    else:
+                        out.append(PaletteEntry(f"{path} → {text}", "Menu", action.trigger, terms=search_terms_of(action)))
 
         for top in window.menuBar().actions():
             if top.menu() is not None:
