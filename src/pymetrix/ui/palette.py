@@ -30,6 +30,7 @@ class PaletteEntry:
     icon: Any = None  # a QIcon shown beside it (an object's kind: ui.icons); decoration only
     terms: tuple[str, ...] = ()  # other words it is found by, as if named so: a former label, what it is for
     # (pymetrix.commands.menus.SEARCH_TERMS: "generate series" for Calculate series…)
+    explicit: bool = False  # history actions require the whole verb, never a fragment of a step's code
 
 
 def synonym_entries(entries: list[PaletteEntry], synonyms: Iterable[tuple[str, str, str, str]],
@@ -75,6 +76,9 @@ def rank(entries: list[PaletteEntry], text: str, limit: int = 60) -> list[Palett
     first two letters, and comes after every item whose own name has a word starting with each typed word (an item
     named in pymetrix's words), ahead of items that only hold the letters in their menu path or inside a word."""
     typed = text.lower().split()
+    typed_text = " ".join(typed)
+    entries = [e for e in entries if not e.explicit or typed_text in
+               (e.title.lower().rsplit("→", 1)[-1].strip(), e.title.lower().replace(" → ", " "), e.title.lower())]
     if not typed:
         return [e for e in entries if not e.synonym][:limit]
     # a dialog's help page has the dialog's own name: its menu item stands for both (F1 in the dialog opens the page),
@@ -82,7 +86,6 @@ def rank(entries: list[PaletteEntry], text: str, limit: int = 60) -> list[Palett
     commands = {e.title.rsplit("→", 1)[-1].strip().rstrip(".…").lower() for e in entries if e.kind == "Menu" and not e.synonym}
     entries = [e for e in entries if not (e.kind == "Help" and e.detail == "Commands" and e.title.lower() in commands)]
     scored, synonyms, named = [], [], set()
-    typed_text = " ".join(typed)
     for order, entry in enumerate(entries):
         if entry.synonym:
             if len(typed_text) >= 2 and entry.synonym.startswith(typed_text):
