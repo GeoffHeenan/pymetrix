@@ -1,0 +1,76 @@
+name: traffic
+
+# Saves the repository's GitHub traffic (views, clones, referrers, popular pages, stars), which GitHub keeps for 14
+# days only, to CSV files on the branch `traffic-stats` (scripts/save_traffic.py). A data branch, so that main gets no
+# daily commit and its tests and docs workflows don't run for one. Reading traffic needs a token the workflow's own
+# cannot be: the secret TRAFFIC_TOKEN, a fine-grained token for this repository with Administration: read-only
+# (docs/releasing.md, "Repository traffic"). Until it exists the run is skipped with a notice and stays green.
+
+on:
+  schedule:
+    - cron: "41 4 * * *"  # daily, 04:41 UTC; a missed day is caught up by the next, within GitHub's 14
+  workflow_dispatch:
+
+permissions:
+  contents: write  # to push to traffic-stats
+
+concurrency:
+  group: traffic
+  cancel-in-progress: false
+
+jobs:
+  save:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check for the token
+        id: token
+        env:
+          TRAFFIC_TOKEN: ${{ secrets.TRAFFIC_TOKEN }}
+        run: |
+          if [ -n "$TRAFFIC_TOKEN" ]; then echo "set=true" >> "$GITHUB_OUTPUT"; else
+            echo "::notice title=Traffic not saved::The secret TRAFFIC_TOKEN is not set, so the traffic was not read. docs/releasing.md (Repository traffic) says how to make it."
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.token.outputs.set == 'true'
+        with:
+          path: code
+          sparse-checkout: scripts/save_traffic.py
+          sparse-checkout-cone-mode: false
+
+      - name: Check out traffic-stats (or start it)
+        if: steps.token.outputs.set == 'true'
+        env:
+          REPO: ${{ github.repository }}
+          TOKEN: ${{ github.token }}
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          url="https://x-access-token:${TOKEN}@github.com/${REPO}.git"
+          if git ls-remote --exit-code --heads "$url" traffic-stats >/dev/null; then
+            git clone --quiet --depth 1 --branch traffic-stats "$url" data
+          else
+            # the branch starts from main's tip, so that it shares main's history (branch-cleanup.yml compares the
+            # two) and keeps a commit main lacks: never deleted as merged
+            git clone --quiet --depth 1 "$url" data
+            git -C data checkout --quiet -b traffic-stats
+            git -C data rm -r --quiet .
+            printf '%s\n' "# Repository traffic" "" \
+              "Written daily by .github/workflows/traffic.yml (scripts/save_traffic.py on main). Don't edit by hand." \
+              > data/README.md
+          fi
+
+      - name: Save the traffic
+        if: steps.token.outputs.set == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.TRAFFIC_TOKEN }}
+        run: python code/scripts/save_traffic.py data/traffic
+
+      - name: Commit and push
+        if: steps.token.outputs.set == 'true'
+        run: |
+          cd data
+          git add -A
+          if git diff --cached --quiet; then echo "nothing new"; exit 0; fi
+          git commit --quiet -m "Traffic, $(date -u +%Y-%m-%d)"
+          git push --quiet origin traffic-stats
