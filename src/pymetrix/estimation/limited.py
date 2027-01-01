@@ -44,7 +44,7 @@ from .families import (
     Tobit,
     ZeroInflatedPoisson,
 )
-from .numdiff import hessian, jacobian
+from .numdiff import hessian, hessian_scaled, jacobian, jacobian_scaled
 from .._positional import positional
 
 if TYPE_CHECKING:
@@ -581,19 +581,21 @@ def covariance(kind: Any, loglike: Callable[[np.ndarray], np.ndarray], theta: np
     those of the entities' scores, white being clustered by entity. With an analytic ``score`` (each row's), the
     Hessian is its numerical derivative: a likelihood built from differences of large log-gamma terms keeps rounding
     errors near 1e-13 that a second difference with small steps magnifies (the panel Poisson's standard errors moved
-    at 1e-6, the panel negative binomial's at 2e-5), where their scores are accurate."""
+    at 1e-6, the panel negative binomial's at 2e-5), where their scores are accurate. Either way the steps are set by the
+    curvature in each parameter, not its value (``numdiff.jacobian_scaled``, with the scores' outer product as the
+    curvature; ``numdiff.hessian_scaled``)."""
     if score is not None:
-        H = jacobian(lambda t: (w[:, None] * score(t)).sum(axis=0), theta)
-        H = (H + H.T) / 2
+        rows = score(theta)
+        H = jacobian_scaled(lambda t: (w[:, None] * score(t)).sum(axis=0), theta, (w[:, None] * rows ** 2).sum(axis=0))
     else:
-        H = hessian(lambda t: float(np.sum(w * loglike(t))), theta)
+        H = hessian_scaled(lambda t: float(np.sum(w * loglike(t))), theta)
     try:
         inv_info = np.linalg.inv(-H)
     except np.linalg.LinAlgError:
         raise SpecificationError("the information matrix is singular (perfect prediction, or collinear regressors?)") from None
     if kind == "classic":
         return inv_info
-    S = w[:, None] * score(theta) if score is not None else jacobian(lambda t: w * loglike(t), theta)  # (n, p)
+    S = w[:, None] * rows if score is not None else jacobian(lambda t: w * loglike(t), theta)  # (n, p)
     if units is not None:
         summed = np.zeros((int(units.max()) + 1, S.shape[1]))
         np.add.at(summed, units, S)

@@ -660,6 +660,11 @@
 
 ### Results that change
 
+- **Classic and sandwich standard errors of the limited dependent variable models, and Heckman's maximum
+  likelihood** (`Equation(..., family=...).fit(method=ML())` for the negative binomial, zero-inflated Poisson,
+  ordered, multinomial, Tobit and panel count models; `Heckman(..., estimator="ml")`; their dialogs). They move by
+  about 5e-7 or less, except Heckman's with a regressor in the thousands, by up to 2e-4 (Fixed, below). The new
+  values are the more accurate; estimates and OPG standard errors are unchanged.
 - **DSGE-VAR standard errors, in their last digits** (`Model.dsge_var`). Each solve of the model starts from the previous solution, so its last digits depend on the order of the evaluations; the numerical Hessian now evaluates the likelihood at the estimates once rather than twice per parameter (Changed, above), which changes that order. The estimates are unchanged; on the New Keynesian template with lags=2 the standard errors moved by 1.4e-9 relative with two estimated parameters and 1.0e-6 with three. Every other model checked (logit, negative binomial, zero-inflated Poisson, ordered probit, multinomial, Tobit, Heckman ML, ARMA errors, ARMA-GARCH, Markov switching, unobserved components, the mixed-frequency DFM and DSGE prior-mode estimates) gives the same standard errors to the last bit.
 - **MIDAS standard errors of weight parameters that are not identified** (`MIDAS(...).fit`, the MIDAS dialog
   `FitMIDAS`). Where the fitted lag weights put about nothing on some lags, the weights' two parameters can move
@@ -837,6 +842,16 @@
 
 ### Fixed
 
+- **The limited dependent variable models' standard errors are accurate to about 1e-10 (results change).** Their
+  Hessian is numerical: the derivative of the analytic score, or for Heckman's maximum likelihood, which has none,
+  the second difference of the log likelihood. Its steps were sized by each parameter's value rather than by how
+  sharply the likelihood curves in it, so with a large sample or a regressor in the thousands they were far too
+  long. On 20,000 simulated observations with income in the thousands, the multinomial logit's and NB2's standard
+  errors were 7e-7 and 4e-7 off the exact ones (the closed form, and statsmodels' analytic Hessian). On Mroz's data,
+  Heckman's for the constant, AGE and AGESQ were 1.6e-4 to 1.9e-4 off. Steps are now set by the curvature (from the
+  scores' outer product, or a pilot second difference), with Richardson extrapolation (`numdiff.jacobian_scaled`,
+  `numdiff.hessian_scaled`). The simulated cases now agree to 2e-11, and Heckman's to within 2.5e-7 across step
+  sizes. Fits take about 0.1 to 0.4 seconds longer on 27,000 observations.
 - **MIDAS no longer reports confident standard errors for weight parameters the data do not identify (results
   change).** When the lag weights sit at a boundary (some lags weighing about zero, as for 12 of 24 sample
   specifications tried, with exponential Almon or beta weights), one direction of the weights' parameters leaves the
