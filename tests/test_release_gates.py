@@ -658,12 +658,12 @@ def test_gate2_outturns_first_release_and_latest_are_explicit(gate2):
     np.testing.assert_allclose(a["bt_latest"]["actual"], [hand["latest"]] * 2, atol=1e-12)
     for name in ("bt_first", "bt_latest"):
         np.testing.assert_allclose(a[name]["error"], np.subtract(a[name]["actual"], a[name]["nowcast"]), rtol=1e-12)
-    assert a["bt_first"]["spec"]["outturn"] == "first release of gdp, from its vintages"
+    assert a["bt_first"]["spec"]["outturn"] == "available snapshot of gdp (first). Official release order may differ."
     assert a["bt_latest"]["spec"]["outturn"] == "the latest data (gdp in the quarterly data)"
-    assert "Scored against: first release of gdp, from its vintages" in a["bt_first"]["notes"]
+    assert "Scored against: available snapshot of gdp (first). Official release order may differ." in a["bt_first"]["notes"]
     assert "Scored against: the latest data (gdp in the quarterly data)" in a["bt_latest"]["notes"]
     report = gate2["a report"]
-    assert report.count("Scored against: first release of gdp, from its vintages") == 1
+    assert report.count("Scored against: available snapshot of gdp (first). Official release order may differ.") == 1
     assert report.count("Scored against: the latest data (gdp in the quarterly data)") == 1
 
 

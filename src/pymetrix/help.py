@@ -1938,7 +1938,7 @@ add_topic("nowcast-evaluation", "Nowcast backtests and tracking", """
     the calendar's release days) and Weekly data (weekly or daily
     series made monthly on each day, with the month so far, beside the monthly indicators). The backtest also takes
     Vintages, tables of vintages one per series, which make it a real-time evaluation, and Score against: the latest
-    data, or each quarter's first or a chosen release, read from the vintages (so it needs them).
+    data, or the first or numbered snapshot containing the quarter. Official release order may differ.
     """, ("Bańbura, M. and Modugno, M. (2014). Maximum likelihood estimation of factor models on datasets with arbitrary pattern of missing "
           "data. Journal of Applied Econometrics 29(1), 133-160. doi:10.1002/jae.2306",
           "Giannone, D., Reichlin, L. and Small, D. (2008). Nowcasting: the real-time informational content of macroeconomic data. Journal of "
@@ -2015,8 +2015,8 @@ add_topic("real-time-data", "Real-time data: masks, release calendars and vintag
     kept for the session, never in the step's code), Revision analysis… (Next ▸ from a vintage table), Release
     calendar… (Source: a table, FRED with the same key, rules or vintages); Data → Transform → Apply transformation codes…. The Nowcast backtest by release day… and
     Track a nowcast… dialogs take the calendar (Release calendar) and weekly data (Weekly data) under Advanced, and the
-    backtest the vintage tables (Vintages) and the outturn (Score against: the latest data, the first release or a
-    chosen release).
+    backtest the vintage tables (Vintages) and the outturn (Score against: the latest data, the first or a numbered
+    available snapshot). Check the provider’s release table when an official release is required.
 
     Large monthly panels are prepared with FRED-MD's transformation codes (apply_tcodes: 1 levels, 2 differences, 4
     logs, 5 log differences...), and nowcast_refresh (pymetrix-nowcast refresh) runs the models each day from a
