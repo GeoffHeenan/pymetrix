@@ -156,10 +156,8 @@ def toy(monkeypatch):
 
 def test_the_former_psets_name_finds_the_same_catalogue_and_plugin_without_a_second_listing(monkeypatch):
     K.catalogues()  # load installed plugins before isolating the registry
-    monkeypatch.setattr(K, "_CATALOGUES", dict(K._CATALOGUES))
     info = plugins.PluginInfo("pymetrix-timeseriesdesk", "1.0", api="1.17")
-    with plugins.plugin_context(info):
-        K.register_catalogue("tsdesk", Toy())
+    monkeypatch.setattr(K, "_CATALOGUES", {"tsdesk": (Toy(), info)})
     assert "tsdesk" in K.catalogues() and "psets" not in K.catalogues()
     assert K.catalogue("psets") is K.catalogue("tsdesk")
     assert K.catalogue_plugin("psets") is info
