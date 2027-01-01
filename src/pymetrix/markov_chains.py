@@ -288,10 +288,10 @@ class MarkovChain:
             raise SpecificationError("the mixing time is defined for an ergodic (irreducible, aperiodic) chain")
         pi = self.stationary().to_numpy()
         Pt = np.eye(self.n)
-        for t in range(1, int(max_periods) + 1):
-            Pt = Pt @ self.P
+        for t in range(int(max_periods) + 1):
             if 0.5 * np.abs(Pt - pi).sum(axis=1).max() <= tolerance:
                 return t
+            Pt = Pt @ self.P
         raise SpecificationError(f"the chain has not mixed to within {tolerance} after {max_periods} periods")
 
     def power(self, periods: int) -> pd.DataFrame:
@@ -540,7 +540,10 @@ def tauchen_var(n: int | Sequence[int], A: Any, cov: Any, mean: Any = None, widt
         L = np.linalg.cholesky(S)
     except np.linalg.LinAlgError:
         raise SpecificationError("cov is not positive definite") from None
-    counts = [int(n)] * k if np.ndim(n) == 0 else [int(m) for m in n]  # type: ignore[union-attr]
+    raw_counts = [n] * k if np.ndim(n) == 0 else list(n)
+    if any(int(m) != m for m in raw_counts):
+        raise SpecificationError("n is a whole number of points for each variable")
+    counts = [int(m) for m in raw_counts]
     if len(counts) != k or any(m < 2 for m in counts) or (np.ndim(n) == 0 and int(n) != n):
         raise SpecificationError(f"n is a whole number of points, 2 or more, for each of the {k} variables")
     if not width > 0:
