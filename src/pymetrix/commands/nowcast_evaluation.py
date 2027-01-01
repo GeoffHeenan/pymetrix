@@ -162,7 +162,7 @@ class BacktestNowcasts(Command):
     Advanced settings: a Release calendar dates each figure by its actual release day instead of a fixed lag; Vintages
     (tables of vintages, one per series) make the backtest real time, each day using the vintage published by then;
     Score against chooses the outturn, the latest data or, read from the vintages, each quarter's first or k-th
-    release; Weekly data are made monthly on each day (complete months' means and the month so far) and put beside
+    available snapshot. Official release order may differ. Weekly data are made monthly on each day (complete months' means and the month so far) and put beside
     the monthly indicators.
     """
 
@@ -205,10 +205,10 @@ class BacktestNowcasts(Command):
                                          "published by then, a real-time backtest; empty = the latest data (pseudo-real time)")] = ""
     outturn: Annotated[Literal["latest", "first", "release"], Widget("choice", advanced=True,
                                                                       help="what the nowcasts are scored against: the latest data, "
-                                                                           "each quarter's first release, or its k-th release; a "
-                                                                           "release is read from the vintages")] = "latest"
+                                                                           "first or numbered snapshot containing the quarter. "
+                                                                           "Official release order may differ.")] = "latest"
     release: Annotated[int, Widget("number", min=1, max=40, advanced=True, show_if=("outturn", ("release",)),
-                                   help="which release to score against: 1 the first, 2 the second...")] = 2
+                                   help="which available snapshot to score against, counting repeats from 1")] = 2
     weekly: Annotated[str, Widget("object", source="Dataset", advanced=True, empty="no weekly data", help=_WEEKLY_HELP)] = ""
     label: Annotated[str, Widget("text", advanced=True, help="the model's name in the backtest's tables and graph, e.g. what "
                                                              "makes the comparison exploratory; empty = model")] = ""
