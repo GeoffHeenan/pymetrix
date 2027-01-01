@@ -16,7 +16,7 @@ forecast, one inside it a nowcast, one after its end (before the figure is out) 
 against the target in the data given (the latest release): a pseudo-real-time exercise, since values are not revised.
 
 A ``ReleaseCalendar`` (``calendar``) dates each figure by its actual release instead of a fixed lag. With
-``vintages`` (a ``VintageTable`` from ``read_vintages``, or a dict of them by series) the exercise is in real time:
+``vintages`` (a ``VintageTable`` from ``read_vintages``, or a dict by series) coverage can be full or partial:
 on each day each of those series is as it stood that day (the latest vintage published by then), series made from
 them (``derive``) are recomputed from it, and the vintage used is recorded with each nowcast. ``outturn="first"``
 (or a release number) then scores the nowcasts against each quarter's first (or k-th) release instead of the
@@ -721,7 +721,9 @@ class NowcastBacktest:
         if self.benchmark_label:
             notes.append(f"Benchmark: {self.benchmark_label}")
         if self.provenance is not None and self.provenance.spec.get("vintages"):
-            notes.append("Real time: each day's vintage of " + ", ".join(self.provenance.spec["vintages"]))
+            notes.append("Dated snapshots: " + ", ".join(self.provenance.spec["vintages"]))
+            if self.provenance.spec.get("vintage coverage"):
+                notes.append(self.provenance.spec["vintage coverage"])
         if self.provenance is not None and self.provenance.spec.get("release calendar"):
             notes.append(f"Release calendar: {self.provenance.spec['release calendar']}")
         if self.provenance is not None and (self.provenance.method or {}).get("workers"):  # workers asked: used, or why not
@@ -787,6 +789,67 @@ def _reestimate_text(model: _Model, reestimate: Any) -> str:
     return f"re-estimated every {int(reestimate)} days or more, kept fixed in between"
 
 
+def _vintage_coverage(models: Sequence[_Model], low: Dataset, high: Dataset, tables: Mapping[str, Any],
+                      weekly: Dataset | None, strict: bool = False) -> str:
+    """Classify the inputs to the model and benchmark, following derived series back to their sources."""
+    import warnings
+
+    if not tables and not strict:
+        return ""
+
+    from .midas import MIDAS
+    from .nowcast import Bridge, DynamicFactor, _named
+    from .nowcast_quantile import QuantileBridge
+    from .nowcast_targeted import TargetedPredictors
+    from .real_time_study import _coverage
+
+    quarterly, monthly = set(), set()
+    for model in models:
+        quarterly.add(model.variable)
+        spec = model.spec
+        if isinstance(spec, (Bridge, MIDAS, QuantileBridge)):
+            quarterly.update(_named(spec.formula, low.names))
+            monthly.update(_named(spec.formula, high.names))
+        elif isinstance(spec, DynamicFactor):
+            quarterly.update(spec.quarterly)
+            monthly.update(spec.monthly)
+        elif isinstance(spec, TargetedPredictors):
+            monthly.update(spec.candidates or high.names)
+        elif not isinstance(model.function, (_ARBenchmark, _MeanBenchmark)):
+            # A custom callable can read any populated series in either dataset.
+            quarterly.update(low.names)
+            monthly.update(high.names)
+    latest = []
+    for names, data in ((quarterly, low), (monthly, high)):
+        inputs = sorted(names.intersection(data.names))
+        missing = _coverage(inputs, data, tables, ()).latest
+        for name in missing:
+            sources = set()
+            todo = [name]
+            seen = set()
+            while todo:
+                part = todo.pop()
+                if part in tables or part in seen:
+                    continue
+                seen.add(part)
+                recipe = data.derived.get(part)
+                if recipe is None:
+                    sources.add(part)
+                else:
+                    todo.extend(recipe.inputs(data))
+            latest.append(f"{name} (from {', '.join(sorted(sources))})" if sources - {name} else name)
+    if weekly is not None:  # joined after vintage selection, with a date mask only
+        latest.extend(f"{n} (weekly)" for n in weekly.names)
+    if not latest and tables:
+        return "Full vintage coverage of the required inputs"
+    message = "Partial vintage coverage" if tables else "No vintage coverage"
+    message += ". Latest data with publication masks: " + ", ".join(latest)
+    if strict:
+        raise NowcastBacktestError(message)
+    warnings.warn(message, UserWarning, stacklevel=3)
+    return message
+
+
 def _vintages_used(labels: pd.Series) -> dict[str, list[Any]]:
     """Each series' vintages the nowcasts used (the rows' ``vintage`` labels, "gdp 2017-02-02; ..."): the first and
     last and how many, as ``spec["vintages"]`` gives those of the whole archive."""
@@ -842,7 +905,7 @@ def _target_vintages(low: Dataset, variable: str, tables: Mapping[str, Any]) -> 
 def nowcast_backtest(model: Any, low: Dataset, high: Dataset, variable: str, quarters: tuple[Any, Any], days: tuple[int, int] = (-180, 30),
                      step: int = 7, reestimate: Any = "each", benchmark: Any = "ar", lags: Mapping[str, int] | None = None,
                      workers: int = 1, label: str = "", calendar: Any = None, vintages: Any = None,
-                     weekly: Dataset | None = None, outturn: Any = "latest") -> NowcastBacktest:
+                     weekly: Dataset | None = None, outturn: Any = "latest", *, strict: bool = False) -> NowcastBacktest:
     """Nowcast each quarter from ``quarters[0]`` to ``quarters[1]`` on days around its end, from the data as known then.
 
     ``model``: a ``Bridge``, ``MIDAS`` or ``DynamicFactor`` specification (or a fitted one: its specification is
@@ -865,6 +928,9 @@ def nowcast_backtest(model: Any, low: Dataset, high: Dataset, variable: str, qua
     keep their lag). ``vintages``: a ``VintageTable`` (``read_vintages``), a list of them or a dict of them by series,
     for a real-time backtest: each day uses the vintage of each of those series published by then (the column
     ``vintage`` says which), instead of the latest data; series derived from them (``derive``) are recomputed.
+    Partial coverage warns and names the inputs taken from the latest data under publication masks.
+    ``strict=True`` requires vintage coverage of the model and benchmark inputs. For custom models every populated
+    series is checked. This checks source coverage, not the completeness of individual release calendars.
 
     ``outturn``: what the nowcasts are scored against: ``"latest"`` (the target in ``low``, the default), ``"first"``
     (each quarter's first release) or a number k (its k-th release, 1 the first), read from the vintages: the
@@ -907,6 +973,9 @@ def nowcast_backtest(model: Any, low: Dataset, high: Dataset, variable: str, qua
     unknown = [n for n in tables if n not in low.names and n not in high.names]
     if unknown:
         raise SpecificationError(f"vintages are given for {', '.join(unknown)}, which are in neither dataset")
+    models = [spec] if bench is None else [spec, bench]
+    coverage = _vintage_coverage(models, low, high, tables, weekly, strict)
+    mode = "partial real-time" if coverage.startswith("Partial") else "real-time"
     actual, outturn_text = _outturns(low, variable, tables, outturn)
     known = _Known(lags, calendar, tables or None, weekly)
     runs, how = _run(spec, low, high, known, dates, through, reestimate, int(workers), "nowcast")
@@ -960,6 +1029,7 @@ def nowcast_backtest(model: Any, low: Dataset, high: Dataset, variable: str, qua
               "publication lags": dict(lags) if lags else "each series' release_lag",
               **({"release calendar": _calendar_text(calendar)} if calendar is not None else {}),
               "outturn": outturn_text,
+              **({"vintage coverage": coverage, "strict": strict} if coverage else {}),
               **({"weekly": f"{', '.join(weekly.names)} by {weekly.frame.index.freqstr}, made monthly on each day (month to date)"}
                  if weekly is not None else {}),
               **({"vintages": {n: [str(t.vintage_dates[0].date()), str(t.vintage_dates[-1].date()), len(t.vintage_dates)]
@@ -967,7 +1037,7 @@ def nowcast_backtest(model: Any, low: Dataset, high: Dataset, variable: str, qua
               **({"vintages cached": {n: t.cached for n, t in tables.items() if getattr(t, "cached", "")}}
                  if any(getattr(t, "cached", "") for t in (tables or {}).values()) else {}),
               **({"vintages used": _vintages_used(frame["vintage"])} if "vintage" in frame.columns else {})},
-        method={"type": "real-time nowcast backtest (each series' vintage as published by each day)" if tables else
+        method={"type": f"{mode} nowcast backtest ({coverage})" if tables else
                 "pseudo-real-time nowcast backtest (data as known on each day, not revised)",
                 "estimations": sum(_estimation_days(dates, reestimate if spec.refits else "each")),
                 **({"workers": how} if how else {})},
