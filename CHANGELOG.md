@@ -4,6 +4,9 @@
 
 ### Added
 
+- `nowcast_backtest(..., strict=True)` requires vintage coverage for model and benchmark inputs. Partial
+  archives now identify series taken from the latest data under publication masks in backtests and tracking.
+
 - **Inequality and mobility** (experimental). `inequality(data, series, weights=)` gives the weighted Gini
   coefficient, Theil's T and L, Atkinson's index for any epsilon, top shares and percentile ratios, with bootstrap
   standard errors and percentile intervals that resample the units, or a survey's clusters within strata (Rao and

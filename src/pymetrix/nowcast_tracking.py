@@ -235,6 +235,8 @@ class NowcastTracking:
             notes.append("Contributions: " + "; ".join(f"{k} {v:+.4g}" for k, v in totals.items()))
         if self.provenance is not None:
             notes.append(f"Parameters: {self.provenance.spec.get('reestimate', '')}")
+        if self.provenance is not None and self.provenance.spec.get("vintage coverage"):
+            notes.append(self.provenance.spec["vintage coverage"])
         notes.append(self._order_note())
         return Table(["stage", "nowcast", "change", *self._path_parts()], [r[1:] for r in rows], index=[r[0] for r in rows],
                      index_name="day", title=f"Nowcast tracking: {self.variable} {self.quarter}" + (f" ({self.label})" if self.label else ""),
@@ -531,7 +533,7 @@ def nowcast_tracking(model: Any, low: Dataset, high: Dataset, variable: str, qua
 
     The parts of each day's change (news by figure, revisions, re-estimation) add up to the change exactly."""
     from .metadata import Provenance
-    from .nowcast_backtest import _REESTIMATE, _calendar_text, _Known, _reestimate_text
+    from .nowcast_backtest import _REESTIMATE, _calendar_text, _Known, _reestimate_text, _vintage_coverage
     from .vintages import as_tables
 
     if variable not in low.names:
@@ -579,6 +581,7 @@ def nowcast_tracking(model: Any, low: Dataset, high: Dataset, variable: str, qua
     unknown = [n for n in tables if n not in low.names and n not in high.names]
     if unknown:
         raise SpecificationError(f"vintages are given for {', '.join(unknown)}, which are in neither dataset")
+    coverage = _vintage_coverage([spec], low, high, tables, weekly)
     at, plain = _Known(lags, calendar, tables or None, weekly), _Known(lags, calendar, tables or None)
     known = []
     for day in dates:  # only the days before the quarter's figure is out
@@ -675,11 +678,12 @@ def nowcast_tracking(model: Any, low: Dataset, high: Dataset, variable: str, qua
               "reestimate": _reestimate_text(spec, reestimate), "groups": {g: list(v) for g, v in (groups or {}).items()},
               "publication lags": dict(lags) if lags else "each series' release_lag",
               **({"release calendar": _calendar_text(calendar)} if calendar is not None else {}),
-              **({"vintages": sorted(tables)} if tables else {}),
+              **({"vintages": sorted(tables), "vintage coverage": coverage} if tables else {}),
               **({"weekly": f"{', '.join(weekly.names)} by {weekly.frame.index.freqstr}, made monthly on each day (month to date)"}
                  if weekly is not None else {}),
               **({"news order": _order_text(shapley, spec.is_factor, draws, seed)} if shapley else {})},
-        method={"type": "nowcast tracking: news chained between days (data as known on each day, not revised)" if spec.is_factor
+        method={"type": "nowcast tracking: news chained between days" if spec.is_factor and tables else
+                "nowcast tracking: news chained between days (data as known on each day, not revised)" if spec.is_factor
                 else ("nowcast tracking: news order-free (each release's and revised series' Shapley value over the orders they "
                       "could have come in, parameters held fixed), chained between days" if order_free else
                       "nowcast tracking: news figure by figure (added one at a time in the order published, parameters held fixed), "
