@@ -1343,7 +1343,7 @@ COMMAND_CHOICE_LABELS: dict[str, dict[str, dict[Any, str]]] = {
                                "every effect": "every effect and elasticity (conditional logit)"}},
     "BacktestNowcasts": {"reestimate": {"each": "each day", "quarter": "once a quarter", "year": "once a year", "once": "only on the first day"},
                          "benchmark": {"ar": "AR(1) of the quarterly series", "mean": "its mean", "none": "none"},
-                         "outturn": {"latest": "the latest data", "first": "the first release", "release": "a chosen release (number)"}},
+                         "outturn": {"latest": "the latest data", "first": "first available snapshot", "release": "numbered snapshot"}},
     "RunBacktest": {"outturn": {"latest": "the latest data", "first": "the first release", "release": "a chosen release (number)"}},
     "GeneralisedImpulseResponses": {"regime": {"evolve": "evolve after the shock", "fixed": "held where the shock arrives"}},
     "FitQuantileBridge": {"form": {"bridge": "quarterly averages (bridge)", "umidas": "each month of the quarter (U-MIDAS)"},

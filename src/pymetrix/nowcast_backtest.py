@@ -816,7 +816,8 @@ def _outturns(low: Dataset, variable: str, tables: Mapping[str, Any], outturn: A
     freq = pd.PeriodIndex(low.frame.index).freqstr
     if values.index.freqstr != freq:
         raise NowcastBacktestError(f"the vintages of {variable} are by {values.index.freqstr}, the data by {freq}")
-    return values.astype(float), f"{'first release' if k == 1 else f'release {k}'} of {variable}, from its vintages"
+    position = "first" if k == 1 else f"number {k}"
+    return values.astype(float), f"available snapshot of {variable} ({position}). Official release order may differ."
 
 
 def _target_vintages(low: Dataset, variable: str, tables: Mapping[str, Any]) -> Any:
@@ -867,9 +868,10 @@ def nowcast_backtest(model: Any, low: Dataset, high: Dataset, variable: str, qua
     ``vintage`` says which), instead of the latest data; series derived from them (``derive``) are recomputed.
 
     ``outturn``: what the nowcasts are scored against: ``"latest"`` (the target in ``low``, the default), ``"first"``
-    (each quarter's first release) or a number k (its k-th release, 1 the first), read from the vintages: the
+    (first available snapshot per quarter) or a number k (k-th nonmissing snapshot, counting repeats). Official
+    releases may be missing or combined between snapshots. Verify agency release numbers separately. Use the
     target's own ``VintageTable`` in ``vintages``, or, for a target derived from quarterly series with vintages
-    (``derive(gy="400*dlog(y)")``), the target recomputed in each of their vintages. A quarter without that release
+    (``derive(gy="400*dlog(y)")``), the target recomputed in each of their vintages. A quarter without that snapshot
     is not scored.
 
     ``weekly``: weekly or daily series for the model, made monthly on each day from what was known then

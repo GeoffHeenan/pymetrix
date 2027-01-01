@@ -23,6 +23,8 @@
 A vintage table holds what was published when: its columns are the days the series was published or revised (ALFRED's
 vintage dates), each the series as it stood from that day. A figure's first release is its value in the first vintage
 that has it; its k-th release is its value in the k-th vintage that has it; its latest, the value in the last vintage.
+These count observed snapshots, including repeats. A snapshot can span several agency releases or miss a release.
+To identify an official release, check the provider's dated release records. Leave an absent official target unscored.
 
 ALFRED (the St. Louis Fed's archive of FRED data) is read through FRED's web service, ``fred/series/observations``
 with ``realtime_start``, ``realtime_end`` and ``output_type=1`` (each value with the period of real time it held),
@@ -264,11 +266,11 @@ class VintageTable:
         return self.triangle(int(k)).get(int(k), pd.Series(np.nan, index=self.values.index)).rename(f"release {int(k)}")
 
     def first_release(self) -> pd.Series:
-        """Each period's first published value."""
+        """First nonmissing snapshot for each period, which can already contain a revised estimate."""
         return self.release(1).rename("first release")
 
     def first_release_dates(self) -> pd.Series:
-        """The day each period's first value was published (the first vintage that has it)."""
+        """Date of the first snapshot containing each period. Agency publication can precede this date."""
         has = self.values.notna().to_numpy()
         dates = np.array(self.values.columns, dtype="datetime64[ns]")
         out = [dates[np.argmax(row)] if row.any() else np.datetime64("NaT", "ns") for row in has]
@@ -1196,6 +1198,7 @@ class RevisionAnalysis:
         frame = self.by_release.copy()
         frame.index = [str(i) for i in frame.index]
         notes = [f"{self.variable}: revisions from the first release; final value: {self.final}",
+                 "Release numbers count available snapshots. Official release dates and numbers can differ.",
                  "noise/signal: the standard deviation of the revision over that of the final value"]
         news, noise = self.tests.loc["news"], self.tests.loc["noise"]
         notes.append(f"News (revision unrelated to the first release): F = {news['F']:.3f}, p = {news['p-value']:.4f}; "
