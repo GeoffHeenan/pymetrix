@@ -123,7 +123,7 @@ def test_backtest_with_vintages_scored_against_the_first_release(data, vintages)
     assert bt.to_code().endswith("vintages=vy, outturn='first')")
     direct = nowcast_backtest(SPEC, q, m, "gy", ("2023Q1", "2023Q2"), vintages=vy, outturn="first", **API_SHORT)
     _same(s.run(bt), _replayed(s, bt), direct)
-    assert "vintage" in direct.nowcasts.columns and direct.provenance.spec["outturn"].startswith("first release")
+    assert "vintage" in direct.nowcasts.columns and direct.provenance.spec["outturn"].startswith("available snapshot of gy (first)")
 
 
 def test_backtest_with_several_vintage_tables_and_the_kth_release(data, vintages):
