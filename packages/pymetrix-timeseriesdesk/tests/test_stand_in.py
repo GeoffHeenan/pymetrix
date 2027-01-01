@@ -8,6 +8,7 @@ import sys
 import types
 import warnings
 from dataclasses import dataclass
+from datetime import datetime
 
 import numpy as np
 import pandas as pd
@@ -256,7 +257,10 @@ def test_a_psets_address_reads_the_same_data(tsdesk_plugin):
     query = "forecasts/NGDP_R.Q,NGDP.Q?start=2012-01-01"
     new, old = Dataset.read(f"tsdesk://{query}"), Dataset.read(f"psets://{query}")
     pd.testing.assert_frame_equal(old.frame, new.frame)
-    assert old.meta.vintage == new.meta.vintage
+    # The two reads can straddle a second. Each records its own retrieval time.
+    for data in (new, old):
+        retrieved = datetime.fromisoformat(data.meta.vintage["retrieved"])
+        assert data.meta.vintage == {"policy": "latest", "retrieved": retrieved.isoformat(timespec="seconds")}
     for name in new.names:
         assert old.variables[name].external_ref == new.variables[name].external_ref
         assert old.variables[name].extra == new.variables[name].extra

@@ -1083,12 +1083,14 @@ def _replay_entry(session: Session, path: Path, manifest: dict[str, Any], comman
     read_into = load_target(command)
     # the data this step read (projects saved before 0.1.0a25 keep only the last load of each name: that one)
     read = session._step_loads.get(entry.get("loaded") or "", datasets.get(read_into)) if read_into else None
+    example = type(command).__name__ == "LoadExample" or getattr(command, "function", "") == "pymetrix:dataset.example"
+    external_load = read_into and not example
     vintages_into = vintage_target(command)
     kept = session._step_vintages.get(entry.get("vintages") or "") if vintages_into else None  # the vintages it read
     if (_mentioned(stub, sorted(deferred))  # it uses results not computed yet: it cannot run in its place
             or (added and mode == "manual")  # computed later against its inputs as they are here (Session.compute)
-            # a slow step is deferred, but not a slow load whose data the project keeps: the copy is taken, as below
-            or (mode == "manual" and seconds >= EXPENSIVE and read is None and kept is None
+            # A load must reach its saved copy or the external-read trust check, regardless of its recorded duration.
+            or (mode == "manual" and seconds >= EXPENSIVE and not external_load and read is None and kept is None
                 and not _mentioned(stub, sorted(later - set(outputs))))):
         # deferred for another reason (slow, or using a pending result), but if it reads what held steps write, that is
         # what it waits for, and its note says so, whatever the step took when it was saved
@@ -1124,9 +1126,8 @@ def _replay_entry(session: Session, path: Path, manifest: dict[str, Any], comman
         session.history.append(_deferred(session, stub, note=_wait_note(session.history, waits)))
         deferred |= set(outputs)
         return
-    example = type(command).__name__ == "LoadExample" or getattr(command, "function", "") == "pymetrix:dataset.example"
-    if read_into and not example and _keep_unread(session, stub, _outside_source(command), deferred):  # no copy: not read when untrusted
-        return  # (an example, from a project saved without its copy, is installed with pymetrix: read as always)
+    if external_load and _keep_unread(session, stub, _outside_source(command), deferred):
+        return
     if not run_code and isinstance(command, RunCode) and command.replayable and not _comment_only(command.code):
         session.history.append(CommandRecord(command, command.to_code(), ok=False, error=_NOT_RUN, skipped=True))
         return
