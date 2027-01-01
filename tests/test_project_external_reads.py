@@ -5,6 +5,7 @@ saved (or chose to trust) keeps reading its files as before: the "source file ha
 references. Model files read from disk do not include files outside the model's folder."""
 
 import builtins
+import dataclasses
 import io
 import json
 import os
@@ -217,7 +218,7 @@ def test_a_trusted_open_reads_an_include_not_kept_from_disk(tmp_path, stranger):
 GDP = b"observation_date,GDP\n2024-01-01,121.5\n2024-04-01,125\n2024-07-01,127.5\n"
 
 
-def _connector_project(tmp_path, monkeypatch):
+def _connector_project(tmp_path, monkeypatch, *, seconds=None):
     """A project with a Load from connector step and no copy of the data it read (as a project made elsewhere)."""
     from pymetrix.commands.data_tools import LoadFromConnector
     from pymetrix.ext import connectors
@@ -225,6 +226,8 @@ def _connector_project(tmp_path, monkeypatch):
     monkeypatch.setattr(connectors, "_get", lambda url: GDP)
     s = Session()
     s.run(LoadFromConnector("fred", "GDP", name="gdp"))
+    if seconds is not None:
+        s.history[0] = dataclasses.replace(s.history[0], seconds=seconds)
     project = save_project(s, tmp_path / "gdp.pymx")
     out = tmp_path / "nocopy.pymx"
     with zipfile.ZipFile(project) as z, zipfile.ZipFile(out, "w") as w:

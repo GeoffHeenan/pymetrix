@@ -9,16 +9,16 @@ import zipfile
 import pytest
 
 from pymetrix.commands import Session, load_project, save_project
-from pymetrix.commands.project import outside_reads, project_code
+from pymetrix.commands.project import EXPENSIVE, outside_reads, project_code
 from pymetrix.errors import SpecificationError
 from test_project_external_reads import GDP, _connector_project, stranger  # noqa: F401 - the fixture
 
 
-@pytest.fixture
-def confined(tmp_path, monkeypatch, stranger):  # noqa: F811 - the fixture imported above
+@pytest.fixture(params=[EXPENSIVE - 0.01, EXPENSIVE], ids=["fast", "slow"])
+def confined(tmp_path, monkeypatch, stranger, request):  # noqa: F811 - the fixture imported above
     from pymetrix.ext import connectors
 
-    project = _connector_project(tmp_path, monkeypatch)
+    project = _connector_project(tmp_path, monkeypatch, seconds=request.param)
     asked: list[str] = []
     monkeypatch.setattr(connectors, "_get", lambda url: asked.append(url) or GDP)
     stranger()
