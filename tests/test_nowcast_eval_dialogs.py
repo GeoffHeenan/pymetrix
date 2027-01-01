@@ -215,3 +215,29 @@ def test_the_project_round_trips(data, vintages, tmp_path):
                                       outturn="release", release=1, weekly="weekly", **SHORT), tmp_path)
     check_project(s, TrackNowcast("bridge", "gy", "2024Q4", low="quarterly", high="monthly", before=60, after=20, step=20, calendar="cal",
                                   weekly="weekly"), tmp_path)
+
+
+@pytest.mark.parametrize("cls", [BacktestNowcasts, TrackNowcast])
+def test_weekly_data_is_optional_and_frequency_checked(cls, data, monkeypatch):
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    widgets = pytest.importorskip("PySide6.QtWidgets")
+    from pymetrix.ui.qt import command_dialog
+
+    app = widgets.QApplication.instance() or widgets.QApplication([])
+    s = _session(*data, claims=_weekly())
+    args = ("bridge", "gy", "2023Q1") + (("2023Q2",) if cls is BacktestNowcasts else ())
+    def step(name):
+        return cls(*args, low="quarterly", high="monthly", weekly=name)
+
+    assert any("weekly or daily" in e for e in step("quarterly").validate(s))
+    assert not step("claims").validate(s)
+    for initial, expected in ((None, ""), (step("claims"), "claims")):
+        dialog = command_dialog(cls, s, initial=initial)
+        try:
+            app.processEvents()
+            editor = dialog.editors["weekly"]
+            assert editor.get() == expected
+            assert s.choices(editor.spec, {}) == ["", "claims"]
+            assert ("weekly=claims" in dialog.code_text()) == bool(expected)
+        finally:
+            dialog.close()

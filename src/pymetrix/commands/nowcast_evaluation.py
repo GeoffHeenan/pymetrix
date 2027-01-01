@@ -103,6 +103,11 @@ def _real_time_errors(session: Session, calendar: str, weekly: str, vintages: st
 
     errors = _object_errors(session, calendar, ReleaseCalendar, "a release calendar")
     errors += _object_errors(session, weekly, Dataset, "a dataset")
+    if weekly and isinstance(session.objects.get(weekly), Dataset):
+        from ..nowcast_weekly import _weekly_input
+
+        if not _weekly_input(session.objects[weekly]):
+            errors.append(f"{weekly} needs weekly or daily observations for Weekly data")
     tables = _names(vintages)
     for n in tables:
         errors += _object_errors(session, n, (VintageTable, VintageArchive), "a table of vintages (Vintages from ALFRED…, or Import vintages…)")

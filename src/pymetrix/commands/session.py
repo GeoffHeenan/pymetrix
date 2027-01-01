@@ -716,7 +716,12 @@ class Session:
 
     def _choices(self, spec: FieldSpec, values: dict[str, Any]) -> list[str]:
         if spec.kind == "object" and spec.source:
-            return self.of_type(spec.source)
+            names = self.of_type(spec.source)
+            if spec.source == "Dataset" and spec.name == "weekly":
+                from ..nowcast_weekly import _weekly_input
+
+                return [n for n in names if _weekly_input(self.objects[n])]
+            return names
         if spec.kind == "test":
             from ..stats.base import all_tests, available_tests
 
