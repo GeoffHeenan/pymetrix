@@ -165,7 +165,8 @@ class BacktestNowcasts(Command):
     nowcast every 14 or 30 days, or re-estimate once a quarter.
 
     Advanced settings: a Release calendar dates each figure by its actual release day instead of a fixed lag; Vintages
-    (tables of vintages, one per series) make the backtest real time, each day using the vintage published by then;
+    (one table per series) replace the latest values for those inputs. Require full vintage coverage stops a backtest
+    if any input would still use the latest data.
     Score against chooses the outturn, the latest data or, read from the vintages, each quarter's first or k-th
     available snapshot. Official release order may differ. Weekly data are made monthly on each day (complete months' means and the month so far) and put beside
     the monthly indicators.
@@ -207,7 +208,7 @@ class BacktestNowcasts(Command):
                                     help=_CALENDAR_HELP)] = ""
     vintages: Annotated[str, Widget("object", source="VintageTable,VintageArchive", multiple=True, advanced=True,
                                     help="tables of vintages, one per series (Vintages from ALFRED…, or Import vintages…): each day uses the vintage "
-                                         "published by then, a real-time backtest; empty = the latest data (pseudo-real time)")] = ""
+                                         "available by then. Missing tables use the latest data with publication masks.")] = ""
     outturn: Annotated[Literal["latest", "first", "release"], Widget("choice", advanced=True,
                                                                       help="what the nowcasts are scored against: the latest data, "
                                                                            "first or numbered snapshot containing the quarter. "
@@ -217,6 +218,8 @@ class BacktestNowcasts(Command):
     weekly: Annotated[str, Widget("object", source="Dataset", advanced=True, empty="no weekly data", help=_WEEKLY_HELP)] = ""
     label: Annotated[str, Widget("text", advanced=True, help="the model's name in the backtest's tables and graph, e.g. what "
                                                              "makes the comparison exploratory; empty = model")] = ""
+    strict: Annotated[bool, Widget("checkbox", advanced=True, label="Require full vintage coverage",
+                                   help="stop if any model or benchmark input would use the latest data")] = False
 
     def validate(self, session: Session) -> list[str]:
         errors = _model_errors(session, self.model, self.variable, self.low, self.high, more=True)
@@ -246,6 +249,8 @@ class BacktestNowcasts(Command):
         if self.workers > 1:
             extra["workers"] = self.workers
         extra.update(_real_time_arguments(self.calendar, self.weekly, self.vintages))
+        if self.strict:
+            extra["strict"] = True
         if self.outturn != "latest":
             extra["outturn"] = "first" if self.outturn == "first" else int(self.release)
         if self.label.strip():

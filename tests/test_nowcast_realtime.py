@@ -261,8 +261,8 @@ def test_a_real_time_backtest_uses_each_days_vintage(data):
     assert bt.provenance.spec["vintages"] == {"y": ["2023-01-01", "2023-08-15", 2]}
     used = sorted({v.split()[1] for v in rows["vintage"]})
     assert bt.provenance.spec["vintages used"] == {"y": [used[0], used[-1], len(used)]}
-    assert bt.provenance.method["type"].startswith("real-time")
-    assert any("Real time" in n for n in bt.summary().notes)
+    assert bt.provenance.method["type"].startswith("partial real-time")
+    assert any("Partial vintage coverage" in n for n in bt.summary().notes)
 
     plain = nowcast_backtest(Bridge("gy ~ gr + pmi"), q, m, "gy", quarters=("2023Q2", "2023Q3"), days=(-40, 0), step=20, benchmark=None)
     assert "vintage" not in plain.nowcasts.columns and plain.provenance.method["type"].startswith("pseudo")
