@@ -58,6 +58,12 @@ def _aggregate(values: pd.Series, how: str) -> float:
     return float(values.iloc[-1])
 
 
+def _weekly_input(data: Dataset) -> bool:
+    """The observation frequencies accepted by weekly_to_monthly and its selectors."""
+    index = data.frame.index
+    return isinstance(index, pd.PeriodIndex) and index.freqstr[0] in ("W", "D", "B")
+
+
 @maturity("beta")
 @api("pymetrix:weekly_to_monthly")
 def weekly_to_monthly(data: Dataset, when: Any = None, names: Sequence[str] | None = None, how: Literal["mean", "sum", "last"] = "mean",
@@ -71,7 +77,7 @@ def weekly_to_monthly(data: Dataset, when: Any = None, names: Sequence[str] | No
     from .nowcast import _lags, _time_index, as_of
 
     index = _time_index(data)
-    if index.freqstr[0] not in ("W", "D", "B"):
+    if not _weekly_input(data):
         raise SpecificationError(f"weekly_to_monthly takes weekly or daily data; these are by {index.freqstr}")
     if how not in _HOW:
         raise SpecificationError(f"how is one of {', '.join(_HOW)}, not {how!r}")

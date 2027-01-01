@@ -1389,7 +1389,7 @@ def command_dialog(command_cls: type[Command], session: Session, parent: Any = N
                 continue
             taken = seen.setdefault(spec.source, [])
             value = editors[spec.name].get()
-            if value in taken:
+            if value and value in taken:  # empty optional selectors do not compete for a dataset
                 free = [c for c in session.choices(spec, values()) if c and c not in taken]
                 if free:
                     editors[spec.name].set(free[0])
