@@ -287,11 +287,12 @@ def test_the_former_module_and_names_still_import(tsdesk_plugin, monkeypatch):
     monkeypatch.delitem(sys.modules, "pymetrix_psets", raising=False)
 
 
-def test_get_data_lists_the_database_once_and_finds_it_by_either_name(tsdesk_plugin):
+def test_get_data_lists_the_database_once_under_its_current_name(tsdesk_plugin):
     listed = catalogue_registry.catalogues()
     assert "tsdesk" in listed and "psets" not in listed
-    assert catalogue_registry.catalogue("psets") is catalogue_registry.catalogue("tsdesk")
-    assert catalogue_registry.catalogue_plugin("psets").name == "pymetrix-timeseriesdesk"
+    # Former-name catalogue lookup is a core feature added after the plugin's minimum core version.
+    assert isinstance(catalogue_registry.catalogue("tsdesk"), tsdesk_plugin.TimeSeriesDeskCatalogue)
+    assert catalogue_registry.catalogue_plugin("tsdesk").name == "pymetrix-timeseriesdesk"
 
 
 def test_a_database_program_from_before_the_rename_still_serves(tsdesk_plugin, monkeypatch):
