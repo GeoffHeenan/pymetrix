@@ -94,7 +94,7 @@ mapping, 6 public API, 7 phased plan, 8 validation strategy, 9 decisions, 10 com
 | Evaluation | `stats/evaluation.py` (DM, MZ, GW, Clark-West, Christoffersen coverage), `forecasting.py`, `spectral.py`, `cycles.py` (`date_cycles`, `concordance`) | The metric building blocks for brief §12.2. |
 | Lineage | `_lineage.py`, `Provenance`, `Variable.derived_from` / `recipe` | The basis for the indicator-overlap diagnostic (brief §13). |
 
-### 1.4 "PyMetricsModels", TimeSeriesDesk and SAMWISE
+### 1.4 "PyMetricsModels", TimeSeriesDesk and country models
 
 - **"PyMetricsModels" is not a separate package.** It is this package's former name: `io/parquet.py` keeps
   `LEGACY_KEYS = (b"pymetricsmodels",)` to read old files. Its model-level functionality is now:
@@ -104,7 +104,7 @@ mapping, 6 public API, 7 phased plan, 8 validation strategy, 9 decisions, 10 com
   The brief's integration table (§34) should read "pymetrix-macro" for that row.
 - **TimeSeriesDesk** is reached through the `pymetrix-timeseriesdesk` plugin (`tsdesk://` addresses; `Variable.external_ref`). It is
   not on PyPI, is optional, and is not a dependency of anything in the brief.
-- **SAMWISE** is not referenced anywhere in the repository. Keeping it outside is the status quo.
+- **Country models** are not part of the repository. Keeping them outside is the status quo.
 
 ### 1.5 Testing, CI and documentation conventions
 
