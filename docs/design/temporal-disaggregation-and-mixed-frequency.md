@@ -1448,7 +1448,7 @@ Use synthetic or redistributable public data with clear provenance.
 
 ## 34. Integration boundaries
 
-The implementation should remain independent of TimeSeriesDesk, SAMWISE and other country-model repositories.
+The implementation should remain independent of TimeSeriesDesk and of country-model repositories.
 
 The intended division of responsibilities is:
 
@@ -1457,9 +1457,9 @@ The intended division of responsibilities is:
 | TimeSeriesDesk | Official observations, source metadata, releases and vintages |
 | pymetrix | Econometric estimation, disaggregation, reconciliation, simulation and diagnostics |
 | PyMetricsModels | Model-level functionality consistent with its existing design |
-| SAMWISE or other country models | Country-specific behavioural equations, accounting structures, calibration and forecasting |
+| Country models | Country-specific behavioural equations, accounting structures, calibration and forecasting |
 
-Do not introduce a mandatory dependency on TimeSeriesDesk or SAMWISE.
+Do not introduce a mandatory dependency on TimeSeriesDesk or on any country model.
 
 Provide interoperable data interfaces using established Python and pymetrix conventions.
 
