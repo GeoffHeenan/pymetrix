@@ -229,7 +229,8 @@ change it); check that convention against your own use before reading a nowcast 
   of revised data (none here). Weaker retail sales and industrial production in February and March account for most
   of it.
 - The band narrows as the quarter's data come in: a standard error of about 2.415 in April against 2.82 in February.
-- The news flow adds up: from 5.50 on 6 January to 4.66 on 28 April (-0.84), industrial production -1.00, retail
+- Fitted values can vary by a few hundredths across numerical libraries. In this run the news flow adds up
+  from 5.50 on 6 January to 4.66 on 28 April (-0.84), industrial production -1.00, retail
   sales +1.00, the PMI -0.82, employment +0.04 and GDP's own figure for 2024Q4 -0.06, the bars of each week adding up
   to that week's step. Over the whole quarter the hard data all but cancel, so the net fall is mostly the PMI's. The largest move is the February PMI, in the data by 3 March: 4.45 points below what the model
   expected, with a weight of 0.42, it took 1.86 off. The nowcast of 17 February, 8.44, is not the 8.48 above: the
