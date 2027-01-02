@@ -42,6 +42,24 @@ def _available(widget: Any) -> QtCore.QRect | None:
     return screen.availableGeometry() if screen is not None else None
 
 
+def contain_dialog(dialog: Any) -> None:
+    """Keep a growing command dialog's frame on its screen. Qt can grow it down or right
+    from the old position even when the updated size hint would fit."""
+    if not dialog.isVisible() or dialog.isMaximized() or dialog.isFullScreen():
+        return
+    area = _available(dialog)
+    if area is None or area.isEmpty():
+        return
+    frame = dialog.frameGeometry()
+    if area.contains(frame):
+        return
+    decoration = frame.size() - dialog.size()
+    dialog.resize(dialog.size().boundedTo(area.size() - decoration))
+    frame = dialog.frameGeometry()
+    dialog.move(max(area.left(), min(frame.left(), area.right() - frame.width() + 1)),
+                max(area.top(), min(frame.top(), area.bottom() - frame.height() + 1)))
+
+
 def fit_to_screen(window: Any, width: int, height: int) -> None:
     """``window.resize(width, height)``, kept within the screen's free area (a laptop at 1024 by 600, say)."""
     area = _available(window)

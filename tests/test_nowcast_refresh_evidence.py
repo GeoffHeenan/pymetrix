@@ -228,8 +228,9 @@ def test_a_midas_model_updates_with_its_parameters_held(data, tmp_path):
     for name in ("const", "gip"):
         assert refit.params[name] == pytest.approx(fresh.params[name], rel=1e-6)
     pd.testing.assert_series_equal(refit.weights["gip"], fresh.weights["gip"], rtol=1e-6, atol=1e-9)
+    # Along that ridge independent fits differ by up to 9.1e-8 annualised percentage points, even near zero.
     pd.testing.assert_series_equal(refit.nowcast(q.as_of(THIRD), m.as_of(THIRD)), fresh.nowcast(q.as_of(THIRD), m.as_of(THIRD)),
-                                   rtol=1e-8)
+                                   rtol=1e-8, atol=2e-7)
     assert not refit.frozen and refit is not fit and refit.parameter_fingerprint != fit.parameter_fingerprint
     assert fit.transformations == {"gip": "1200*dlog(ip)", "gy": "400*dlog(y)"}
     midas_spec = {**SPEC, "models": [{"name": "midas", "type": "MIDAS", "formula": "gy ~ gip", "lags": 3, "high_lag": 1}]}

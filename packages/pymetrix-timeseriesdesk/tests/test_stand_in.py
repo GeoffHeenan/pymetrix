@@ -8,6 +8,7 @@ import sys
 import types
 import warnings
 from dataclasses import dataclass
+from datetime import datetime
 
 import numpy as np
 import pandas as pd
@@ -256,7 +257,10 @@ def test_a_psets_address_reads_the_same_data(tsdesk_plugin):
     query = "forecasts/NGDP_R.Q,NGDP.Q?start=2012-01-01"
     new, old = Dataset.read(f"tsdesk://{query}"), Dataset.read(f"psets://{query}")
     pd.testing.assert_frame_equal(old.frame, new.frame)
-    assert old.meta.vintage == new.meta.vintage
+    # The two reads can straddle a second. Each records its own retrieval time.
+    for data in (new, old):
+        retrieved = datetime.fromisoformat(data.meta.vintage["retrieved"])
+        assert data.meta.vintage == {"policy": "latest", "retrieved": retrieved.isoformat(timespec="seconds")}
     for name in new.names:
         assert old.variables[name].external_ref == new.variables[name].external_ref
         assert old.variables[name].extra == new.variables[name].extra
@@ -283,11 +287,12 @@ def test_the_former_module_and_names_still_import(tsdesk_plugin, monkeypatch):
     monkeypatch.delitem(sys.modules, "pymetrix_psets", raising=False)
 
 
-def test_get_data_lists_the_database_once_and_finds_it_by_either_name(tsdesk_plugin):
+def test_get_data_lists_the_database_once_under_its_current_name(tsdesk_plugin):
     listed = catalogue_registry.catalogues()
     assert "tsdesk" in listed and "psets" not in listed
-    assert catalogue_registry.catalogue("psets") is catalogue_registry.catalogue("tsdesk")
-    assert catalogue_registry.catalogue_plugin("psets").name == "pymetrix-timeseriesdesk"
+    # Former-name catalogue lookup is a core feature added after the plugin's minimum core version.
+    assert isinstance(catalogue_registry.catalogue("tsdesk"), tsdesk_plugin.TimeSeriesDeskCatalogue)
+    assert catalogue_registry.catalogue_plugin("tsdesk").name == "pymetrix-timeseriesdesk"
 
 
 def test_a_database_program_from_before_the_rename_still_serves(tsdesk_plugin, monkeypatch):

@@ -72,6 +72,29 @@ def _same(dialog, replayed, direct):
     assert fingerprint(dialog) == fingerprint(replayed) == fingerprint(direct)
 
 
+def test_vintage_coverage_checks_the_model_and_benchmark(data, vintages):
+    q, m = data
+    y, retail = vintages
+    both = {"y": y, "retail": retail}
+    model = Bridge("gy ~ gr")
+    options = dict(quarters=("2023Q1", "2023Q2"), days=(-40, 0), step=40)
+    full = nowcast_backtest(model, q, m, "gy", vintages=both, strict=True, **options)
+    assert full.provenance.spec["vintage coverage"].startswith("Full")
+    for tables, missing in (({"y": y}, "retail"), ({"retail": retail}, "gy")):
+        with pytest.warns(UserWarning, match=missing):
+            mixed = nowcast_backtest(model, q, m, "gy", vintages=tables, **options)
+        assert missing in mixed.provenance.method["type"]
+        assert any(missing in line for line in mixed.summary().notes)
+        with pytest.raises(ValueError, match=missing):
+            nowcast_backtest(model, q, m, "gy", vintages=tables, strict=True, **options)
+    with pytest.raises(ValueError, match="pmi"):
+        nowcast_backtest(model, q, m, "gy", vintages=both, strict=True, benchmark=SPEC, **options)
+    with pytest.raises(ValueError, match="No vintage coverage"):
+        nowcast_backtest(model, q, m, "gy", strict=True, **options)
+    cmd = BacktestNowcasts("bridge", "gy", "2023Q1", "2023Q2", low="quarterly", high="monthly", strict=True)
+    assert "strict=True" in cmd.to_code()
+
+
 def test_the_fields_left_empty_write_the_call_as_before():
     bt = BacktestNowcasts("bridge", "gy", "2023Q3", "2023Q4", low="quarterly", high="monthly")
     assert bt.to_code() == "nowcast_bt = nowcast_backtest(bridge, quarterly, monthly, 'gy', ('2023Q3', '2023Q4'))"
@@ -100,7 +123,7 @@ def test_backtest_with_vintages_scored_against_the_first_release(data, vintages)
     assert bt.to_code().endswith("vintages=vy, outturn='first')")
     direct = nowcast_backtest(SPEC, q, m, "gy", ("2023Q1", "2023Q2"), vintages=vy, outturn="first", **API_SHORT)
     _same(s.run(bt), _replayed(s, bt), direct)
-    assert "vintage" in direct.nowcasts.columns and direct.provenance.spec["outturn"].startswith("first release")
+    assert "vintage" in direct.nowcasts.columns and direct.provenance.spec["outturn"].startswith("available snapshot of gy (first)")
 
 
 def test_backtest_with_several_vintage_tables_and_the_kth_release(data, vintages):
@@ -215,3 +238,29 @@ def test_the_project_round_trips(data, vintages, tmp_path):
                                       outturn="release", release=1, weekly="weekly", **SHORT), tmp_path)
     check_project(s, TrackNowcast("bridge", "gy", "2024Q4", low="quarterly", high="monthly", before=60, after=20, step=20, calendar="cal",
                                   weekly="weekly"), tmp_path)
+
+
+@pytest.mark.parametrize("cls", [BacktestNowcasts, TrackNowcast])
+def test_weekly_data_is_optional_and_frequency_checked(cls, data, monkeypatch):
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    widgets = pytest.importorskip("PySide6.QtWidgets")
+    from pymetrix.ui.qt import command_dialog
+
+    app = widgets.QApplication.instance() or widgets.QApplication([])
+    s = _session(*data, claims=_weekly())
+    args = ("bridge", "gy", "2023Q1") + (("2023Q2",) if cls is BacktestNowcasts else ())
+    def step(name):
+        return cls(*args, low="quarterly", high="monthly", weekly=name)
+
+    assert any("weekly or daily" in e for e in step("quarterly").validate(s))
+    assert not step("claims").validate(s)
+    for initial, expected in ((None, ""), (step("claims"), "claims")):
+        dialog = command_dialog(cls, s, initial=initial)
+        try:
+            app.processEvents()
+            editor = dialog.editors["weekly"]
+            assert editor.get() == expected
+            assert s.choices(editor.spec, {}) == ["", "claims"]
+            assert ("weekly=claims" in dialog.code_text()) == bool(expected)
+        finally:
+            dialog.close()

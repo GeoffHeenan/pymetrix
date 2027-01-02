@@ -1,6 +1,6 @@
 """TVP-VARs with stochastic volatility, checked independently: Kim, Shephard and Chib's mixture against the exact
 log chi-squared(1) density and its mean; the forward-filtering backward-sampling draws against the Kalman smoother's
-mean and variance, and drawn exactly as the period-by-period matrix recursions draw them; a volatility break recovered from a simulated VAR; coefficients averaging near least squares; the responses at a date from the kept draws by hand."""
+mean and variance, and compared with the period-by-period matrix recursions; a volatility break recovered from a simulated VAR; coefficients averaging near least squares; the responses at a date from the kept draws by hand."""
 
 import importlib
 
@@ -64,11 +64,10 @@ def _ffbs_by_period(y, Z, H, Q, a0, P0, rng, c=None):
 
 @pytest.mark.parametrize("n, k, T, offset", [(1, 1, 120, False), (1, 1, 120, True), (1, 1, 1, False), (3, 1, 80, True),
                                              (1, 4, 80, False), (3, 21, 60, True), (2, 3, 1, False)])
-def test_ffbs_draws_exactly_as_the_period_by_period_recursions(n, k, T, offset):
-    """The scalar path (one state, one series: each volatility draw) and the stacked backward pass give the same
-    draws and leave the generator in the same state: the stacked pass to the last bit; the scalar path to rounding,
-    since its plain floats are bit for bit the 1 x 1 matrix calls only where the linear algebra library rounds them
-    as floats do (OpenBLAS: it is exact there; macOS's Accelerate: not)."""
+def test_ffbs_draws_as_the_period_by_period_recursions(n, k, T, offset):
+    """Both paths match the period-by-period draws to rounding and consume the same random stream.
+
+    BLAS can round a product differently for a stacked matrix slice and a separately allocated matrix."""
     rng = np.random.default_rng(7)
     y = rng.normal(size=(T, n))
     Z = rng.normal(size=(T, n, k)) if k > 1 or n > 1 else np.full((T, 1, 1), 2.0)
@@ -82,7 +81,7 @@ def test_ffbs_draws_exactly_as_the_period_by_period_recursions(n, k, T, offset):
         if k == 1 and n == 1:
             np.testing.assert_allclose(got, want, rtol=1e-11, atol=1e-13)
         else:
-            assert np.array_equal(got, want)
+            np.testing.assert_allclose(got, want, rtol=1e-13, atol=1e-14, equal_nan=False)
     assert first.standard_normal() == second.standard_normal()
 
 

@@ -83,7 +83,7 @@ apr = monthly.as_of("2025-04-15")                 # two more months of figures
 april = dfm.update(data, apr)                     # the same parameters, the new data
 news = april.news(dfm, "gy")                      # 8.48 before, about 4.7 after
 news.by_series                                    # gr -1.77, gip -1.36, pmi -0.73, gemp +0.05
-april.nowcast_density("gy")                       # standard error 2.41, interval 0.70 to 8.65
+april.nowcast_density("gy")                       # standard error about 2.415, interval 0.70 to 8.65
 ```
 
 A bridge equation's news is figure by figure too: its parameters held fixed, each new figure is added in the order it
@@ -228,8 +228,9 @@ change it); check that convention against your own use before reading a nowcast 
 - The news adds up: the nowcast falls by 3.81, from 8.48 to about 4.7, the sum of the impacts (gr -1.77, gip -1.36, pmi -0.73, gemp +0.05) and
   of revised data (none here). Weaker retail sales and industrial production in February and March account for most
   of it.
-- The band narrows as the quarter's data come in: a standard error of 2.41 in April against 2.82 in February.
-- The news flow adds up: from 5.50 on 6 January to 4.66 on 28 April (-0.84), industrial production -1.00, retail
+- The band narrows as the quarter's data come in: a standard error of about 2.415 in April against 2.82 in February.
+- Fitted values can vary by a few hundredths across numerical libraries. In this run the news flow adds up
+  from 5.50 on 6 January to 4.66 on 28 April (-0.84), industrial production -1.00, retail
   sales +1.00, the PMI -0.82, employment +0.04 and GDP's own figure for 2024Q4 -0.06, the bars of each week adding up
   to that week's step. Over the whole quarter the hard data all but cancel, so the net fall is mostly the PMI's. The largest move is the February PMI, in the data by 3 March: 4.45 points below what the model
   expected, with a weight of 0.42, it took 1.86 off. The nowcast of 17 February, 8.44, is not the 8.48 above: the

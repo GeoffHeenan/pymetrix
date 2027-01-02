@@ -234,7 +234,7 @@ def test_a_real_time_backtest_on_the_rtdsms_vintages(monkeypatch, tmp_path):
     assert rows.loc[pd.Timestamp("2023-06-10"), "vintage"] == "y 2023-02-15"
     assert rows.loc[pd.Timestamp("2023-08-21"), "vintage"] == "y 2023-08-15"
     assert bt.provenance.spec["vintages"] == {"y": ["2023-02-15", "2023-08-15", 2]}
-    assert bt.provenance.method["type"].startswith("real-time")
+    assert bt.provenance.method["type"].startswith("partial real-time")
     plain = nowcast_backtest(Bridge("gy ~ gr + pmi"), q, m, "gy", quarters=("2023Q2", "2023Q3"), days=(-40, 0), step=20, benchmark=None)
     assert not np.allclose(plain.nowcasts["nowcast"], bt.nowcasts["nowcast"])
 

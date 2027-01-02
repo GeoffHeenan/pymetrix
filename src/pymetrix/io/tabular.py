@@ -292,6 +292,46 @@ def read_frame(path: str, *, nrows: int | None = None, **kw: Any) -> tuple[pd.Da
     return df, notes
 
 
+def _protect_entity_keys(path: str, df: pd.DataFrame, entity: Any, kw: dict[str, Any], notes: list[str]) -> None:
+    """Recover literal identifiers when pandas inferred missing values or merged distinct labels.
+
+    Plain numeric keys stay numeric. Only the entity columns can change, so measurements still follow
+    the caller's normal missing-value rules. Explicit column conversions take precedence.
+    """
+    keys = [entity] if isinstance(entity, str) else list(entity or [])
+    candidates = []
+    for key in keys:
+        if key not in df.columns:
+            continue
+        position = df.columns.get_loc(key)
+        if any(option is not None and (not isinstance(option, dict) or key in option or position in option)
+               for option in (kw.get("dtype"), kw.get("converters"))):
+            continue
+        # Honour custom missing markers for this key, even if numeric inference also reduced its cardinality.
+        markers = kw.get("na_values")
+        if df[key].isna().any() and markers is not None and (not isinstance(markers, dict) or key in markers):
+            continue
+        if df[key].isna().any() or pd.api.types.is_numeric_dtype(df[key]):
+            candidates.append(key)
+    if not candidates:
+        return
+    # Do not call user converters a second time. Excel needs the original sheet selection and header.
+    options = {**kw, "dtype": object, "na_filter": False}
+    options.pop("converters", None)
+    if kw.get("index_col") is None and not kw.get("parse_dates") and kw.get("names") is None:
+        options["usecols"] = candidates
+    if Path(path).suffix.lower() in (".xlsx", ".xls", ".xlsm"):
+        raw = pd.read_excel(path, **options)
+    else:
+        raw = pd.read_csv(path, **options)
+    if not raw.index.equals(df.index):
+        raise DataError("could not align the original entity identifiers with the imported rows")
+    for key in candidates:
+        if df[key].isna().any() or raw[key].nunique() > df[key].nunique():
+            df[key] = raw[key]
+            notes.append(f"{key}: kept original identifiers to avoid missing or merged entity keys")
+
+
 def _dataset(path: str, df: pd.DataFrame, notes: list[str], kw: dict[str, Any], *, time: str | None, entity: Any,
              freq: str | None, start: str | None, dayfirst: bool | None, date_format: str | None,
              fiscal_label: str | None = None) -> Dataset:
@@ -299,6 +339,7 @@ def _dataset(path: str, df: pd.DataFrame, notes: list[str], kw: dict[str, Any], 
 
     from ..data.dataset import TimeKeyError, date_order, is_fiscal_frequency
 
+    _protect_entity_keys(path, df, entity, kw, notes)
     name = Path(path).name
     if time is not None and time in df.columns and not date_format:
         try:
@@ -345,7 +386,8 @@ def read_csv(path: str, *, time: str | None = None, entity: Any = None, freq: st
     period at frequency ``freq``). Dates written ``03/04/2024`` that read both ways need ``dayfirst=True`` (day/month/
     year) or ``False``, or a ``date_format`` such as ``"%d/%m/%Y"``. Fiscal years written as plain years name the
     year they end in, or with ``fiscal_label="start"`` the year they start in (``Dataset.from_frame``). Other keywords
-    go to ``pandas.read_csv``."""
+    go to ``pandas.read_csv``. Entity codes that would merge or become missing under default inference
+    are retained as written. Panel identifiers cannot be blank."""
     df, notes = read_frame(path, **_parsing(kw, dayfirst, date_format))
     return _dataset(str(path), df, notes, kw, time=time, entity=entity, freq=freq, start=start, dayfirst=dayfirst,
                     date_format=date_format, fiscal_label=fiscal_label)

@@ -421,6 +421,14 @@ class Dataset:
             )
         if sum(isinstance(a, TimeAxis) for a in axes) > 1:
             raise DataError("a Dataset has at most one time axis")
+        index = self.frame.index
+        if isinstance(index, pd.MultiIndex) and any(isinstance(a, TimeAxis) for a in axes):
+            for i, axis in enumerate(axes):
+                if isinstance(axis, EntityAxis):
+                    codes = index.codes[i]
+                    if (codes < 0).any() or any(isinstance(v, str) and not v.strip() and j in codes
+                                                for j, v in enumerate(index.levels[i])):
+                        raise DataError(f"panel entity {axis.name!r} has a missing or blank identifier")
         if not self.frame.index.is_unique:
             raise DataError("each combination of axis values must appear once")
         variables = {

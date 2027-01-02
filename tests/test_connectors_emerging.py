@@ -114,6 +114,7 @@ def _sgs_days(lo: date, hi: date) -> bytes:
 
 @pytest.mark.parametrize("today, first, ends", [
     (date(2026, 12, 21), "22/12/2016", ["21/12/2016", "21/12/2006", "21/12/1996"]),
+    (date(2026, 12, 31), "01/01/2017", ["31/12/2016", "31/12/2006", "31/12/1996"]),
     (date(2027, 1, 1), "02/01/2017", ["01/01/2017", "01/01/2007", "01/01/1997"]),
 ])
 def test_bcb_reads_a_long_daily_series_ten_years_a_request(net, monkeypatch, today, first, ends):

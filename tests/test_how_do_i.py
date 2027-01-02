@@ -1202,9 +1202,11 @@ def test_nowcast_gdp(ran):
     by_series = news.by_series.round(2).to_dict()
     assert by_series == {"gr": -1.77, "gip": -1.36, "pmi": -0.73, "gemp": 0.05}
     assert "gr -1.77, gip -1.36, pmi -0.73, gemp +0.05" in text
-    later = april.nowcast_density("gy").to_frame().round(2).iloc[0]
-    assert (later["se"], later["lower"], later["upper"]) == (2.41, 0.7, 8.65)
-    assert "standard error 2.41, interval 0.70 to 8.65" in text and "2.41 in April against 2.82 in February" in text
+    later = april.nowcast_density("gy").to_frame().iloc[0]
+    # Fits on either side of 2.415 round to different hundredths. Check the unrounded estimate.
+    assert later["se"] == pytest.approx(2.415, abs=0.001)
+    assert tuple(later[["lower", "upper"]].round(2)) == (0.70, 8.65)
+    assert "standard error about 2.415, interval 0.70 to 8.65" in text and "about 2.415 in April against 2.82 in February" in text
     blocks = s["blocks"]
     month = s["feb"].frame[["gr", "gip", "gemp", "pmi"]].loc["2000-02":]
     direct = _em_then_ml(DynamicFactorMQ(month, endog_quarterly=s["data"].frame[["gy"]], factors=blocks, factor_orders=2,
@@ -1308,10 +1310,17 @@ def test_nowcast_gdp(ran):
     # the news flow: each week's bars add up to its step; the totals, the largest move, the views
     flow = s["flow"]
     p, days = flow.path["nowcast"], flow.path.index.astype(str)
-    assert (round(p.iloc[0], 2), round(p.iloc[-1], 2), days[0], days[-1]) == (5.5, 4.66, "2025-01-06", "2025-04-28")
-    assert "from 5.50 on 6 January to 4.66 on 28 April (-0.84)" in text and round(p.iloc[-1] - p.iloc[0], 2) == -0.84
-    totals = flow.contributions().sum().round(2).to_dict()
-    assert totals == {"pmi": -0.82, "gr": 1.0, "gip": -1.0, "gemp": 0.04, "gy": -0.06}
+    # Different BLAS kernels shift this fitted path by up to 0.024 points.
+    # Allow for that spread in the example figures, but reconcile the actual path exactly.
+    assert (days[0], days[-1]) == ("2025-01-06", "2025-04-28")
+    np.testing.assert_allclose([p.iloc[0], p.iloc[-1]], [5.50, 4.66], rtol=0, atol=0.03)
+    change = p.iloc[-1] - p.iloc[0]
+    assert "from 5.50 on 6 January to 4.66 on 28 April (-0.84)" in text and abs(change + 0.84) < 0.02
+    totals = flow.contributions().sum()
+    expected = {"pmi": -0.82, "gr": 1.0, "gip": -1.0, "gemp": 0.04, "gy": -0.06}
+    assert set(totals.index) == set(expected)
+    np.testing.assert_allclose(totals.loc[list(expected)], list(expected.values()), rtol=0, atol=0.025)
+    assert abs(totals.sum() - change) < 1e-10
     assert "industrial production -1.00, retail sales +1.00, the PMI -0.82, employment +0.04 and GDP's own figure for 2024Q4 -0.06" in text
     assert "5.50 to 4.66: gip -1.00, gr +1.00, pmi -0.82, gemp +0.04, gy -0.06" in text
     bars = [layer.y for layer in flow.plot_news_flow().panels[0].layers if type(layer).__name__ == "Bars"]
@@ -1320,9 +1329,10 @@ def test_nowcast_gdp(ran):
     table = flow.contributions_table().to_frame()
     assert table.loc["2025-03-03", "moved most"] == "pmi" and table["change"].iloc[1:-1].abs().idxmax() == "2025-03-03"
     pmi = flow.news[(flow.news["series"] == "pmi") & (flow.news["period"].astype(str) == "2025-02")].iloc[0]
-    assert (round(pmi["news"], 2), round(pmi["weight"], 2), round(pmi["impact"], 2)) == (-4.45, 0.42, -1.86)
+    np.testing.assert_allclose([pmi["news"], pmi["impact"]], [-4.45, -1.86], rtol=0, atol=0.02)
+    assert round(pmi["weight"], 2) == 0.42
     assert "4.45 points below what the model expected, with a weight of 0.42, it took 1.86 off" in text
-    assert round(p.loc["2025-02-17"], 2) == 8.44 and "The nowcast of 17 February, 8.44, is not the 8.48 above" in text
+    assert abs(p.loc["2025-02-17"] - 8.44) < 0.02 and "The nowcast of 17 February, 8.44, is not the 8.48 above" in text
     assert set(flow.contributions(by="kind").columns) == {"news"}  # parameters estimated once: all news
     assert {"News flow", "Waterfall", "Contributions table"} <= {t for t, _ in sections(flow)}
 

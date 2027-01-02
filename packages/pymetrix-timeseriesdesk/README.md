@@ -38,8 +38,9 @@ Each series keeps:
 **Backtests:** `tsdesk_vintages(source, origins)` builds the `vintages=` mapping for `backtest`, the data as released
 by the end of each origin's period, so a backtest uses only what was known at each forecast origin.
 
-**Browsing:** `TimeSeriesDeskCatalogue` answers the questions pymetrix's proposed *Get data* dialog would ask (`search`,
-`facets`, `describe`, `vintages`). pymetrix has no catalogue hook yet, so nothing registers it.
+**Browsing:** The plugin registers one catalogue under `tsdesk` in *Data → Get data*.
+Use `catalogue("tsdesk")` on PyMetrix 0.1.0a31. The former name `psets` for catalogue
+lookup requires a newer core. Both address schemes work for reading data on 0.1.0a31.
 
 ## If you used it as `pymetrix-psets`
 
