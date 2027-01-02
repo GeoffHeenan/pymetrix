@@ -14,7 +14,7 @@ from typing import Any
 
 from pymetrix_app import NAME
 
-from ..commands import COMMANDS, Command, FieldSpec, Session, form_spec
+from ..commands import COMMANDS, Command, FieldSpec, FitEquation, Session, form_spec
 from .keys import key_text
 from .messages import EMPTY_STATES, titled
 from . import metrics, theme
@@ -1065,6 +1065,24 @@ def command_dialog(command_cls: type[Command], session: Session, parent: Any = N
     class StepDialog(Qt.QDialog):  # type: ignore[misc, name-defined]
         running = False
         focused = False
+        _fit_pending = False
+
+        def resizeEvent(self, event: Any) -> None:  # noqa: N802
+            super().resizeEvent(event)
+            self._schedule_fit()
+
+        def _schedule_fit(self) -> None:
+            from .timers import single_shot
+
+            if not self._fit_pending:
+                self._fit_pending = True
+                single_shot(0, self, self._fit)
+
+        def _fit(self) -> None:
+            from .fit import contain_dialog
+
+            self._fit_pending = False
+            contain_dialog(self)
 
         def showEvent(self, event: Any) -> None:  # noqa: N802 - the first field takes the keys, not the scroll area
             super().showEvent(event)
@@ -1072,6 +1090,7 @@ def command_dialog(command_cls: type[Command], session: Session, parent: Any = N
                 self.focused = True
                 _open_without_scrolling(self)
                 focus_first_field(self)
+            self._schedule_fit()
 
         def reject(self) -> None:  # Cancel, Esc or the title bar's close: while the step runs, stop it instead
             if self.running:
@@ -1355,8 +1374,12 @@ def command_dialog(command_cls: type[Command], session: Session, parent: Any = N
     pane.on_change.append(lambda: update_help() if pane.current() == "context" else None)  # Back: refresh the context
 
     def toggle_help() -> None:
+        # With Help beside the form, allow the form to scroll on narrow screens.
+        form_scroll.keep_minimum = pane.isVisible()
+        form_scroll.updateGeometry()
         pane.setVisible(not pane.isVisible())
         if pane.isVisible():
+            dialog.resize(dialog.size().expandedTo(dialog.sizeHint()))
             pane.history.clear()
             update_help()
 
@@ -1367,6 +1390,10 @@ def command_dialog(command_cls: type[Command], session: Session, parent: Any = N
     # by hand; the fields filled in by the Next menu, and every field of a saved step reopened, count as changed. Each
     # field hears of its change before the refresh that follows it does
     given = getattr(initial, "_prefilled", None)  # a step from a result's Next menu: the fields it filled in
+    if command_cls is FitEquation and (initial is None or (given is not None and "name" not in given)):
+        from ..commands.matrices import unique_name
+
+        editors["name"].set(unique_name(editors["name"].get(), session.objects))
     touched: set[str] = set(given or ()) if (initial is None or given is not None) else set(editors)
     following = [True]  # while the dialog sets its fields itself (until the suggestions below are in)
 
@@ -1389,7 +1416,7 @@ def command_dialog(command_cls: type[Command], session: Session, parent: Any = N
                 continue
             taken = seen.setdefault(spec.source, [])
             value = editors[spec.name].get()
-            if value in taken:
+            if value and value in taken:  # empty optional selectors do not compete for a dataset
                 free = [c for c in session.choices(spec, values()) if c and c not in taken]
                 if free:
                     editors[spec.name].set(free[0])
@@ -1478,6 +1505,17 @@ def command_dialog(command_cls: type[Command], session: Session, parent: Any = N
                 missing = missing_now(current)[0]
             gate.set("required", missing or (advanced.problem() if bad else None))
             return
+        if command_cls is FitEquation and current["name"] in session.objects:
+            choice = Qt.QMessageBox.StandardButton
+            answer = Qt.QMessageBox.question(
+                dialog, "Replace existing object?",
+                f"Replace {current['name']} with this equation? Choose Cancel to change Save as and keep both.",
+                choice.Yes | choice.Cancel, choice.Cancel,
+            )
+            if answer != choice.Yes:
+                editors["name"].widget.setFocus()
+                editors["name"].widget.selectAll()
+                return
         try:
             dialog.command = command_cls(**current)
             if type(dialog.command).__name__ == "RunCode":  # typed code may draw in the window: on its own thread
@@ -2299,12 +2337,12 @@ def figure_view(figure: Any, name: str = "figure", parent: Any = None, on_edit: 
     except ImportError:
         layout.addWidget(Qt.QLabel("Figures need matplotlib, which PyMetrix requires: pip install matplotlib"))
         return page
-    from .chart_look import look, sharpen
+    from .chart_look import canvas_minimum, look, sharpen
 
     font, surface = look(page)
     canvas = FigureCanvasQTAgg(figure.draw(font=font, surface=surface))  # the app's font and colours; copies stay light
     sharpen(canvas)  # every pixel of a high-resolution screen, the size in inches kept
-    canvas.setMinimumSize(320, 220)  # the smallest it is readable at; the window scrolls below it
+    canvas.setMinimumSize(*canvas_minimum(canvas, figure.rows, surface.text_scale))
     page.toolbar = _navigation_toolbar(canvas, body)
     layout.addWidget(page.toolbar)
     layout.addWidget(canvas, 1)
@@ -5674,7 +5712,12 @@ def main_window(session: Session) -> Any:
                 if action.menu() is not None:
                     walk(action.menu(), f"{path} → {text}")
                 elif text and action.isEnabled() and action is not palette_action:
-                    out.append(PaletteEntry(f"{path} → {text}", "Menu", action.trigger, terms=search_terms_of(action)))
+                    if action is undo_action or action is redo_action:
+                        # The Edit menu includes the step's code. Searching for a formula must never run it.
+                        verb = "Undo" if action is undo_action else "Redo"
+                        out.append(PaletteEntry(f"{path} → {verb}", "Menu", action.trigger, explicit=True))
+                    else:
+                        out.append(PaletteEntry(f"{path} → {text}", "Menu", action.trigger, terms=search_terms_of(action)))
 
         for top in window.menuBar().actions():
             if top.menu() is not None:

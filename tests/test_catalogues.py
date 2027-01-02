@@ -154,6 +154,15 @@ def toy(monkeypatch):
     return cat
 
 
+def test_the_former_psets_name_finds_the_same_catalogue_and_plugin_without_a_second_listing(monkeypatch):
+    K.catalogues()  # load installed plugins before isolating the registry
+    info = plugins.PluginInfo("pymetrix-timeseriesdesk", "1.0", api="1.17")
+    monkeypatch.setattr(K, "_CATALOGUES", {"tsdesk": (Toy(), info)})
+    assert "tsdesk" in K.catalogues() and "psets" not in K.catalogues()
+    assert K.catalogue("psets") is K.catalogue("tsdesk")
+    assert K.catalogue_plugin("psets") is info
+
+
 def test_a_catalogue_offers_what_it_defines(toy):
     assert K.offers(toy) == {"children", "search", "facets", "describe"}
     assert K.offers(ToyPlain()) == {"search"}

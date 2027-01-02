@@ -261,8 +261,8 @@ def test_a_real_time_backtest_uses_each_days_vintage(data):
     assert bt.provenance.spec["vintages"] == {"y": ["2023-01-01", "2023-08-15", 2]}
     used = sorted({v.split()[1] for v in rows["vintage"]})
     assert bt.provenance.spec["vintages used"] == {"y": [used[0], used[-1], len(used)]}
-    assert bt.provenance.method["type"].startswith("real-time")
-    assert any("Real time" in n for n in bt.summary().notes)
+    assert bt.provenance.method["type"].startswith("partial real-time")
+    assert any("Partial vintage coverage" in n for n in bt.summary().notes)
 
     plain = nowcast_backtest(Bridge("gy ~ gr + pmi"), q, m, "gy", quarters=("2023Q2", "2023Q3"), days=(-40, 0), step=20, benchmark=None)
     assert "vintage" not in plain.nowcasts.columns and plain.provenance.method["type"].startswith("pseudo")
@@ -291,7 +291,7 @@ def test_a_reports_appendix_says_a_real_time_backtests_vintages_and_its_scoring(
     assert "differs by forecast origin" not in vintages[1]  # pseudo-real time: one dataset, as before
     scored = appendix["scored against"].tolist()
     assert scored[0] == first.provenance.spec["outturn"] and scored[1] == plain.provenance.spec["outturn"]
-    assert "first release" in scored[0] and scored[0] != scored[1]
+    assert "available snapshot" in scored[0] and scored[0] != scored[1]
 
 
 def test_a_real_time_backtest_does_not_claim_its_datasets_latest_vintage(data):
@@ -356,9 +356,9 @@ def test_a_real_time_backtest_scored_against_a_chosen_release():
     assert plain.provenance.spec["outturn"] == "the latest data (gy in the quarterly data)"  # recorded and said, as a release is
     assert "Scored against: the latest data (gy in the quarterly data)" in plain.summary().notes
     first_release = nowcast_backtest(_zero, q, m, "gy", outturn="first", **run)
-    assert first_release.provenance.spec["outturn"] == "first release of gy, from its vintages"
+    assert first_release.provenance.spec["outturn"] == "available snapshot of gy (first). Official release order may differ."
     for table in (first_release.summary(), first_release.accuracy()):
-        assert "Scored against: first release of gy, from its vintages" in table.notes
+        assert "Scored against: available snapshot of gy (first). Official release order may differ." in table.notes
     with pytest.raises(PyMetrixError, match="outturn is"):
         nowcast_backtest(_zero, q, m, "gy", outturn="final", **run)
     with pytest.raises(PyMetrixError, match="needs the vintages of gy"):
@@ -377,3 +377,19 @@ def test_the_first_release_of_a_derived_target_is_recomputed_in_each_vintage(dat
             "2023Q2": 400 * np.log(0.99 * y["2023Q2"] / (0.99 * y["2023Q1"]))}
     for quarter, value in hand.items():
         np.testing.assert_allclose(bt[bt["quarter"] == pd.Period(quarter)]["actual"], value, rtol=1e-10)
+
+
+def test_snapshot_order_survives_a_missing_official_release():
+    from pymetrix.nowcast_backtest import _outturns
+
+    # 1995 Q4 had no advance estimate. March's snapshot already contains the second estimate.
+    index = pd.period_range("1995Q4", periods=1, freq="Q")
+    values = pd.DataFrame({"1996-02-15": [np.nan], "1996-03-15": [0.9192], "1996-04-15": [0.4855]}, index=index)
+    table = VintageTable("gy", values)
+    low = Dataset.from_frame(values.iloc[:, -1].rename("gy").to_frame())
+    for choice, expected in (("first", 0.9192), (2, 0.4855)):
+        actual, label = _outturns(low, "gy", {"gy": table}, choice)
+        assert actual.iloc[0] == expected
+        assert "snapshot" in label and "Official release order may differ" in label
+    assert _outturns(low, "gy", {"gy": table}, 3)[0].isna().all()
+    assert table.first_release_dates().iloc[0] == pd.Timestamp("1996-03-15")
