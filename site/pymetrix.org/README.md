@@ -26,8 +26,11 @@ the live site.
 | https://pymetrix.org/totalmacro/ | `totalmacro/index.html`, the companion workspace for country teams |
 | any address with no page | `404.html` (without it Cloudflare Pages shows the home page for every mistyped address) |
 | `/install/`, `/docs/` | `_redirects`: they lead to the documentation; the Windows installer names `/install/` |
+| `/pymetrix/` | `_redirects`: leads to the home page, which is PyMetrix's for now |
 
-Every page has the same header (the tools, with the current one marked) and footer, and "How the tools fit together",
+Every page has the same list of tools at the top (the current one marked) and the same footer. Beside the tools, PyMetrix's
+pages link to its documentation and GitHub, and a companion tool's page has a contact link until it has its own. Every
+tool's page also has "How the tools fit together",
 which links each tool to the others. The styles they share are in `site.css`, the icons in `icons/`. The documentation
 site links back through "All tools" in its navigation and "Works with" on its home page. To add a tool: its page, its
 icon, and its link in every header, footer and "fit together" list, and in `sitemap.xml`; tests/test_docs_site.py checks
@@ -36,6 +39,8 @@ docs/index.md, and add how to install it.
 
 To look at the pages: `python -m http.server --directory site/pymetrix.org` (`_redirects` and `404.html` work only on
 Cloudflare Pages).
+
+`windows-setup.js` is a copy of `docs/assets/windows-setup.js` (the "Download for Windows" button); a test keeps them equal.
 
 ## The demo previews
 
