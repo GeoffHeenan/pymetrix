@@ -26,8 +26,7 @@
       <a href="/totalmacro/"><img src="/icons/totalmacro.png" alt="" width="26" height="26">TotalMacro</a>
     </nav>
     <nav class="more-links" aria-label="Site">
-      <a href="https://docs.pymetrix.org/">Documentation</a>
-      <a href="https://github.com/GeoffHeenan/pymetrix">GitHub</a>
+      <a href="mailto:hello@pymetrix.org?subject=TimeSeriesDesk">Contact</a>
     </nav>
   </div>
 </header>
@@ -50,7 +49,7 @@
 <main class="wrap">
   <section aria-labelledby="together">
     <h2 id="together">How the tools fit together</h2>
-    <p class="lead">PyMetrix reads its series straight from TimeSeriesDesk, and TotalMacro runs its country models on PyMetrix. TimeSeriesDesk and PyMetrix also work on their own.</p>
+    <p class="lead">TimeSeriesDesk keeps the data, PyMetrix does the modelling, and TotalMacro runs its country models on PyMetrix. Reading TimeSeriesDesk series straight into PyMetrix is still in development. TimeSeriesDesk and PyMetrix also work on their own.</p>
     <ol class="chain">
       <li class="current"><span class="role">Data</span>
         <h3><img src="/icons/timeseriesdesk.png" alt="" width="44" height="44">TimeSeriesDesk</h3>
@@ -80,8 +79,8 @@
         <p>Search the database, load new data, check it before it is used, and build charts, tables and
         bulletins.</p></li>
       <li><h3>PyMetrix</h3>
-        <p>Read series straight into a model or forecast. The address is saved with the project, so replaying it reads
-        the database again.</p>
+        <p>In development: read series straight into a model or forecast. The address is saved with the project, so
+        replaying it reads the database again.</p>
         <span class="more"><a href="https://docs.pymetrix.org/install/">Install PyMetrix</a> &middot;
         <a href="https://docs.pymetrix.org/how-do-i/run-a-forecast-round/">Run a forecast round</a></span></li>
     </ul>
@@ -104,7 +103,7 @@
     <pre class="wide"><code>=TSDESK_VALUE("NGDP_R.Q", "2019-12-31", "2020-03-29")</code></pre>
     <pre class="wide"><code>Dataset.read("tsdesk:///NGDP_R.Q", vintage="2020-03-29")</code></pre>
     <p class="note">Both read real GDP as it had been released by 29 March 2020: the formula for one quarter, the Python
-    for the whole series.</p>
+    for the whole series. The Python line needs a connecting plug-in that is not released yet.</p>
     <p class="note">TimeSeriesDesk is for analysing and publishing official statistics. It does not replace the systems a
     statistics office uses to compile them. The Excel add-in needs desktop Excel on Windows.</p>
   </div>
@@ -123,7 +122,7 @@
         <li><a href="https://docs.pymetrix.org/guide/">User guide</a></li>
         <li><a href="https://docs.pymetrix.org/help/">Help topics</a></li>
         <li><a href="https://docs.pymetrix.org/reference/capabilities/">Reference</a></li></ul></div>
-      <div><h2>Project</h2><ul>
+      <div><h2>PyMetrix project</h2><ul>
         <li><a href="https://github.com/GeoffHeenan/pymetrix">GitHub</a></li>
         <li><a href="https://pypi.org/project/pymetrix/">PyPI</a></li>
         <li><a href="https://docs.pymetrix.org/project/changelog/">Changelog</a></li>

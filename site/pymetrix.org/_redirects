@@ -3,3 +3,6 @@
 /install/ https://docs.pymetrix.org/install/ 302
 /docs https://docs.pymetrix.org/ 302
 /docs/ https://docs.pymetrix.org/ 302
+# PyMetrix's own address. It is the home page for now; a link to /pymetrix/ will keep working if that changes.
+/pymetrix / 302
+/pymetrix/ / 302

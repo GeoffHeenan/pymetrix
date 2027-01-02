@@ -132,7 +132,8 @@ def test_the_landing_site_links_to_pages_the_documentation_has(site):
 
 def test_the_landing_site_links_to_its_own_pages(site):
     """Every address on pymetrix.org that its own pages, its sitemap or the documentation names exists, with the
-    section it points at; and every page has the same header and footer, which lead to all the tools."""
+    section it points at; and every page has the same list of tools and footer, which lead to all the tools. The
+    header's other links are PyMetrix's own, so a companion tool's page does not offer them as its documentation."""
     def check(where, path, anchor):
         target = LANDING / path
         target = target / "index.html" if path.endswith("/") or not path else target
@@ -147,8 +148,11 @@ def test_the_landing_site_links_to_its_own_pages(site):
             check(page.name, path, anchor)
         for anchor in re.findall(r'href="#([\w-]+)"', text):
             assert f'id="{anchor}"' in text, f"{page}: #{anchor}"
-        header = text[text.index("<header>"):text.index("</header>")].replace(' aria-current="page"', "")
-        frames.add(header + text[text.index("<footer>"):text.index("</footer>")])
+        header = text[text.index("<header>"):text.index("</header>")]
+        tools_nav, own_links = header.split('<nav class="more-links"')
+        companion = page.parent != LANDING
+        assert ("docs.pymetrix.org" in own_links) != companion and ("github.com" in own_links) != companion, page
+        frames.add(tools_nav.replace(' aria-current="page"', "") + text[text.index("<footer>"):text.index("</footer>")])
     assert len(frames) == 1, "the pages' headers or footers differ"
     tools = {f"/{p.parent.relative_to(LANDING).as_posix()}/".replace("/./", "/")
              for p in LANDING_PAGES if p.name == "index.html"}
@@ -159,6 +163,14 @@ def test_the_landing_site_links_to_its_own_pages(site):
     for page in [*staging.rglob("*.md"), ROOT / "mkdocs.yml"]:
         for path, anchor in re.findall(r"https://pymetrix\.org/([\w/-]*)#?([\w-]*)", page.read_text(encoding="utf-8")):
             check(page.name, path, anchor)
+
+
+def test_the_landing_sites_windows_button_is_the_documentations():
+    """pymetrix.org's Download for Windows button works as the documentation's does: the same script, kept equal."""
+    script = (ROOT / "docs" / "assets" / "windows-setup.js").read_text(encoding="utf-8")
+    assert (LANDING / "windows-setup.js").read_text(encoding="utf-8") == script
+    home = (LANDING / "index.html").read_text(encoding="utf-8")
+    assert 'data-pmx-setup="windows"' in home and '<script src="/windows-setup.js"></script>' in home
 
 
 def test_every_page_is_in_the_navigation(site):
